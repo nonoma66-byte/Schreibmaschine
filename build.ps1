@@ -1,0 +1,164 @@
+param(
+    [switch]$Clean,
+    [switch]$SkipNuitka,
+    [switch]$SkipInstaller,
+    [switch]$SkipZip
+)
+
+$ErrorActionPreference = "Stop"
+
+$ProjectRoot = $PSScriptRoot
+Set-Location $ProjectRoot
+
+# App-Version automatisch aus snap_config.ini auslesen (Fallback: 4.2.4)
+$AppVersion = "4.2.4"
+if (Test-Path "snap_config.ini") {
+    $verMatch = Select-String -Path "snap_config.ini" -Pattern '^\s*version\s*=\s*(.+)$' | Select-Object -First 1
+    if ($verMatch) {
+        $AppVersion = $verMatch.Matches[0].Groups[1].Value.Trim()
+    }
+}
+
+Write-Host "=== SchreibmaschinePY Build-Pipeline (v$AppVersion) ===" -ForegroundColor Cyan
+
+# 1. Optional: Alte Build-Ordner aufräumen
+if ($Clean) {
+    Write-Host "[1/4] Bereinige build_nuitka und dist_installer..." -ForegroundColor Yellow
+    Remove-Item -Recurse -Force "build_nuitka", "dist_installer", "nuitka-crash-report.xml" -ErrorAction SilentlyContinue
+}
+
+# 2. Nuitka-Build
+if (-not $SkipNuitka) {
+    Write-Host "[2/4] Starte Nuitka-Kompilierung (--standalone, MSVC)..." -ForegroundColor Cyan
+
+    $nuitkaArgs = @(
+        "-m", "nuitka",
+        "--standalone",
+        "--msvc=latest",
+        "--windows-console-mode=disable",
+        "--enable-plugin=pyside6",
+        "--include-qt-plugins=sensible,multimedia",
+        "--include-package=spylls",
+        "--include-data-dir=assets=assets",
+        "--output-dir=build_nuitka",
+        "--output-filename=SchreibmaschinePY.exe"
+    )
+
+    if (Test-Path "assets\app.ico") {
+        $nuitkaArgs += "--windows-icon-from-ico=assets\app.ico"
+    }
+
+    $nuitkaArgs += "main.py"
+
+    uv run python @nuitkaArgs
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Nuitka-Build fehlgeschlagen (Exitcode $LASTEXITCODE)."
+        exit $LASTEXITCODE
+    }
+
+    # Plugins sauber in den dist-Ordner kopieren (ohne __pycache__)
+    $DistPlugins = Join-Path $ProjectRoot "build_nuitka\main.dist\plugins"
+    if (Test-Path "plugins") {
+        Write-Host "Kopiere Plugins nach $DistPlugins..." -ForegroundColor Cyan
+        New-Item -ItemType Directory -Force -Path $DistPlugins | Out-Null
+        Get-ChildItem -Path "plugins" -File | Where-Object {
+            $_.Extension -in @(".py", ".pyc") -and (-not $_.Name.StartsWith("_"))
+        } | ForEach-Object {
+            Copy-Item -Path $_.FullName -Destination $DistPlugins -Force
+        }
+    }
+
+    Write-Host "Nuitka-Build erfolgreich abgeschlossen." -ForegroundColor Green
+} else {
+    Write-Host "[2/4] Nuitka-Build übersprungen (-SkipNuitka)." -ForegroundColor Yellow
+}
+
+# Wörterbuch- und Thesaurus-Dateien aus der Build-Ausgabe entfernen (Ordner assets\dicts bleibt bestehen)
+$DistDicts = Join-Path $ProjectRoot "build_nuitka\main.dist\assets\dicts"
+if (Test-Path $DistDicts) {
+    $removedCount = 0
+    Get-ChildItem -Path $DistDicts -File -ErrorAction SilentlyContinue | Where-Object {
+        $_.Extension -in @(".dic", ".aff") -or $_.Name -ieq "openthesaurus.txt"
+    } | ForEach-Object {
+        Remove-Item -Path $_.FullName -Force
+        $removedCount++
+    }
+    Write-Host "Wörterbuchdateien aus Build entfernt ($removedCount Dateien): $DistDicts" -ForegroundColor Yellow
+}
+
+# Prüfen, ob die kompilierte Exe vorhanden ist
+$DistDir = Join-Path $ProjectRoot "build_nuitka\main.dist"
+$ExePath = Join-Path $DistDir "SchreibmaschinePY.exe"
+if (-not (Test-Path $ExePath)) {
+    Write-Error "Kompilierte Exe nicht gefunden: $ExePath"
+    exit 1
+}
+
+# Zielordner für Installer & ZIP sicherstellen
+$OutDir = Join-Path $ProjectRoot "dist_installer"
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+# 3. Inno Setup suchen und Installer bauen
+if (-not $SkipInstaller) {
+    Write-Host "[3/4] Suche Inno Setup (ISCC.exe)..." -ForegroundColor Cyan
+    $Iscc = Get-Item @(
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        "C:\Program Files\Inno Setup 6\ISCC.exe"
+    ) -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+
+    if (-not $Iscc) {
+        Write-Error "ISCC.exe (Inno Setup 6) wurde nicht gefunden. Bitte zuerst installieren."
+        exit 1
+    }
+
+    if (-not (Test-Path "installer.iss")) {
+        Write-Error "installer.iss nicht im Projektordner gefunden."
+        exit 1
+    }
+
+    Write-Host "Kompiliere Installer (v$AppVersion) mit: $Iscc" -ForegroundColor Cyan
+    & $Iscc "/DAppVersion=$AppVersion" "installer.iss"
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Inno Setup fehlgeschlagen (Exitcode $LASTEXITCODE)."
+        exit $LASTEXITCODE
+    }
+    Write-Host "Installer erstellt: dist_installer\SchreibmaschinePY_Setup.exe" -ForegroundColor Green
+} else {
+    Write-Host "[3/4] Inno Setup übersprungen (-SkipInstaller)." -ForegroundColor Yellow
+}
+
+# 4. Portable ZIP erstellen
+if (-not $SkipZip) {
+    Write-Host "[4/4] Erstelle portable ZIP-Version..." -ForegroundColor Cyan
+
+    $StageRoot = Join-Path $ProjectRoot "build_nuitka\_portable_stage"
+    $StageApp  = Join-Path $StageRoot "SchreibmaschinePY"
+    $ZipPath   = Join-Path $OutDir "SchreibmaschinePY_Portable.zip"
+
+    Remove-Item -Recurse -Force $StageRoot -ErrorAction SilentlyContinue
+    Remove-Item -Force $ZipPath -ErrorAction SilentlyContinue
+
+    New-Item -ItemType Directory -Force -Path $StageApp | Out-Null
+    Copy-Item -Path "$DistDir\*" -Destination $StageApp -Recurse -Force
+
+    foreach ($extraFile in @("Zusatzprogramme_installieren.cmd", "README_INSTALL.txt", "LICENSE.txt")) {
+        if (Test-Path $extraFile) {
+            Copy-Item -Path $extraFile -Destination $StageApp -Force
+        }
+    }
+
+    New-Item -ItemType File -Path (Join-Path $StageApp "portable.flag") -Force | Out-Null
+
+    Compress-Archive -Path $StageApp -DestinationPath $ZipPath -CompressionLevel Optimal -Force
+    Remove-Item -Recurse -Force $StageRoot -ErrorAction SilentlyContinue
+
+    Write-Host "Portable ZIP erstellt: dist_installer\SchreibmaschinePY_Portable.zip" -ForegroundColor Green
+} else {
+    Write-Host "[4/4] Portable ZIP übersprungen (-SkipZip)." -ForegroundColor Yellow
+}
+
+Write-Host "`n=== Build-Pipeline abgeschlossen! ===" -ForegroundColor Green
+Get-ChildItem -Path $OutDir -File | Select-Object Name, @{Name="MB";Expression={[math]::Round($_.Length / 1MB, 1)}} | Format-Table -AutoSize

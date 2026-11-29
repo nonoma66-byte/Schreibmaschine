@@ -1,0 +1,62 @@
+# --- Python & Caches ---
+__pycache__
+.py[cod]
+$py.class
+.pytest_cache
+.ruff_cache
+
+# --- Virtuelle Umgebungen ---
+.venv
+venv
+env
+
+# --- ProjectSnap (lokale Spiegelung, Backups & Notebook-Export) ---
+.snap
+_Snapshots
+Google_Drive__Import/
+Google_Drive_Schreibmaschine_Import/
+export
+
+# --- Builds & Installer (Nuitka, PyInstaller, Inno Setup) ---
+build
+dist
+.build
+build_nuitka
+dist_installer
+.dist
+.onefile-build
+Output
+.exe
+.spec
+
+# --- Persönliche Daten, Passwörter & Logs ---
+.env
+.log
+.tmp
+.bak
+.webp
+
+# --- Windows & Editoren ---
+Thumbs.db
+desktop.ini
+.vscode
+.idea
+
+# --- Projektspezifisch (SchreibmaschinePY) ---
+build_nuitka/
+dist_installer/
+Build.ps1.txt
+dir.txt
+settings.json
+assets/settings.json
+assets/sender_profiles.json
+assets/footer_profiles.json
+build_nuitka/
+dist_installer/
+_Snapshots/
+.snap/
+assets/csl/deutsche-sprache.csl
+assets/csl/deutsches-archaologisches-institut-romisch-germanische-kommission-author-date.csl
+assets/dicts/*.dic
+assets/dicts/*.aff
+assets/dicts/openthesaurus.txt

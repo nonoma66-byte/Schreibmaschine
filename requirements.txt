@@ -1,0 +1,19 @@
+# SchreibmaschinePY — Python-Abhängigkeiten (Python 3.14 / uv)
+# Installation: uv pip install -r requirements.txt
+
+# Oberfläche (Qt6 inkl. Multimedia für Schreibmaschinengeräusche)
+PySide6>=6.8.0
+
+# YAML-Verarbeitung (Frontmatter, projekt.yaml, lexikon.yaml, zeitschiene.yaml)
+PyYAML>=6.0.2
+
+# Rechtschreibprüfung (Hunspell-Wörterbücher in assets/dicts/)
+spylls>=0.1.7
+
+# --- Optional: Nur für den Windows-Build (.\build.ps1) ---
+# nuitka>=2.5.0
+
+# --- Externe System-Programme (Installation z. B. per winget) ---
+# Pandoc:     winget install --id JohnMacFarlane.Pandoc
+# Typst:      winget install --id Typst.Typst
+# Inno Setup: winget install --id JRSoftware.InnoSetup

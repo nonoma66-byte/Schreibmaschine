@@ -1,0 +1,93 @@
+body {
+  font-family: Georgia, "Libertinus Serif", serif;
+  line-height: 1.55;
+  margin: 0 auto;
+  max-width: 42em;
+  padding: 1.2em 1.5em;
+  color: #222;
+}
+
+h1, h2, h3 {
+  font-weight: 700;
+  line-height: 1.25;
+  margin-top: 1.8em;
+  page-break-after: avoid;
+}
+
+h1 {
+  page-break-before: always;
+  font-size: 1.6em;
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 0.3em;
+}
+
+p {
+  text-align: justify;
+  margin: 0 0 0.7em 0;
+}
+
+blockquote {
+  margin: 1em 1.5em;
+  padding-left: 1em;
+  border-left: 3px solid #bbb;
+  font-style: italic;
+}
+
+pre, code {
+  font-family: "Courier Prime", "Courier New", monospace;
+  background: #f4f2ec;
+  border-radius: 3px;
+}
+
+pre {
+  padding: 0.7em 0.9em;
+  overflow-x: auto;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid #ccc;
+  margin: 2em 30%;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.2em 0;
+  font-size: 0.95em;
+}
+
+caption {
+  caption-side: top;
+  font-weight: 600;
+  margin-bottom: 0.5em;
+  text-align: left;
+  color: #444;
+}
+
+thead th {
+  background-color: #eae6dc;
+  border-top: 2px solid #333;
+  border-bottom: 1px solid #666;
+  padding: 0.45em 0.65em;
+  font-weight: 700;
+}
+
+tbody td {
+  padding: 0.4em 0.65em;
+  border-bottom: 1px solid #e2ddd2;
+}
+
+tbody tr:nth-child(even) {
+  background-color: #f7f5f0;
+}
+
+tbody tr:last-child td {
+  border-bottom: 2px solid #333;
+}
+
+figure { margin: 1.2em 0; }
+figure.zentriert { text-align: center; }
+figure.links { text-align: left; }
+figure.rechts { text-align: right; }
+figcaption { font-size: 0.9em; color: #555; margin-top: 0.4em; }

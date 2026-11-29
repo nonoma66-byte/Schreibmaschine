@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+IGNORE_DICT_TOKEN = "__ignore__"
+
+
+def get_app_base_dir() -> Path:
+    """Liefert das Programmverzeichnis – sowohl im Dev-Modus als auch unter Nuitka (--standalone)."""
+    if "__compiled__" in globals() or getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def get_user_data_dir() -> Path:
+    """
+    Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\\SchreibmaschinePY).
+    Liegt eine Datei 'portable.flag' im Programmordner, wird portabel dort gespeichert.
+    """
+    app_dir = get_app_base_dir()
+    if (app_dir / "portable.flag").exists():
+        return app_dir
+
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        return Path(appdata) / "SchreibmaschinePY"
+    return Path.home() / ".config" / "SchreibmaschinePY"
+
+
+DEFAULT_SETTINGS_PATH = get_user_data_dir() / "settings.json"
+DEFAULT_DICTS_DIR = get_app_base_dir() / "assets" / "dicts"
+
+# Cache für --version-Prüfungen: {aufgelöster_pfad: funktioniert_bool}
+_TOOL_CHECK_CACHE: dict[str, bool] = {}
+
+
+def _is_working_executable(exe_path: str) -> bool:
+    """Prüft einmalig (gecacht), ob eine ausführbare Datei wirklich startet (--version -> Exit 0)."""
+    resolved = str(Path(exe_path).resolve()) if Path(exe_path).is_file() else exe_path
+    if resolved in _TOOL_CHECK_CACHE:
+        return _TOOL_CHECK_CACHE[resolved]
+
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run(
+            [exe_path, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=4,
+            creationflags=creationflags,
+        )
+        ok = proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+
+    _TOOL_CHECK_CACHE[resolved] = ok
+    return ok
+
+
+def _iter_tool_candidates(tool_key: str) -> list[str]:
+    """Sammelt alle möglichen Fundorte (kompletter PATH + typische Windows-Installationsordner)."""
+    exe_names: dict[str, list[str]] = {
+        "pandoc": ["pandoc.exe", "pandoc"] if os.name == "nt" else ["pandoc"],
+        "typst": ["typst.exe", "typst"] if os.name == "nt" else ["typst"],
+        "latex": (
+            ["xelatex.exe", "lualatex.exe", "pdflatex.exe"]
+            if os.name == "nt"
+            else ["xelatex", "lualatex", "pdflatex"]
+        ),
+    }
+
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(p: Path) -> None:
+        if p.is_file():
+            key = str(p.resolve()).lower()
+            if key not in seen:
+                seen.add(key)
+                found.append(str(p))
+
+    # 1. Alle Ordner im System-PATH der Reihe nach prüfen (nicht nach dem 1. Treffer abbrechen!)
+    path_dirs = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d.strip()]
+    for name in exe_names.get(tool_key, []):
+        for folder in path_dirs:
+            _add(Path(folder) / name)
+
+    # 2. Typische Windows-Standardpfade als Fallback (z. B. nach frischer Installation)
+    if os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        if tool_key == "pandoc":
+            for extra in (
+                Path(local_app) / "Pandoc" / "pandoc.exe" if local_app else None,
+                Path(prog_files) / "Pandoc" / "pandoc.exe",
+            ):
+                if extra is not None:
+                    _add(extra)
+        elif tool_key == "typst" and local_app:
+            _add(Path(local_app) / "Typst" / "typst.exe")
+
+    return found
+
+
+def detect_tool_path(tool_key: str) -> str:
+    """Sucht externe Programme (Pandoc, Typst, LaTeX) und überspringt defekte Shims."""
+    for candidate in _iter_tool_candidates(tool_key):
+        if _is_working_executable(candidate):
+            return candidate
+    return ""
+
+
+def is_tool_available(path_str: str) -> bool:
+    """Prüft, ob ein konfigurierter Programmpfad existiert und tatsächlich ausführbar ist."""
+    cleaned = (path_str or "").strip()
+    if not cleaned:
+        return False
+    p = Path(cleaned)
+    if p.is_file():
+        return _is_working_executable(str(p))
+    which_hit = shutil.which(cleaned)
+    if which_hit:
+        return _is_working_executable(which_hit)
+    return False
+
+
+def list_installed_dicts(dicts_dir: Path | None = None) -> list[str]:
+    """Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) in assets/dicts/ auf."""
+    folder = dicts_dir or DEFAULT_DICTS_DIR
+    if not folder.exists():
+        return []
+    found: list[str] = []
+    for dic_file in sorted(folder.glob("*.dic")):
+        if dic_file.with_suffix(".aff").exists():
+            found.append(dic_file.stem)
+    return found
+
+
+@dataclass
+class AppSettings:
+    """Globale Programmeinstellungen (gespeichert in settings.json)."""
+
+    ui_language: str = "de"
+    default_project_language: str = "de"
+    theme: str = "papier"
+    show_menubar: bool = True
+    tool_paths: dict[str, str] = field(
+        default_factory=lambda: {
+            "pandoc": "",
+            "typst": "",
+            "latex": "",
+        }
+    )
+    language_dicts: dict[str, str] = field(
+        default_factory=lambda: {
+            "de": "de_DE",
+            "en": "en_US",
+            "fr": "fr_FR",
+            "la": IGNORE_DICT_TOKEN,
+        }
+    )
+    normseite: dict[str, int] = field(
+        default_factory=lambda: {
+            "chars_per_page": 1800,
+            "letter_first_page_chars": 1200,
+            "letter_follow_page_chars": 1800,
+        }
+    )
+    recent_glyphs: list[str] = field(
+        default_factory=lambda: ["ø", "Ø", "æ", "å", "ð", "þ", "∗", "†", "—", "…"]
+    )
+    disabled_plugins: list[str] = field(default_factory=list)
+    pinned_plugins: list[str] = field(default_factory=list)
+
+    def auto_detect_missing_tools(self, verify_existing: bool = True) -> bool:
+        """
+        Füllt leere oder defekte Programmpfade automatisch mit funktionierenden Binaries.
+        Bei verify_existing=False (Programmstart) werden bestehende Dateipfade ohne Subprozess akzeptiert.
+        """
+        changed = False
+        for key in ("pandoc", "typst", "latex"):
+            current = (self.tool_paths.get(key) or "").strip()
+            if not verify_existing and current and Path(current).is_file():
+                continue
+            if not is_tool_available(current):
+                detected = detect_tool_path(key)
+                if detected and detected != current:
+                    self.tool_paths[key] = detected
+                    changed = True
+        return changed
+
+    def available_tools(self) -> dict[str, bool]:
+        """Liefert den Verfügbarkeitsstatus aller Export-/Import-Werkzeuge."""
+        return {
+            key: is_tool_available(self.tool_paths.get(key, ""))
+            for key in ("pandoc", "typst", "latex")
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ui_language": self.ui_language,
+            "default_project_language": self.default_project_language,
+            "theme": self.theme,
+            "show_menubar": self.show_menubar,
+            "tool_paths": dict(self.tool_paths),
+            "language_dicts": dict(self.language_dicts),
+            "normseite": dict(self.normseite),
+            "recent_glyphs": list(self.recent_glyphs),
+            "disabled_plugins": list(self.disabled_plugins),
+            "pinned_plugins": list(self.pinned_plugins),
+        }
+
+    @classmethod
+    def load(cls, path: Path | None = None) -> AppSettings:
+        target = path or DEFAULT_SETTINGS_PATH
+        settings = cls()
+
+        # Einmalige Migration aus altem Projektordner, falls im Benutzerordner noch nichts liegt
+        source = target
+        migrated = False
+        if path is None and not target.exists():
+            legacy = get_app_base_dir() / "settings.json"
+            if legacy.exists() and legacy.resolve() != target.resolve():
+                source = legacy
+                migrated = True
+
+        if source.exists():
+            try:
+                raw = json.loads(source.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    settings.ui_language = str(raw.get("ui_language", settings.ui_language))
+                    settings.default_project_language = str(
+                        raw.get("default_project_language", settings.default_project_language)
+                    )
+                    settings.theme = str(raw.get("theme", settings.theme))
+                    settings.show_menubar = bool(raw.get("show_menubar", settings.show_menubar))
+
+                    if isinstance(raw.get("tool_paths"), dict):
+                        settings.tool_paths.update(
+                            {str(k): str(v) for k, v in raw["tool_paths"].items()}
+                        )
+                    if isinstance(raw.get("language_dicts"), dict):
+                        settings.language_dicts = {
+                            str(k).strip().lower(): str(v).strip()
+                            for k, v in raw["language_dicts"].items()
+                            if str(k).strip()
+                        }
+                    if isinstance(raw.get("normseite"), dict):
+                        for k in ("chars_per_page", "letter_first_page_chars", "letter_follow_page_chars"):
+                            if k in raw["normseite"]:
+                                settings.normseite[k] = max(200, int(raw["normseite"][k]))
+                    if isinstance(raw.get("recent_glyphs"), list):
+                        settings.recent_glyphs = [str(g) for g in raw["recent_glyphs"] if str(g)][:24]
+                    if isinstance(raw.get("disabled_plugins"), list):
+                        settings.disabled_plugins = [str(p) for p in raw["disabled_plugins"] if str(p)]
+                    if isinstance(raw.get("pinned_plugins"), list):
+                        settings.pinned_plugins = [str(p) for p in raw["pinned_plugins"] if str(p)][:4]
+            except (OSError, ValueError, TypeError):
+                pass
+
+        if settings.auto_detect_missing_tools(verify_existing=False) or not target.exists() or migrated:
+            settings.save(target)
+        return settings
+
+    def save(self, path: Path | None = None) -> None:
+        target = path or DEFAULT_SETTINGS_PATH
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(self.to_dict(), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )

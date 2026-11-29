@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0" demote-non-dropping-particle="sort-only" default-locale="de-DE">
+  <info>
+    <title>Stadtarchiv-Stil (Vollbeleg in Fußnote, Ebd., Kurztitel mit wie Anm. X)</title>
+    <id>http://zotero.org/styles/stadtarchiv-lokal</id>
+    <updated>2026-11-25T12:55:00+01:00</updated>
+  </info>
+
+  <locale xml:lang="de">
+    <terms>
+      <term name="ibid">Ebd.</term>
+      <term name="page" form="short">S.</term>
+    </terms>
+  </locale>
+
+  <!-- Autoren (Vorname Name, getrennt mit Schrägstrich) -->
+  <macro name="author">
+    <names variable="author">
+      <name delimiter=" / " delimiter-precedes-last="always"/>
+      <substitute>
+        <names variable="editor">
+          <name delimiter=" / " delimiter-precedes-last="always"/>
+          <label form="short" prefix=" (" suffix=")"/>
+        </names>
+      </substitute>
+    </names>
+  </macro>
+
+  <!-- Kurznamen für Sortierung im Literaturverzeichnis -->
+  <macro name="author-short">
+    <names variable="author">
+      <name form="short" delimiter=" / "/>
+      <substitute>
+        <names variable="editor">
+          <name form="short" delimiter=" / "/>
+        </names>
+        <text variable="title" form="short"/>
+      </substitute>
+    </names>
+  </macro>
+
+  <!-- Herausgeber für Sammelbandbeiträge -->
+  <macro name="editor">
+    <names variable="editor">
+      <name delimiter=" / " delimiter-precedes-last="always"/>
+      <label form="short" prefix=" (" suffix=")"/>
+    </names>
+  </macro>
+
+  <!-- Erscheinungsjahr -->
+  <macro name="year-date">
+    <date variable="issued">
+      <date-part name="year"/>
+    </date>
+  </macro>
+
+  <!-- Kurztitel: nutzt 'title-short' (aus shorttitle in .bib) und fällt sonst auf 'title' (form="short") zurück -->
+  <macro name="title-short">
+    <choose>
+      <if variable="title-short">
+        <text variable="title-short" font-style="italic"/>
+      </if>
+      <else>
+        <text variable="title" form="short" font-style="italic"/>
+      </else>
+    </choose>
+  </macro>
+
+  <!-- Verweis auf die Nummer der Erstbeleg-Anmerkung -->
+  <macro name="wie-anm">
+    <choose>
+      <if variable="first-reference-note-number">
+        <group prefix=", (wie Anm. " suffix=")">
+          <text variable="first-reference-note-number"/>
+        </group>
+      </if>
+    </choose>
+  </macro>
+
+  <!-- URL und Abrufdatum für Internetquellen -->
+  <macro name="access">
+    <choose>
+      <if variable="URL">
+        <text variable="URL" prefix="URL: "/>
+        <group prefix=" (Abruf: " suffix=")">
+          <date variable="accessed">
+            <date-part name="day" form="numeric-leading-zeros" suffix="."/>
+            <date-part name="month" form="numeric-leading-zeros" suffix="."/>
+            <date-part name="year"/>
+          </date>
+        </group>
+      </if>
+    </choose>
+  </macro>
+
+  <!-- Fundstelle (nur ausgeben, wenn eine Seitenzahl / ein Locator angegeben wurde) -->
+  <macro name="locator">
+    <choose>
+      <if variable="locator">
+        <group prefix=", ">
+          <label variable="locator" form="short" suffix=" "/>
+          <text variable="locator"/>
+        </group>
+      </if>
+    </choose>
+  </macro>
+
+  <!-- Vollbeleg nach Quellentyp (für Erstzitat in Fußnote UND Literaturverzeichnis) -->
+  <macro name="full-citation">
+    <text macro="author" suffix=": "/>
+    <choose>
+      <!-- Fall A: Zeitschriftenaufsatz (@article) -->
+      <if type="article-journal article-magazine article-newspaper" match="any">
+        <text variable="title" suffix=", in: "/>
+        <text variable="container-title" font-style="italic" suffix=" "/>
+        <text variable="volume"/>
+        <text variable="issue" prefix=" (" suffix=")"/>
+        <text macro="year-date" prefix=" "/>
+        <text variable="page" prefix=", S. "/>
+      </if>
+
+      <!-- Fall B: Sammelbandbeitrag (@incollection / @inbook) -->
+      <else-if type="chapter paper-conference" match="any">
+        <text variable="title" suffix=", in: "/>
+        <text macro="editor" suffix=": "/>
+        <text variable="container-title" font-style="italic" suffix=", "/>
+        <group delimiter=" ">
+          <text variable="publisher-place"/>
+          <text macro="year-date"/>
+        </group>
+        <text variable="page" prefix=", S. "/>
+      </else-if>
+
+      <!-- Fall C: Internetquelle (@online / @misc mit URL) -->
+      <else-if type="webpage post post-weblog" match="any">
+        <text variable="title" font-style="italic" suffix=", "/>
+        <text macro="year-date" suffix=", "/>
+        <text macro="access"/>
+      </else-if>
+
+      <!-- Fall D: Standard / Buch (@book) ohne URL, mit Verlag sowie "Jahr Ort" -->
+      <else>
+        <text variable="title" font-style="italic" suffix=", "/>
+        <text variable="publisher" suffix=", "/>
+        <group delimiter=" ">
+          <text macro="year-date"/>
+          <text variable="publisher-place"/>
+        </group>
+      </else>
+    </choose>
+  </macro>
+
+  <!-- 1. Zitate in Fußnoten / Endnoten -->
+  <citation et-al-min="4" et-al-use-first="1" disambiguate-add-year-suffix="true">
+    <layout suffix="." delimiter="; ">
+      <choose>
+        <!-- Direkt aufeinanderfolgend: Ebd., (wie Anm. X), S. 200. -->
+        <if position="ibid ibid-with-locator" match="any">
+          <text term="ibid" text-case="capitalize-first"/>
+          <text macro="wie-anm"/>
+          <text macro="locator"/>
+        </if>
+
+        <!-- Späterer Folgebeleg: Vorname Name: Kurztitel, (wie Anm. X), S. 200 ff. -->
+        <else-if position="subsequent">
+          <text macro="author" suffix=": "/>
+          <text macro="title-short"/>
+          <text macro="wie-anm"/>
+          <text macro="locator"/>
+        </else-if>
+
+        <!-- Erstbeleg: Vollbeleg -->
+        <else>
+          <text macro="full-citation"/>
+          <text macro="locator"/>
+        </else>
+      </choose>
+    </layout>
+  </citation>
+
+  <!-- 2. Literaturverzeichnis am Dokumentende -->
+  <bibliography hanging-indent="true" et-al-min="4" et-al-use-first="1">
+    <sort>
+      <key macro="author-short"/>
+      <key macro="year-date"/>
+    </sort>
+    <layout suffix=".">
+      <text macro="full-citation"/>
+    </layout>
+  </bibliography>
+</style>

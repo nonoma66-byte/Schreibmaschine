@@ -1,0 +1,950 @@
+from __future__ import annotations
+
+import html
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+import urllib.parse
+import urllib.request
+
+from core.document import DjotDocument
+from core.project import BookProject
+from core.settings import AppSettings, get_app_base_dir, is_tool_available
+
+TEMPLATES_DIR = get_app_base_dir() / "assets" / "templates"
+CSL_DIR = get_app_base_dir() / "assets" / "csl"
+
+_DJOT_CITATIONS_LUA = r"""
+local function parse_citation(raw)
+  local doc = pandoc.read(raw, "markdown+citations")
+  if doc and #doc.blocks == 1 then
+    local blk = doc.blocks[1]
+    if blk.t == "Para" or blk.t == "Plain" then
+      local has_cite = false
+      for _, el in ipairs(blk.content) do
+        if el.t == "Cite" then
+          has_cite = true
+          for _, cit in ipairs(el.citations) do
+            cit.note_num = 0
+            cit.hash = 0
+          end
+        end
+      end
+      if has_cite then
+        return blk.content
+      end
+    end
+  end
+  return nil
+end
+
+function Inlines(inlines)
+  local out = pandoc.List()
+  local i = 1
+  local n = #inlines
+
+  while i <= n do
+    local el = inlines[i]
+    if el.t == "Str" then
+      local open_pos = el.text:find("%[")
+      if open_pos then
+        local prefix = el.text:sub(1, open_pos - 1)
+        local buf = { el.text:sub(open_pos) }
+        local j = i
+        local close_pos = buf[1]:find("%]")
+        local rest_after = ""
+
+        if close_pos then
+          rest_after = buf[1]:sub(close_pos + 1)
+          buf[1] = buf[1]:sub(1, close_pos)
+        else
+          while j < n and not close_pos do
+            j = j + 1
+            local nxt = inlines[j]
+            if nxt.t == "Str" then
+              local cp = nxt.text:find("%]")
+              if cp then
+                table.insert(buf, nxt.text:sub(1, cp))
+                rest_after = nxt.text:sub(cp + 1)
+                close_pos = cp
+              else
+                table.insert(buf, nxt.text)
+              end
+            elseif nxt.t == "Space" or nxt.t == "SoftBreak" then
+              table.insert(buf, " ")
+            else
+              break
+            end
+          end
+        end
+
+        local candidate = table.concat(buf)
+        if close_pos and candidate:find("@[A-Za-z0-9_:-]+") then
+          local parsed = parse_citation(candidate)
+          if parsed then
+            if prefix ~= "" then
+              out:insert(pandoc.Str(prefix))
+            end
+            for _, p in ipairs(parsed) do
+              out:insert(p)
+            end
+            if rest_after ~= "" then
+              inlines[j] = pandoc.Str(rest_after)
+              i = j
+            else
+              i = j + 1
+            end
+            goto continue
+          end
+        end
+      end
+    end
+
+    out:insert(el)
+    i = i + 1
+    ::continue::
+  end
+
+  return out
+end
+"""
+
+_DJOT_FIGURES_LUA = r"""
+function Para(el)
+  local img = nil
+  local trailing = pandoc.List()
+
+  for i, inl in ipairs(el.content) do
+    if i == 1 and inl.t == "Image" then
+      img = inl
+    elseif img ~= nil and (inl.t == "Cite" or inl.t == "Note" or inl.t == "Space" or inl.t == "SoftBreak") then
+      trailing:insert(inl)
+    else
+      return nil
+    end
+  end
+
+  if not img then
+    return nil
+  end
+
+  local align = nil
+  local kept_classes = pandoc.List()
+  for _, cls in ipairs(img.classes) do
+    if cls == "zentriert" or cls == "center" then
+      align = "center"
+    elseif cls == "links" or cls == "left" then
+      align = "left"
+    elseif cls == "rechts" or cls == "right" then
+      align = "right"
+    else
+      kept_classes:insert(cls)
+    end
+  end
+
+  local cap_inlines = pandoc.List()
+  for _, inl in ipairs(img.caption) do
+    cap_inlines:insert(inl)
+  end
+
+  local has_trailing_cite = false
+  for _, inl in ipairs(trailing) do
+    if inl.t == "Cite" or inl.t == "Note" then
+      has_trailing_cite = true
+      break
+    end
+  end
+
+  if has_trailing_cite then
+    if #cap_inlines > 0 and trailing[1].t ~= "Space" then
+      cap_inlines:insert(pandoc.Space())
+    end
+    for _, inl in ipairs(trailing) do
+      cap_inlines:insert(inl)
+    end
+  end
+
+  if #cap_inlines == 0 and align == nil then
+    return nil
+  end
+
+  local fig_attr = pandoc.Attr(img.identifier, img.classes, {})
+  img.identifier = ""
+  img.classes = kept_classes
+
+  local caption = #cap_inlines > 0
+    and pandoc.Caption({ pandoc.Plain(cap_inlines) })
+    or pandoc.Caption({})
+
+  local fig = pandoc.Figure({ pandoc.Plain({ img }) }, caption, fig_attr)
+
+  if FORMAT == "typst" and align ~= nil then
+    return {
+      pandoc.RawBlock("typst", "#align(" .. align .. ")["),
+      fig,
+      pandoc.RawBlock("typst", "]"),
+    }
+  end
+
+  return fig
+end
+"""
+
+_DJOT_ENDNOTES_POS_LUA = r"""
+function Pandoc(doc)
+  if FORMAT ~= "typst" then
+    return nil
+  end
+  local blocks = doc.blocks
+  local lang = pandoc.utils.stringify(doc.meta.lang or "de")
+  local bib_title = lang:sub(1, 2) == "en" and "References" or "Literaturverzeichnis"
+
+  for i = 1, #blocks do
+    local blk = blocks[i]
+    if blk.t == "Div" and blk.identifier == "refs" then
+      local has_heading = (i > 1 and blocks[i - 1].t == "Header" and blocks[i - 1].level <= 2)
+      if has_heading then
+        table.insert(blocks, i - 1, pandoc.RawBlock("typst", '#metadata("ENDNOTES_HERE")'))
+      else
+        table.insert(blocks, i, pandoc.Header(1, { pandoc.Str(bib_title) }))
+        table.insert(blocks, i, pandoc.RawBlock("typst", '#metadata("ENDNOTES_HERE")'))
+      end
+      return doc
+    end
+  end
+  return nil
+end
+"""
+
+_CLEAN_IMPORT_LUA = r"""
+function Div(el)
+  local blocks = pandoc.List()
+  for _, blk in ipairs(el.content) do
+    if blk.t == "Plain" then
+      blocks:insert(pandoc.Para(blk.content))
+    else
+      blocks:insert(blk)
+    end
+  end
+  return blocks
+end
+
+function Span(el)
+  return el.content
+end
+
+local function strip_attr(el)
+  el.attr = pandoc.Attr()
+  return el
+end
+
+Header = strip_attr
+Link = strip_attr
+Image = strip_attr
+Table = strip_attr
+Code = strip_attr
+
+function CodeBlock(el)
+  el.identifier = ""
+  el.attributes = {}
+  return el
+end
+
+function RawBlock(el)
+  if el.format == "html" then
+    return {}
+  end
+end
+
+function RawInline(el)
+  if el.format == "html" then
+    return {}
+  end
+end
+"""
+
+
+def list_available_csl_files(project_root: Path | None = None) -> list[tuple[str, Path]]:
+    """Listet verfügbare .csl-Dateien auf (Projektordner vor assets/csl vor assets/templates)."""
+    found: list[tuple[str, Path]] = []
+    seen_names: set[str] = set()
+
+    if project_root and project_root.exists():
+        for csl in sorted(project_root.glob("*.csl")):
+            key = csl.name.lower()
+            if key not in seen_names:
+                seen_names.add(key)
+                found.append((f"{csl.stem} (Projekt)", csl))
+
+    for folder in (CSL_DIR, TEMPLATES_DIR):
+        if folder.exists():
+            for csl in sorted(folder.glob("*.csl")):
+                key = csl.name.lower()
+                if key not in seen_names:
+                    seen_names.add(key)
+                    found.append((csl.stem, csl))
+
+    return found
+
+
+def resolve_csl_path(csl_ref: str, project_root: Path | None = None) -> Path | None:
+    """Löst einen CSL-Dateinamen oder Pfad (z. B. aus projekt.yaml) zu einer echten Datei auf."""
+    ref = (csl_ref or "").strip()
+    if not ref or ref == "__none__":
+        return None
+
+    direct = Path(ref)
+    if direct.is_absolute() and direct.exists():
+        return direct
+
+    candidates: list[Path] = []
+    if project_root is not None:
+        candidates.append(project_root / ref)
+    candidates.append(CSL_DIR / ref)
+    candidates.append(TEMPLATES_DIR / ref)
+
+    for cand in candidates:
+        if cand.exists():
+            return cand
+    return None
+
+
+@dataclass
+class ExportOptions:
+    """Konfiguration für einen einzelnen Export-Lauf."""
+
+    format_key: str  # "pdf_book" | "pdf_letter" | "epub" | "html" | "html_site" | "odt" | "latex" | "markdown" | "icml"
+    output_path: Path
+    title: str = ""
+    subtitle: str = ""
+    author: str = ""
+    imprint: str = ""
+    lang: str = "de"
+    # Buchdruck-Parameter (Typst)
+    paper: str = "a5"  # "a5" | "a4" | "taschenbuch"
+    columns: int = 1
+    font_size: float = 10.5
+    margin_inside: float = 20.0
+    margin_outside: float = 16.0
+    include_toc: bool = False
+    toc_depth: int = 2
+    template_path: Path | None = None
+    # Brief-Parameter (DIN 5008)
+    sender_name: str = ""
+    sender_address: str = ""
+    sender_contact: str = ""
+    recipient: str = ""
+    subject: str = ""
+    letter_date: str = ""
+    reference: str = ""
+    footer_text: str = ""
+    logo_path: Path | None = None
+    fold_marks: bool = True
+    # ePub / HTML / Medien / Typst-Extras
+    cover_path: Path | None = None
+    css_path: Path | None = None
+    resource_dir: Path | None = None
+    extra_meta: dict[str, str] = field(default_factory=dict)
+    typst_extra_inputs: dict[str, str] = field(default_factory=dict)
+    # Plugin-Erweiterungen (API v2.1)
+    extra_typst_files: list[Path] = field(default_factory=list)
+    extra_css: list[Path] = field(default_factory=list)
+    extra_lua_filters: list[Path] = field(default_factory=list)
+    # BibTeX & Citeproc
+    bibliography_path: Path | None = None
+    csl_path: Path | None = None
+    auto_csl: bool = True
+    citeproc: bool = True
+    include_bibliography: bool = True
+
+
+class ExportError(RuntimeError):
+    """Wird geworfen, wenn Pandoc oder Typst einen Fehler meldet."""
+
+
+def _run_cmd(cmd: list[str], cwd: Path | None = None, input_text: str | None = None) -> str:
+    """Führt ein externes CLI-Werkzeug sauber (unter Windows ohne Konsolenfenster) aus."""
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(cwd) if cwd else None,
+            input=input_text,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=creationflags,
+        )
+    except OSError as exc:
+        raise ExportError(f"Programm konnte nicht gestartet werden:\n{cmd[0]}\n({exc})") from exc
+
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip()
+        raise ExportError(f"Fehler bei {Path(cmd[0]).name} (Code {proc.returncode}):\n{err}")
+    return proc.stdout
+    
+_TYPST_REMOTE_IMG_RE = re.compile(
+    r'image\(\s*"(https?://[^"]+)"((?:[^")]|"[^"]*")*)\)'
+)
+
+
+def _guess_image_ext(url: str, content_type: str, data: bytes) -> str:
+    ct = (content_type or "").split(";", 1)[0].strip().lower()
+    ct_map = {
+        "image/svg+xml": ".svg",
+        "image/png": ".png",
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/gif": ".gif",
+        "image/webp": ".webp",
+    }
+    if ct in ct_map:
+        return ct_map[ct]
+    head = data[:64].lstrip()
+    if head.startswith((b"<svg", b"<?xml")):
+        return ".svg"
+    if head.startswith(b"\x89PNG"):
+        return ".png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if head.startswith(b"RIFF") and b"WEBP" in head[:16]:
+        return ".webp"
+    suffix = Path(urllib.parse.urlparse(url).path).suffix.lower()
+    if suffix in (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"):
+        return suffix
+    return ""
+
+
+def _localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None:
+    """Lädt http(s)-Bilder in content.typ lokal in tmp_dir herunter (Typst blockt Netzwerkzugriff)."""
+    text = content_typ.read_text(encoding="utf-8")
+    if "http://" not in text and "https://" not in text:
+        return
+
+    cache: dict[str, str | None] = {}
+    counter = 0
+
+    def _replace(match: re.Match[str]) -> str:
+        nonlocal counter
+        url = match.group(1)
+        rest_args = match.group(2)
+
+        if url not in cache:
+            local_name: str | None = None
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": "Mozilla/5.0 (compatible; SchreibmaschinePY)"},
+                )
+                with urllib.request.urlopen(req, timeout=8.0) as resp:
+                    data = resp.read()
+                    ct = resp.headers.get("Content-Type", "")
+                ext = _guess_image_ext(url, ct, data)
+                if ext and data:
+                    counter += 1
+                    local_name = f"_remote_img_{counter}{ext}"
+                    (tmp_dir / local_name).write_bytes(data)
+            except Exception:
+                local_name = None
+            cache[url] = local_name
+
+        local_file = cache[url]
+        if local_file:
+            return f'image("{local_file}"{rest_args})'
+
+        # Offline-/Fehler-Fallback, damit der PDF-Export nicht abbricht
+        m_alt = re.search(r'alt:\s*"([^"]*)"', rest_args)
+        label = (m_alt.group(1) if m_alt and m_alt.group(1).strip() else url).replace("\\", "\\\\").replace('"', '\\"')
+        return f'text(size: 0.85em, style: "italic", fill: luma(110), "[Bild: {label}]")'
+
+    updated = _TYPST_REMOTE_IMG_RE.sub(_replace, text)
+    if updated != text:
+        content_typ.write_text(updated, encoding="utf-8")
+
+
+class Exporter:
+    """Zentrale Export- und Import-Engine für Pandoc & Typst (inkl. Plugin-Hooks v2.1)."""
+
+    def __init__(self, settings: AppSettings, plugin_manager=None):
+        self.settings = settings
+        self.plugin_manager = plugin_manager
+
+    def pandoc_exe(self) -> str:
+        exe = self.settings.tool_paths.get("pandoc", "").strip()
+        if not is_tool_available(exe):
+            raise ExportError("Pandoc wurde nicht gefunden. Bitte Pfad unter Programmeinstellungen (Strg+,) prüfen.")
+        return exe
+
+    def typst_exe(self) -> str:
+        exe = self.settings.tool_paths.get("typst", "").strip()
+        if not is_tool_available(exe):
+            raise ExportError("Typst wurde nicht gefunden. Bitte Pfad unter Programmeinstellungen (Strg+,) prüfen.")
+        return exe
+
+    @staticmethod
+    def _resolve_resource_dir(opt: ExportOptions) -> Path | None:
+        """Ermittelt das Basisverzeichnis für relative Medienpfade (z. B. bilder/)."""
+        if opt.resource_dir and opt.resource_dir.exists():
+            return opt.resource_dir
+        if opt.bibliography_path and opt.bibliography_path.parent.exists():
+            return opt.bibliography_path.parent
+        for cand in (opt.output_path.parent, opt.output_path.parent.parent):
+            if (cand / "bilder").is_dir():
+                return cand
+        return None
+
+    def _append_citation_args(self, cmd: list[str], opt: ExportOptions, tmp_dir: Path) -> None:
+        """Aktiviert Bildunterschriften/Ausrichtung, [@key]-Zitate und optionale Plugin-Lua-Filter."""
+        fig_filter = tmp_dir / "djot_figures.lua"
+        fig_filter.write_text(_DJOT_FIGURES_LUA, encoding="utf-8")
+
+        bib_file = None
+        if opt.citeproc:
+            bib_file = opt.bibliography_path
+            if bib_file is None:
+                for cand in (
+                    opt.output_path.parent / "literatur.bib",
+                    opt.output_path.parent.parent / "literatur.bib",
+                ):
+                    if cand.exists():
+                        bib_file = cand
+                        break
+
+        if bib_file and bib_file.exists():
+            cite_filter = tmp_dir / "djot_citations.lua"
+            cite_filter.write_text(_DJOT_CITATIONS_LUA, encoding="utf-8")
+
+            # Reihenfolge: 1. [@key] erkennen -> 2. Bilder + Zitate zu Figure bauen -> 3. --citeproc
+            cmd.extend(["--lua-filter", str(cite_filter)])
+            cmd.extend(["--lua-filter", str(fig_filter)])
+            cmd.extend(["--bibliography", str(bib_file), "--citeproc"])
+
+            if not opt.include_bibliography:
+                cmd.extend(["--metadata", "suppress-bibliography=true"])
+
+            csl = opt.csl_path
+            if csl is None and opt.auto_csl:
+                csl = resolve_csl_path("stadtarchiv.csl", project_root=bib_file.parent)
+                if csl is None:
+                    proj_csls = sorted(bib_file.parent.glob("*.csl"))
+                    if proj_csls:
+                        csl = proj_csls[0]
+
+            if csl and csl.exists():
+                cmd.extend(["--csl", str(csl)])
+
+            if opt.include_bibliography:
+                pos_filter = tmp_dir / "djot_endnotes_pos.lua"
+                pos_filter.write_text(_DJOT_ENDNOTES_POS_LUA, encoding="utf-8")
+                cmd.extend(["--lua-filter", str(pos_filter)])
+        else:
+            cmd.extend(["--lua-filter", str(fig_filter)])
+
+        # Optionale Plugin-Lua-Filter (API v2.1)
+        for extra_lua in opt.extra_lua_filters:
+            p_lua = Path(extra_lua)
+            if p_lua.is_file():
+                cmd.extend(["--lua-filter", str(p_lua)])
+
+    # ------------------------------------------------------------------
+    # Quellen zusammenführen (Einzeldatei oder gesamtes Buchprojekt)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def collect_project_chapters(project: BookProject) -> list[tuple[str, str]]:
+        """Liest alle Kapitel eines Projekts als [(Titel, Djot-Text), ...] ein."""
+        chapters: list[tuple[str, str]] = []
+        proj_root = getattr(project, "root_dir", project.root)
+        for rel in project.chapters:
+            path = project.manuscript_dir / rel
+            if not path.exists():
+                path = proj_root / rel
+            if not path.exists():
+                continue
+            doc = DjotDocument.load(path)
+            ch_title = str(
+                doc.metadata.get("titel")
+                or doc.metadata.get("title")
+                or path.stem.replace("_", " ").title()
+            )
+            chapters.append((ch_title, doc.body.strip()))
+        return chapters
+
+    @staticmethod
+    def merge_chapters_djot(chapters: list[tuple[str, str]]) -> str:
+        return "\n\n".join(body for _title, body in chapters if body)
+
+    # ------------------------------------------------------------------
+    # Haupt-Export-Dispatcher
+    # ------------------------------------------------------------------
+    def export_djot(
+        self,
+        djot_text: str,
+        options: ExportOptions,
+        chapters: list[tuple[str, str]] | None = None,
+    ) -> Path:
+        fmt = options.format_key
+        options.output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Plugin-API v2.1: Optionen anpassen & Djot-Text vorverarbeiten
+        if self.plugin_manager is not None:
+            self.plugin_manager.emit("on_export_options", options)
+            djot_text = self.plugin_manager.run_export_preprocessors(djot_text, options)
+            if chapters is not None:
+                chapters = [
+                    (ch_title, self.plugin_manager.run_export_preprocessors(ch_body, options))
+                    for ch_title, ch_body in chapters
+                ]
+
+        if fmt == "pdf_book":
+            result_path = self._export_typst_pdf(djot_text, options, is_letter=False)
+        elif fmt == "pdf_letter":
+            result_path = self._export_typst_pdf(djot_text, options, is_letter=True)
+        elif fmt == "html_site":
+            result_path = self._export_html_site(djot_text, options, chapters)
+        elif fmt in ("epub", "html", "odt", "latex", "markdown", "icml"):
+            result_path = self._export_pandoc_direct(djot_text, options)
+        else:
+            raise ExportError(f"Unbekanntes Exportformat: {fmt}")
+
+        # Plugin-API v2.1: Nachlauf-Event (z. B. DMS-Hotfolder, .eml-Übergabe)
+        if self.plugin_manager is not None:
+            self.plugin_manager.emit("on_after_export", result_path, fmt, options)
+
+        return result_path
+
+    # ------------------------------------------------------------------
+    # PDF via Pandoc (Djot -> Typst) + Typst-Compile
+    # ------------------------------------------------------------------
+    def _export_typst_pdf(self, djot_text: str, opt: ExportOptions, is_letter: bool) -> Path:
+        pandoc = self.pandoc_exe()
+        typst = self.typst_exe()
+
+        default_tpl = TEMPLATES_DIR / ("brief_din5008.typ" if is_letter else "buch_druck.typ")
+        template_src = opt.template_path if (opt.template_path and opt.template_path.exists()) else default_tpl
+        if not template_src.exists():
+            raise ExportError(f"Typst-Vorlage fehlt: {template_src}")
+
+        with tempfile.TemporaryDirectory(prefix="schreibmaschine_typst_") as tmp_str:
+            tmp_dir = Path(tmp_str)
+            djot_file = tmp_dir / "input.dj"
+            content_typ = tmp_dir / "content.typ"
+            main_typ = tmp_dir / "main.typ"
+
+            djot_file.write_text(djot_text, encoding="utf-8")
+            shutil.copy2(template_src, main_typ)
+
+            # Gemeinsame Typst-Hilfsdatei (Tabellen-Styling) mit in den Temp-Ordner kopieren
+            table_style_src = template_src.parent / "table_style.typ"
+            if not table_style_src.exists():
+                table_style_src = TEMPLATES_DIR / "table_style.typ"
+            if table_style_src.exists():
+                shutil.copy2(table_style_src, tmp_dir / "table_style.typ")
+
+            # Zusätzliche Plugin-Typst-Module (API v2.1) mit bereitstellen
+            for extra_typ in opt.extra_typst_files:
+                p_typ = Path(extra_typ)
+                if p_typ.is_file():
+                    shutil.copy2(p_typ, tmp_dir / p_typ.name)
+
+            # Projekt-Bilderordner (bilder/) für relative Bildpfade mit bereitstellen
+            res_dir = self._resolve_resource_dir(opt)
+            if res_dir and (res_dir / "bilder").is_dir():
+                shutil.copytree(res_dir / "bilder", tmp_dir / "bilder", dirs_exist_ok=True)
+
+            # 1. Pandoc: Djot -> reiner Typst-Inhalt (inkl. [@key]-Zitaten)
+            p_cmd = [
+                pandoc,
+                "-f",
+                "djot",
+                "-t",
+                "typst",
+                "--metadata",
+                f"lang={opt.lang or 'de'}",
+                str(djot_file),
+                "-o",
+                str(content_typ),
+            ]
+            self._append_citation_args(p_cmd, opt, tmp_dir)
+            _run_cmd(p_cmd, cwd=tmp_dir)
+            _localize_typst_remote_images(content_typ, tmp_dir)
+
+            # 2. Typst-Inputs vorbereiten
+            inputs: dict[str, str] = {
+                "lang": opt.lang or "de",
+                "font_size": f"{opt.font_size:g}",
+            }
+
+            if is_letter:
+                inputs.update(
+                    {
+                        "sender_name": opt.sender_name,
+                        "sender_address": opt.sender_address,
+                        "sender_contact": opt.sender_contact,
+                        "recipient": opt.recipient,
+                        "subject": opt.subject,
+                        "reference": opt.reference,
+                        "footer": opt.footer_text,
+                        "fold_marks": "true" if opt.fold_marks else "false",
+                    }
+                )
+                if opt.letter_date:
+                    inputs["date"] = opt.letter_date
+                if opt.logo_path and opt.logo_path.exists():
+                    logo_name = f"logo{opt.logo_path.suffix.lower()}"
+                    shutil.copy2(opt.logo_path, tmp_dir / logo_name)
+                    inputs["logo"] = logo_name
+            else:
+                inputs.update(
+                    {
+                        "paper": opt.paper,
+                        "columns": str(max(1, opt.columns)),
+                        "margin_inside": f"{opt.margin_inside:g}",
+                        "margin_outside": f"{opt.margin_outside:g}",
+                        "title": opt.title,
+                        "subtitle": opt.subtitle,
+                        "author": opt.author,
+                        "imprint": opt.imprint,
+                        "toc": "true" if opt.include_toc else "false",
+                        "toc_depth": str(max(1, min(6, opt.toc_depth))),
+                    }
+                )
+
+            if opt.typst_extra_inputs:
+                inputs.update({k: str(v) for k, v in opt.typst_extra_inputs.items()})
+
+            cmd = [typst, "compile", str(main_typ), str(opt.output_path)]
+            for k, v in inputs.items():
+                cmd.extend(["--input", f"{k}={v}"])
+
+            _run_cmd(cmd, cwd=tmp_dir)
+
+        return opt.output_path
+
+    # ------------------------------------------------------------------
+    # Direkt-Export via Pandoc (ePub, HTML, ODT, LaTeX, Markdown, ICML)
+    # ------------------------------------------------------------------
+    def _export_pandoc_direct(self, djot_text: str, opt: ExportOptions) -> Path:
+        pandoc = self.pandoc_exe()
+        target_map = {
+            "epub": "epub3",
+            "html": "html5",
+            "odt": "odt",
+            "latex": "latex",
+            "markdown": "markdown",
+            "icml": "icml",
+        }
+        to_fmt = target_map[opt.format_key]
+
+        with tempfile.TemporaryDirectory(prefix="schreibmaschine_pandoc_") as tmp_str:
+            tmp_dir = Path(tmp_str)
+            djot_file = tmp_dir / "input.dj"
+            djot_file.write_text(djot_text, encoding="utf-8")
+
+            cmd = [pandoc, "-f", "djot", "-t", to_fmt, str(djot_file), "-o", str(opt.output_path)]
+
+            if opt.format_key in ("epub", "html", "latex", "icml"):
+                cmd.append("--standalone")
+            if opt.include_toc and opt.format_key in ("epub", "html", "latex", "odt"):
+                cmd.extend(["--toc", "--toc-depth", str(max(1, min(6, opt.toc_depth)))])
+
+            if opt.title:
+                cmd.extend(["--metadata", f"title={opt.title}"])
+            if opt.subtitle:
+                cmd.extend(["--metadata", f"subtitle={opt.subtitle}"])
+            if opt.author:
+                cmd.extend(["--metadata", f"author={opt.author}"])
+            if opt.lang:
+                cmd.extend(["--metadata", f"lang={opt.lang}"])
+
+            if opt.format_key in ("epub", "html"):
+                css = opt.css_path if (opt.css_path and opt.css_path.exists()) else (TEMPLATES_DIR / "ebook.css")
+                if css.exists():
+                    cmd.extend(["--css", str(css)])
+                for extra_css in opt.extra_css:
+                    p_css = Path(extra_css)
+                    if p_css.is_file():
+                        cmd.extend(["--css", str(p_css)])
+                if opt.format_key == "html":
+                    cmd.append("--embed-resources")
+
+            if opt.format_key == "epub" and opt.cover_path and opt.cover_path.exists():
+                cmd.extend(["--epub-cover-image", str(opt.cover_path)])
+
+            res_dir = self._resolve_resource_dir(opt)
+            if res_dir:
+                cmd.extend(["--resource-path", os.pathsep.join([str(tmp_dir), str(res_dir)])])
+
+            self._append_citation_args(cmd, opt, tmp_dir)
+            _run_cmd(cmd, cwd=tmp_dir)
+
+        return opt.output_path
+
+    # ------------------------------------------------------------------
+    # HTML-Projekt-Export (Mini-CMS mit automatischer Kapitel-Navigation)
+    # ------------------------------------------------------------------
+    def _export_html_site(
+        self,
+        djot_text: str,
+        opt: ExportOptions,
+        chapters: list[tuple[str, str]] | None,
+    ) -> Path:
+        pandoc = self.pandoc_exe()
+        site_dir = opt.output_path
+        if site_dir.suffix.lower() == ".html":
+            site_dir = site_dir.parent / site_dir.stem
+        site_dir.mkdir(parents=True, exist_ok=True)
+
+        res_dir = self._resolve_resource_dir(opt)
+        if res_dir and (res_dir / "bilder").is_dir():
+            shutil.copytree(res_dir / "bilder", site_dir / "bilder", dirs_exist_ok=True)
+
+        pages = chapters if chapters else [(opt.title or "Dokument", djot_text)]
+        css_src = opt.css_path if (opt.css_path and opt.css_path.exists()) else (TEMPLATES_DIR / "ebook.css")
+        css_parts = [css_src.read_text(encoding="utf-8")] if css_src.exists() else []
+        for extra_css in opt.extra_css:
+            p_css = Path(extra_css)
+            if p_css.is_file():
+                css_parts.append(p_css.read_text(encoding="utf-8"))
+        css_text = "\n\n".join(css_parts)
+
+        nav_entries: list[tuple[str, str]] = []
+        for idx, (ch_title, _body) in enumerate(pages, start=1):
+            fname = "index.html" if idx == 1 else f"kapitel_{idx:02d}.html"
+            nav_entries.append((fname, ch_title))
+
+        site_title = html.escape(opt.title or "SchreibmaschinePY")
+
+        with tempfile.TemporaryDirectory(prefix="schreibmaschine_site_") as tmp_str:
+            tmp_dir = Path(tmp_str)
+            for idx, ((fname, ch_title), (_t, body)) in enumerate(zip(nav_entries, pages)):
+                p_cmd = [
+                    pandoc,
+                    "-f",
+                    "djot",
+                    "-t",
+                    "html5",
+                    "--metadata",
+                    f"lang={opt.lang or 'de'}",
+                ]
+                self._append_citation_args(p_cmd, opt, tmp_dir)
+                body_html = _run_cmd(p_cmd, cwd=tmp_dir, input_text=body)
+
+                nav_links = "\n".join(
+                    f'<li><a href="{fn}" class="{"active" if fn == fname else ""}">{html.escape(title)}</a></li>'
+                    for fn, title in nav_entries
+                )
+                prev_link = (
+                    f'<a href="{nav_entries[idx - 1][0]}">← {html.escape(nav_entries[idx - 1][1])}</a>'
+                    if idx > 0
+                    else "<span></span>"
+                )
+                next_link = (
+                    f'<a href="{nav_entries[idx + 1][0]}">{html.escape(nav_entries[idx + 1][1])} →</a>'
+                    if idx + 1 < len(nav_entries)
+                    else "<span></span>"
+                )
+
+                full_html = f"""<!DOCTYPE html>
+<html lang="{html.escape(opt.lang or 'de')}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{html.escape(ch_title)} — {site_title}</title>
+  <style>
+    {css_text}
+    body {{ max-width: none; margin: 0; padding: 0; display: flex; min-height: 100vh; background: #faf8f3; }}
+    nav.sidebar {{ width: 250px; background: #efece2; border-right: 1px solid #d8d1c2; padding: 1.5rem 1rem; flex-shrink: 0; }}
+    nav.sidebar h2 {{ font-size: 1.05rem; margin-top: 0; color: #3b3934; }}
+    nav.sidebar ul {{ list-style: none; padding: 0; margin: 0; }}
+    nav.sidebar li {{ margin: 0.35rem 0; }}
+    nav.sidebar a {{ text-decoration: none; color: #4a4740; display: block; padding: 0.3rem 0.5rem; border-radius: 4px; }}
+    nav.sidebar a.active, nav.sidebar a:hover {{ background: #dfd8c6; color: #1a1917; font-weight: 600; }}
+    main {{ flex: 1; max-width: 44rem; margin: 0 auto; padding: 2.2rem 2.5rem; }}
+    footer.pager {{ display: flex; justify-content: space-between; margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #ddd; }}
+    footer.pager a {{ color: #4a4740; text-decoration: none; font-weight: 600; }}
+  </style>
+</head>
+<body>
+  <nav class="sidebar">
+    <h2>{site_title}</h2>
+    <ul>{nav_links}</ul>
+  </nav>
+  <main>
+    {body_html}
+    <footer class="pager">{prev_link}{next_link}</footer>
+  </main>
+</body>
+</html>
+"""
+                (site_dir / fname).write_text(full_html, encoding="utf-8")
+
+        return site_dir / "index.html"
+
+    # ------------------------------------------------------------------
+    # Import & Bereinigtes Einfügen via Pandoc
+    # ------------------------------------------------------------------
+    def import_file_to_djot(self, source_path: Path) -> str:
+        """Importiert .docx, .odt, .html oder .md über Pandoc sauber nach Djot (ohne Style-Ballast)."""
+        pandoc = self.pandoc_exe()
+        ext = source_path.suffix.lower()
+        fmt_map = {
+            ".docx": "docx",
+            ".odt": "odt",
+            ".html": "html",
+            ".htm": "html",
+            ".md": "markdown",
+            ".markdown": "markdown",
+            ".txt": "markdown",
+        }
+        src_fmt = fmt_map.get(ext, "markdown")
+        with tempfile.TemporaryDirectory(prefix="schreibmaschine_import_") as tmp_str:
+            lua_filter = Path(tmp_str) / "clean_import.lua"
+            lua_filter.write_text(_CLEAN_IMPORT_LUA, encoding="utf-8")
+            djot = _run_cmd(
+                [
+                    pandoc,
+                    "-f",
+                    src_fmt,
+                    "-t",
+                    "djot",
+                    "--wrap=none",
+                    "--lua-filter",
+                    str(lua_filter),
+                    str(source_path),
+                ]
+            )
+        result = re.sub(r"\n{3,}", "\n\n", djot).strip() + "\n"
+        if self.plugin_manager is not None:
+            result = self.plugin_manager.run_import_postprocessors(result, source_kind="import")
+        return result
+
+    def html_to_djot(self, html_snippet: str) -> str:
+        """Wandelt HTML aus der Zwischenablage sauber in Djot um (entfernt CSS-, Div- & Span-Ballast)."""
+        pandoc = self.pandoc_exe()
+        with tempfile.TemporaryDirectory(prefix="schreibmaschine_paste_") as tmp_str:
+            lua_filter = Path(tmp_str) / "clean_import.lua"
+            lua_filter.write_text(_CLEAN_IMPORT_LUA, encoding="utf-8")
+            djot = _run_cmd(
+                [
+                    pandoc,
+                    "-f",
+                    "html",
+                    "-t",
+                    "djot",
+                    "--wrap=none",
+                    "--lua-filter",
+                    str(lua_filter),
+                ],
+                input_text=html_snippet,
+            )
+        result = re.sub(r"\n{3,}", "\n\n", djot).strip()
+        if self.plugin_manager is not None:
+            result = self.plugin_manager.run_import_postprocessors(result, source_kind="paste")
+        return result
