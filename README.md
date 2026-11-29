@@ -29,6 +29,10 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
+![SchreibmaschinePY Hauptansicht](docs/screenshots/screen_01.jpg)
+
+---
+
 ## ✨ Highlights & Funktionen (Stand v4.3.0.0)
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre

@@ -29,6 +29,10 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 
 ---
 
+![SchreibmaschinePY Hauptansicht](docs/screenshots/screen_01.jpg)
+
+---
+
 ## ✨ Highlights & Features (v4.3.0.0)
 
 ### 🖋️ Typewriter Feel & Atmosphere
