@@ -87,6 +87,22 @@ if (Test-Path $DistDicts) {
     Write-Host "Wörterbuchdateien aus Build entfernt ($removedCount Dateien): $DistDicts" -ForegroundColor Yellow
 }
 
+# Ausgeschlossene CSL-Dateien aus dem Build entfernen (stadtarchiv.csl bleibt erhalten)
+$DistCslDir = Join-Path $ProjectRoot "build_nuitka\main.dist\assets\csl"
+$ExcludedCslFiles = @(
+    "deutsches-archaologisches-institut-romisch-germanische-kommission-author-date.csl",
+    "deutsche-sprache.csl"
+)
+if (Test-Path $DistCslDir) {
+    foreach ($cslName in $ExcludedCslFiles) {
+        $targetCsl = Join-Path $DistCslDir $cslName
+        if (Test-Path $targetCsl) {
+            Remove-Item -Path $targetCsl -Force
+            Write-Host "CSL aus Build entfernt: $cslName" -ForegroundColor Yellow
+        }
+    }
+}
+
 # Prüfen, ob die kompilierte Exe vorhanden ist
 $DistDir = Join-Path $ProjectRoot "build_nuitka\main.dist"
 $ExePath = Join-Path $DistDir "SchreibmaschinePY.exe"

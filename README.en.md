@@ -2,7 +2,7 @@
 
 > 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English**
 
-![Version](https://img.shields.io/badge/Version-4.3.0.0-blue)
+![Version](https://img.shields.io/badge/Version-4.3.0.1-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,7 +33,7 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 
 ---
 
-## ✨ Highlights & Features (v4.3.0.0)
+## ✨ Highlights & Features (v4.3.0.1)
 
 ### 🖋️ Typewriter Feel & Atmosphere
 * **60 FPS Mechanics Overlay:** Scrolling paper sheet, fixed acrylic line ruler, pixmap caching for chassis & textures, and animated typebars (vector, brass, laser, PNG/SVG, or daisywheel via plugin).

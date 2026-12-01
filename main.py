@@ -36,7 +36,7 @@ def main():
     theme_key = getattr(settings, "theme", getattr(settings, "theme_key", "papier"))
     active_theme = themes.get(theme_key, BUILTIN_THEMES["papier"])
 
-    splash = TypewriterSplash(theme=active_theme, version="4.3.0.0")
+    splash = TypewriterSplash(theme=active_theme, version="4.3.0.1")
     splash.show()
     splash.set_status("Lade Sprache & Einstellungen…", 0.12)
 

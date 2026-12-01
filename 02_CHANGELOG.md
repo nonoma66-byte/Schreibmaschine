@@ -1,5 +1,8 @@
 # Changelog
 
+## v4.3.0.1 (2026-12-01 17:12)
+- Minipatch
+
 ## v4.3.0.0 (2026-11-29 19:43)
 - Version Upgrade/README überarbeitet
 
