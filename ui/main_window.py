@@ -187,17 +187,26 @@ class MainWindow(QMainWindow):
         mb = self.menuBar()
 
         m_file = mb.addMenu(tr("menu.file"))
-        m_file.addAction("Neues Buchprojekt…", self.create_new_project)
-        m_file.addAction("Projekt öffnen…", self.open_project)
+        m_file.addAction("Neue Datei (Strg+N)", self.new_file)
+        m_file.addAction("Datei öffnen… (Strg+O)", self.open_single_file)
+        self._recent_files_menu = m_file.addMenu("Zuletzt geöffnete Dateien")
         m_file.addSeparator()
-        m_file.addAction("Einzeldatei öffnen… (Strg+O)", self.open_single_file)
+        m_file.addAction("Neues Buchprojekt…", self.create_new_project)
+        m_file.addAction("Projekt öffnen…", lambda: self.open_project())
+        self._recent_projects_menu = m_file.addMenu("Zuletzt geöffnete Projekte")
+        self._act_close_project = m_file.addAction("Projekt schließen", self.close_project)
+        self._act_close_project.setEnabled(False)
+        m_file.addSeparator()
         m_file.addAction("Speichern (Strg+S)", lambda: self.save_current(create_snapshot=True))
+        m_file.addAction("Speichern unter… (Strg+Umschalt+S)", self.save_as)
         m_file.addAction("Meilenstein sichern…", self.save_milestone)
         m_file.addSeparator()
         m_file.addAction("Importieren… (Strg+Umschalt+I)", self.open_import_dialog)
         m_file.addAction("Exportieren… (Strg+E)", self.open_export_dialog)
         m_file.addSeparator()
         m_file.addAction("Beenden", self.close)
+
+        self._rebuild_recent_menus()
 
         m_edit = mb.addMenu(tr("menu.edit"))
         m_edit.addAction("Bereinigt einfügen (Djot / Text)… (Strg+Umschalt+V)", self.editor.paste_special_dialog)
@@ -246,6 +255,77 @@ class MainWindow(QMainWindow):
 
         m_help.addAction("Djot-Syntax & Kürzel (F1)", self.open_syntax_help)
         m_help.addAction("Über SchreibmaschinePY", self.open_about_dialog)
+
+    def _rebuild_recent_menus(self):
+        """Aktualisiert die Untermenüs 'Zuletzt geöffnete Dateien' & 'Zuletzt geöffnete Projekte'."""
+        # 1. Zuletzt geöffnete Dateien
+        self._recent_files_menu.clear()
+        recent_files = list(getattr(self.settings, "recent_files", []))[:5]
+        if not recent_files:
+            empty_act = self._recent_files_menu.addAction("Keine zuletzt geöffneten Dateien")
+            empty_act.setEnabled(False)
+        else:
+            for idx, p_str in enumerate(recent_files, start=1):
+                p = Path(p_str)
+                parent_hint = p.parent.name
+                label = f"{idx}. {p.name}" + (f"  ({parent_hint})" if parent_hint else "")
+                act = self._recent_files_menu.addAction(
+                    label,
+                    lambda checked=False, target=p: self._open_recent_file(target),
+                )
+                act.setToolTip(str(p))
+            self._recent_files_menu.addSeparator()
+            self._recent_files_menu.addAction("Liste leeren", self._clear_recent_files)
+
+        # 2. Zuletzt geöffnete Projekte
+        self._recent_projects_menu.clear()
+        recent_projects = list(getattr(self.settings, "recent_projects", []))[:5]
+        if not recent_projects:
+            empty_proj = self._recent_projects_menu.addAction("Keine zuletzt geöffneten Projekte")
+            empty_proj.setEnabled(False)
+        else:
+            for idx, p_str in enumerate(recent_projects, start=1):
+                p = Path(p_str)
+                label = f"{idx}. {p.name}"
+                act = self._recent_projects_menu.addAction(
+                    label,
+                    lambda checked=False, target=p: self._open_recent_project(target),
+                )
+                act.setToolTip(str(p))
+            self._recent_projects_menu.addSeparator()
+            self._recent_projects_menu.addAction("Liste leeren", self._clear_recent_projects)
+
+    def _open_recent_file(self, path: Path):
+        if not path.is_file():
+            QMessageBox.warning(
+                self,
+                "Datei nicht gefunden",
+                f"Die Datei existiert nicht mehr und wird aus der Liste entfernt:\n{path}",
+            )
+            self.settings.remove_recent_file(path)
+            self._rebuild_recent_menus()
+            return
+        self.load_document(path)
+
+    def _open_recent_project(self, folder: Path):
+        if not folder.is_dir():
+            QMessageBox.warning(
+                self,
+                "Projekt nicht gefunden",
+                f"Der Projektordner existiert nicht mehr und wird aus der Liste entfernt:\n{folder}",
+            )
+            self.settings.remove_recent_project(folder)
+            self._rebuild_recent_menus()
+            return
+        self.open_project(folder)
+
+    def _clear_recent_files(self):
+        self.settings.clear_recent_files()
+        self._rebuild_recent_menus()
+
+    def _clear_recent_projects(self):
+        self.settings.clear_recent_projects()
+        self._rebuild_recent_menus()
 
     def _setup_statusbar(self):
         sb = self.statusBar()
@@ -412,7 +492,7 @@ class MainWindow(QMainWindow):
         vp.btn_spellcheck.toggled.connect(self.editor.set_spellcheck_enabled)
         vp.btn_ghostwriter.toggled.connect(self.editor.set_ghostwriter_enabled)
         vp.btn_new_proj.clicked.connect(self.create_new_project)
-        vp.btn_open_proj.clicked.connect(self.open_project)
+        vp.btn_open_proj.clicked.connect(lambda: self.open_project())
         vp.btn_save.clicked.connect(lambda: self.save_current(create_snapshot=True))
         vp.btn_milestone.clicked.connect(self.save_milestone)
         vp.btn_palette.clicked.connect(self.open_command_palette)
@@ -421,8 +501,10 @@ class MainWindow(QMainWindow):
         vp.btn_menubar.toggled.connect(self._set_menubar_visible)
 
     def _setup_shortcuts(self):
+        QShortcut(QKeySequence("Ctrl+N"), self, activated=self.new_file)
         QShortcut(QKeySequence("Ctrl+O"), self, activated=self.open_single_file)
         QShortcut(QKeySequence("Ctrl+S"), self, activated=lambda: self.save_current(create_snapshot=True))
+        QShortcut(QKeySequence("Ctrl+Shift+S"), self, activated=self.save_as)
         QShortcut(QKeySequence("Ctrl+E"), self, activated=self.open_export_dialog)
         QShortcut(QKeySequence("Ctrl+Shift+I"), self, activated=self.open_import_dialog)
         QShortcut(QKeySequence("Ctrl+Shift+V"), self, activated=self.editor.paste_special_dialog)
@@ -472,7 +554,56 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     # Projekt- & Dokument-Verwaltung
     # ------------------------------------------------------------------
+    def _confirm_discard_or_save(self) -> bool:
+        """Fragt bei ungesicherten Änderungen nach. Liefert False bei Abbruch."""
+        if not self._is_dirty:
+            return True
+        name = self.current_doc.path.name if self.current_doc is not None else "Unbenannt.dj"
+        res = QMessageBox.question(
+            self,
+            "Ungesicherte Änderungen",
+            f"Das Dokument „{name}“ enthält ungesicherte Änderungen.\nMöchtest du sie vorher speichern?",
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if res == QMessageBox.StandardButton.Cancel:
+            return False
+        if res == QMessageBox.StandardButton.Save:
+            self.save_current(create_snapshot=True)
+            if self._is_dirty:
+                # Nutzer hat den Speichern-Dialog abgebrochen
+                return False
+        return True
+
+    def new_file(self):
+        """Erstellt eine neue, leere Einzeldatei im Editor."""
+        if not self._confirm_discard_or_save():
+            return
+
+        self._loading_doc = True
+        try:
+            self.current_doc = None
+            self.editor.setPlainText("")
+            if hasattr(self.editor, "_update_document_margins"):
+                self.editor._update_document_margins()
+            self.editor.viewport().update()
+            self._is_dirty = False
+            self.project_tree.show_document_metadata(None)
+        finally:
+            self._loading_doc = False
+
+        self.status_file_lbl.setText("Unbenannt.dj")
+        self._update_word_count()
+        self.notes_panel.update_from_text("")
+        self._update_window_title()
+        self.editor.setFocus()
+        self.statusBar().showMessage("Neue Datei erstellt.", 2500)
+
     def create_new_project(self):
+        if not self._confirm_discard_or_save():
+            return
         parent_dir = QFileDialog.getExistingDirectory(self, "Ordner für das neue Buchprojekt wählen")
         if not parent_dir:
             return
@@ -484,16 +615,52 @@ class MainWindow(QMainWindow):
         self.project = BookProject.create(target_dir, title=title.strip())
         self._load_project_into_ui()
 
-    def open_project(self):
-        folder = QFileDialog.getExistingDirectory(self, "Buchprojekt-Ordner öffnen")
-        if not folder:
+    def open_project(self, folder_path: Path | str | bool | None = None):
+        if not self._confirm_discard_or_save():
             return
+        if not folder_path or isinstance(folder_path, bool):
+            folder = QFileDialog.getExistingDirectory(self, "Buchprojekt-Ordner öffnen")
+            if not folder:
+                return
+            target = Path(folder)
+        else:
+            target = Path(folder_path)
+
         try:
-            self.project = BookProject.load(Path(folder))
+            self.project = BookProject.load(target)
         except Exception as exc:
             QMessageBox.critical(self, "Projekt öffnen", f"Projekt konnte nicht geladen werden:\n{exc}")
             return
         self._load_project_into_ui()
+
+    def close_project(self):
+        """Schließt das aktuelle Buchprojekt und wechselt zurück in den Einzeldatei-Modus."""
+        if self.project is None:
+            return
+        if not self._confirm_discard_or_save():
+            return
+
+        self.project = None
+        self.current_doc = None
+        self.project_tree.set_project(None)
+        self.project_tree.show_document_metadata(None)
+        self.project_settings.load_from_project(None, self.settings.to_dict())
+        self._apply_page_profile(self.project_settings.current_values())
+        self._act_close_project.setEnabled(False)
+
+        self._loading_doc = True
+        try:
+            self.editor.setPlainText("")
+            self._is_dirty = False
+        finally:
+            self._loading_doc = False
+
+        self.status_file_lbl.setText("Unbenannt.dj")
+        self._update_word_count()
+        self.notes_panel.update_from_text("")
+        self._update_window_title()
+        self.editor.setFocus()
+        self.statusBar().showMessage("Projekt geschlossen.", 2500)
 
     def _load_project_into_ui(self):
         if not self.project:
@@ -503,6 +670,10 @@ class MainWindow(QMainWindow):
         self.project_settings.load_from_project(project_root, self.settings.to_dict())
         self._apply_page_profile(self.project_settings.current_values())
         self._set_left_panel_visible(True)
+        self._act_close_project.setEnabled(True)
+
+        self.settings.add_recent_project(project_root)
+        self._rebuild_recent_menus()
 
         dict_file = project_root / "woerterbuch.txt"
         all_files = [self.project.manuscript_dir / c for c in self.project.chapters] + [
@@ -523,8 +694,16 @@ class MainWindow(QMainWindow):
             self.plugin_manager.emit("on_project_opened", self.project)
 
     def open_single_file(self):
+        if not self._confirm_discard_or_save():
+            return
+        start_dir = ""
+        if self.current_doc is not None:
+            start_dir = str(self.current_doc.path.parent)
+        elif self.project is not None:
+            start_dir = str(getattr(self.project, "root_dir", self.project.root))
+
         path_str, _ = QFileDialog.getOpenFileName(
-            self, "Djot-Datei öffnen", "", "Djot-Dateien (*.dj *.md *.txt);;Alle Dateien (*)"
+            self, "Djot-Datei öffnen", start_dir, "Djot-Dateien (*.dj *.md *.txt);;Alle Dateien (*)"
         )
         if path_str:
             self.load_document(Path(path_str))
@@ -550,6 +729,9 @@ class MainWindow(QMainWindow):
         finally:
             self._loading_doc = False
 
+        self.settings.add_recent_file(doc.path)
+        self._rebuild_recent_menus()
+
         self.status_file_lbl.setText(doc.path.name)
         self._update_word_count()
         self.notes_panel.update_from_text(doc.body)
@@ -560,6 +742,7 @@ class MainWindow(QMainWindow):
             self.plugin_manager.emit("on_document_opened", self.current_doc)
 
     def save_current(self, create_snapshot: bool = False):
+        was_unnamed = self.current_doc is None
         if self.current_doc is None:
             path_str, _ = QFileDialog.getSaveFileName(
                 self, "Djot-Datei speichern", "dokument.dj", "Djot-Dateien (*.dj);;Alle Dateien (*)"
@@ -572,12 +755,53 @@ class MainWindow(QMainWindow):
         try:
             self.current_doc.save()
             self._is_dirty = False
+            if was_unnamed:
+                self.settings.add_recent_file(self.current_doc.path)
+                self._rebuild_recent_menus()
+                self.status_file_lbl.setText(self.current_doc.path.name)
             if create_snapshot and self.project:
                 self.project.create_snapshot(self.current_doc.path)
             if self.project:
                 self.project_tree.refresh_tree()
             self._update_window_title()
             self.statusBar().showMessage(f"Gespeichert: {self.current_doc.path.name}", 2500)
+            if hasattr(self, "plugin_manager"):
+                self.plugin_manager.emit("on_document_saved", self.current_doc)
+        except OSError as exc:
+            QMessageBox.critical(self, "Fehler beim Speichern", str(exc))
+
+    def save_as(self):
+        """Speichert das aktuelle Dokument unter einem neuen Dateinamen."""
+        default_path = str(self.current_doc.path) if self.current_doc is not None else "dokument.dj"
+        path_str, _ = QFileDialog.getSaveFileName(
+            self,
+            "Djot-Datei speichern unter",
+            default_path,
+            "Djot-Dateien (*.dj);;Markdown (*.md);;Text (*.txt);;Alle Dateien (*)",
+        )
+        if not path_str:
+            return
+
+        new_path = Path(path_str)
+        old_meta = dict(self.current_doc.metadata) if self.current_doc is not None else {}
+        old_tags = list(self.current_doc.tags) if self.current_doc is not None else []
+        self.current_doc = DjotDocument(
+            path=new_path,
+            body=self.editor.toPlainText(),
+            metadata=old_meta,   # deinen bestehenden Variablennamen hier beibehalten
+        )
+        self.current_doc.tags = old_tags
+        try:
+            self.current_doc.save()
+            self._is_dirty = False
+            self.settings.add_recent_file(self.current_doc.path)
+            self._rebuild_recent_menus()
+            self.project_tree.show_document_metadata(self.current_doc)
+            if self.project:
+                self.project_tree.refresh_tree()
+            self.status_file_lbl.setText(self.current_doc.path.name)
+            self._update_window_title()
+            self.statusBar().showMessage(f"Gespeichert unter: {self.current_doc.path.name}", 3000)
             if hasattr(self, "plugin_manager"):
                 self.plugin_manager.emit("on_document_saved", self.current_doc)
         except OSError as exc:
@@ -908,6 +1132,7 @@ class MainWindow(QMainWindow):
             if hasattr(self.tools_panel, "set_language_tags"):
                 self.tools_panel.set_language_tags(list(self.settings.language_dicts.keys()))
             self._apply_page_profile(self.project_settings.current_values())
+            self._rebuild_recent_menus()
 
     def open_plugin_manager(self):
         dlg = PluginManagerDialog(
@@ -1008,6 +1233,11 @@ class MainWindow(QMainWindow):
 
     def get_core_commands(self) -> list[PaletteCommand]:
         return [
+            PaletteCommand("Neue Datei erstellen", "Strg+N", self.new_file, "neu datei dokument leer"),
+            PaletteCommand("Datei öffnen…", "Strg+O", self.open_single_file, "oeffnen datei djot"),
+            PaletteCommand("Datei speichern", "Strg+S", lambda: self.save_current(True), "save"),
+            PaletteCommand("Speichern unter…", "Strg+Umschalt+S", self.save_as, "save as speichern unter"),
+            PaletteCommand("Projekt schließen", "", self.close_project, "projekt schliessen close"),
             PaletteCommand("Projektlexikon / Glossar öffnen", "Strg+Umschalt+L", self.open_lexicon_tab, "lexikon glossar figuren orte begriffe"),
             PaletteCommand("Zeitschiene & Handlungsverlauf öffnen", "Strg+Alt+Z", self.open_timeline_dialog, "zeitschiene timeline verlauf synchronopse zeittafel"),
             PaletteCommand("Tabelle einfügen / bearbeiten…", "Strg+Umschalt+T", self.open_table_dialog, "tabelle grid spalten zeilen"),
@@ -1018,7 +1248,6 @@ class MainWindow(QMainWindow):
             PaletteCommand("Programmeinstellungen", "Strg+,", self.open_app_settings, "pandoc typst wörterbuch"),
             PaletteCommand("Plugins verwalten…", "", self.open_plugin_manager, "plugins erweiterungen aktivieren deaktivieren"),
             PaletteCommand("Glyphen & Sonderzeichen einfügen", "Strg+G", self.open_glyph_picker, "sonderzeichen"),
-            PaletteCommand("Datei speichern", "Strg+S", lambda: self.save_current(True), "save"),
             PaletteCommand("Suchen & Ersetzen", "Strg+F", lambda: self.open_search_dialog(False), "find"),
             PaletteCommand("Projektweit suchen", "Strg+Umschalt+H", lambda: self.open_search_dialog(True), "projekt"),
             PaletteCommand("Lektorat: Einfügen ({+Text+})", "Strg+Umschalt+E", lambda: self.editor.wrap_selection("{+", "+}"), "lektorat"),
@@ -1264,7 +1493,7 @@ class MainWindow(QMainWindow):
             app.setStyleSheet(app_qss)
         else:
             self.setStyleSheet(app_qss)
-            
+
         if hasattr(self, "plugin_manager"):
             self.plugin_manager.emit("on_theme_changed", theme)
 

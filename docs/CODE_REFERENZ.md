@@ -1,6 +1,6 @@
 # Code-Referenz: SchreibmaschinePY
 
-- **Version:** `v4.3.0.1` (`4.3.0.1`) | **Stand:** `2026-12-01 17:12`
+- **Version:** `v4.4.0.0` (`4.4.0.0`) | **Stand:** `2026-12-03 21:21`
 > Automatisch aus den Python-Docstrings generiert.
 
 ## Inhaltsverzeichnis
@@ -28,7 +28,10 @@
 - [`plugins/blindtext.py`](#pluginsblindtextpy)
 - [`plugins/chassis_picker.py`](#pluginschassis-pickerpy)
 - [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy)
+- [`plugins/feinsatz.py`](#pluginsfeinsatzpy)
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy)
+- [`plugins/handbuch.py`](#pluginshandbuchpy)
+- [`plugins/jahrbuch.py`](#pluginsjahrbuchpy)
 - [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy)
 - [`plugins/openthesaurus.py`](#pluginsopenthesauruspy)
 - [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy)
@@ -170,7 +173,7 @@ Wird geworfen, wenn Pandoc oder Typst einen Fehler meldet.
 
 #### `class Exporter`
 
-Zentrale Export- und Import-Engine für Pandoc & Typst (inkl. Plugin-Hooks v2.1).
+Zentrale Export- und Import-Engine für Pandoc & Typst.
 
 - **`__init__(self, settings: AppSettings, plugin_manager)`**
 - **`pandoc_exe(self) -> str`**
@@ -178,7 +181,7 @@ Zentrale Export- und Import-Engine für Pandoc & Typst (inkl. Plugin-Hooks v2.1)
 - **`_resolve_resource_dir(opt: ExportOptions) -> Path | None`**
   > Ermittelt das Basisverzeichnis für relative Medienpfade (z. B. bilder/).
 - **`_append_citation_args(self, cmd: list[str], opt: ExportOptions, tmp_dir: Path) -> None`**
-  > Aktiviert Bildunterschriften/Ausrichtung, [@key]-Zitate und optionale Plugin-Lua-Filter.
+  > Aktiviert Bildunterschriften/Ausrichtung, Plugin-Lua-Filter sowie [@key]-Zitate (--citeproc).
 - **`collect_project_chapters(project: BookProject) -> list[tuple[str, str]]`**
   > Liest alle Kapitel eines Projekts als [(Titel, Djot-Text), ...] ein.
 - **`merge_chapters_djot(chapters: list[tuple[str, str]]) -> str`**
@@ -213,6 +216,16 @@ Führt ein externes CLI-Werkzeug sauber (unter Windows ohne Konsolenfenster) aus
 #### `_localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None`
 
 Lädt http(s)-Bilder in content.typ lokal in tmp_dir herunter (Typst blockt Netzwerkzugriff).
+
+
+#### `_prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None`
+
+Schreibt angeforderte Typst-Modul-Imports (#import "<modul>.typ": *) an den Kopf von content.typ.
+
+
+#### `_register_icml_custom_styles(icml_path: Path) -> None`
+
+Trägt eigene Div-Absatzformate (ParagraphStyle/...) sauber in <RootParagraphStyleGroup> der ICML ein.
 
 
 ---
@@ -484,6 +497,14 @@ Verwaltet einen Buchprojekt-Ordner inkl. projekt.yaml, Reihenfolge und Snapshots
 
 Globale Programmeinstellungen (gespeichert in settings.json).
 
+- **`add_recent_file(self, path: Path | str, limit: int) -> None`**
+  > Merkt eine zuletzt geöffnete Datei (neueste zuerst, max. `limit` Einträge).
+- **`remove_recent_file(self, path: Path | str) -> None`**
+- **`clear_recent_files(self) -> None`**
+- **`add_recent_project(self, path: Path | str, limit: int) -> None`**
+  > Merkt einen zuletzt geöffneten Projektordner (neueste zuerst, max. `limit` Einträge).
+- **`remove_recent_project(self, path: Path | str) -> None`**
+- **`clear_recent_projects(self) -> None`**
 - **`auto_detect_missing_tools(self, verify_existing: bool) -> bool`**
   > Füllt leere oder defekte Programmpfade automatisch mit funktionierenden Binaries.
   > Bei verify_existing=False (Programmstart) werden bestehende Dateipfade ohne Subprozess akzeptiert.
@@ -529,6 +550,11 @@ Prüft, ob ein konfigurierter Programmpfad existiert und tatsächlich ausführba
 #### `list_installed_dicts(dicts_dir: Path | None) -> list[str]`
 
 Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) in assets/dicts/ auf.
+
+
+#### `_norm_path_key(path_str: str) -> str`
+
+Normalisiert einen Pfad für dublettenfreie Vergleiche (unter Windows case-insensitive).
 
 
 ---
@@ -958,6 +984,52 @@ Registriert den Daisy-Wheel-Renderer, das 80er-Theme, den Befehl und den Panel-B
 
 ---
 
+## `plugins/feinsatz.py`
+
+### Klassen
+
+#### `class _FeinsatzConfigDialog`
+- **`__init__(self, ctx, parent)`**
+- **`_apply_dict(self, data: dict[str, Any]) -> None`**
+- **`_load_scope_values(self) -> None`**
+- **`_reset_defaults(self) -> None`**
+- **`_current_values(self) -> dict[str, float | int]`**
+- **`_save(self) -> None`**
+
+### Funktionen
+
+#### `_get_plugin_data_dir(ctx) -> Path`
+
+#### `_ensure_file(path: Path, content: str) -> Path`
+
+#### `_load_effective_config(ctx) -> dict[str, Any]`
+
+#### `_build_feinsatz_css(cfg: dict[str, Any]) -> str`
+
+#### `toggle_inline_class_in_text(full_text: str, sel_start: int, sel_end: int, css_class: str) -> tuple[int, int, str, int, int]`
+
+Reine Logik zum Ein-/Auswickeln von [...]{.<css_class>}.
+Liefert (replace_start, replace_end, new_text, new_cursor_start, new_cursor_end).
+
+
+#### `_toggle_span(ctx, css_class: str, label: str) -> None`
+
+#### `_toggle_div(ctx, css_class: str, label: str) -> None`
+
+#### `_insert_empty_div(ctx, css_class: str, label: str) -> None`
+
+Fügt einen freistehenden Struktur-Div (z. B. ::: leerzeile) sauber zwischen Absätzen ein.
+
+
+#### `_attach_tools_panel_section(ctx, on_insert_shy, on_insert_nbsp, on_insert_nnbsp, on_toggle_shy, on_toggle_quiet, on_open_settings)`
+
+Hängt einen einklappbaren Feinsatz-Block direkt in ui/tools_panel.py ein.
+
+
+#### `register(ctx) -> None`
+
+---
+
 ## `plugins/fuellwoerter.py`
 
 ### Klassen
@@ -1004,6 +1076,112 @@ Hängt einen dezenten Öffnen-Button unten ins Lektorat-Panel (ohne Duplikate be
 
 
 #### `register(ctx)`
+
+---
+
+## `plugins/handbuch.py`
+
+### Klassen
+
+#### `class _HandbuchDialog`
+- **`__init__(self, ctx, parent)`**
+- **`_current_opts(self) -> dict[str, Any]`**
+- **`_refresh_preview(self) -> None`**
+- **`_on_insert(self) -> None`**
+- **`_on_save_dj(self) -> None`**
+- **`_on_export_pdf(self) -> None`**
+
+### Funktionen
+
+#### `_djot_cell(text: Any) -> str`
+
+Bereinigt Text sicher für Djot-Tabellenzellen.
+
+
+#### `_detect_app_version() -> str`
+
+#### `_collect_system_snapshot(ctx) -> dict[str, Any]`
+
+Liest Plugins, Befehle, Themes, Vorlagen, Wörterbücher und CSL-Stile live aus.
+
+
+#### `build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str`
+
+Erzeugt das komplette Benutzerhandbuch als sauberen Djot-Text.
+
+
+#### `book_templates_sorted(book_tpls: list[Path]) -> list[Path]`
+
+Sortiert Buch-/Dokumentvorlagen (A4-Artikel, Buchdruck, Jahrbuch zuerst).
+
+
+#### `_build_pdf_export_options(output_path: Path, template_path: Path | None, opts: dict[str, Any], snapshot: dict[str, Any])`
+
+#### `_export_handbook_pdf(ctx, djot_text: str, opts: dict[str, Any], snapshot: dict[str, Any], parent) -> None`
+
+#### `register(ctx) -> None`
+
+---
+
+## `plugins/jahrbuch.py`
+
+### Klassen
+
+#### `class _JahrbuchConfigDialog`
+- **`__init__(self, cfg: dict[str, Any], project_root: Path | None, parent)`**
+- **`_pick_signet(self) -> None`**
+- **`values(self) -> dict[str, Any]`**
+
+#### `class _BeitragDialog`
+- **`__init__(self, parent)`**
+- **`_auto_sort(self, text: str) -> None`**
+- **`build_djot(self) -> str`**
+
+### Funktionen
+
+#### `_typst_str(val: str) -> str`
+
+Escaped einen Python-String sicher für Typst-Anführungszeichen.
+
+
+#### `_typst_markup(val: str) -> str`
+
+Bereitet Text für Typst-Markup-Blöcke [...] vor.
+
+
+#### `_is_typst_book_export(options: Any) -> bool`
+
+#### `_parse_kv_lines(body: str) -> dict[str, str]`
+
+#### `_convert_beitrag_typst(match: re.Match) -> str`
+
+#### `_convert_beitrag_fallback(match: re.Match) -> str`
+
+#### `_parse_bildreihe(match: re.Match)`
+
+#### `_convert_bildreihe_typst(match: re.Match) -> str`
+
+#### `_convert_bildreihe_fallback(match: re.Match) -> str`
+
+#### `_convert_korresp_typst(match: re.Match) -> str`
+
+#### `_convert_korresp_fallback(match: re.Match) -> str`
+
+#### `preprocess_jahrbuch_djot(djot_text: str, options: Any) -> str`
+
+Wandelt Jahrbuch-Container vor Pandoc in Typst (PDF) oder Standard-Djot (ePub/HTML/ODT) um.
+
+
+#### `_split_caption_quelle(raw: str) -> tuple[str, str]`
+
+Trennt Bildunterschrift und {\scriptsize Quelle: ...} aus LaTeX-Captions.
+
+
+#### `_clean_tex_path(p: str) -> str`
+
+#### `_import_jahrbuch_latex(ctx) -> None`
+
+#### `register(ctx) -> None`
 
 ---
 
@@ -1429,22 +1607,33 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 
 #### `class ExportDialog`
 
-Export-Dialog für PDF (Buch & DIN-5008-Brief), ePub, HTML, ODT, LaTeX & ICML.
+Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Quellen).
 
 - **`__init__(self, settings: AppSettings, current_text: str, current_doc: DjotDocument | None, project: BookProject | None, project_lang: str, parent, plugin_manager)`**
 - **`_build_ui(self)`**
+- **`_build_quick_tab(self) -> QWidget`**
+- **`_build_layout_tab(self) -> QWidget`**
+- **`_build_book_page(self) -> QWidget`**
+- **`_build_letter_page(self) -> QWidget`**
+- **`_build_pandoc_page(self) -> QWidget`**
+- **`_build_typo_tab(self) -> QWidget`**
 - **`_build_table_style_group(self) -> QGroupBox`**
 - **`_apply_table_preset(self, preset_key: str)`**
 - **`_pick_table_header_color(self)`**
 - **`_update_header_color_btn(self)`**
-- **`_build_book_page(self) -> QWidget`**
-- **`_build_letter_page(self) -> QWidget`**
-- **`_build_pandoc_page(self) -> QWidget`**
+- **`_load_export_profiles(self, select_name: str)`**
+- **`_collect_export_profile(self) -> dict`**
+- **`_on_export_profile_selected(self)`**
+- **`_save_export_profile(self)`**
+- **`_delete_export_profile(self)`**
+- **`_on_book_template_changed(self)`**
+  > Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor.
 - **`_populate_typst_templates(self, combo: QComboBox, default_name: str, prefix: str)`**
 - **`_populate_csl_styles(self)`**
 - **`_read_json_profiles(path: Path) -> dict[str, dict]`**
 - **`_write_json_profiles(path: Path, profiles: dict[str, dict])`**
 - **`_load_sender_profiles(self, select_name: str)`**
+- **`_on_quick_sender_changed(self)`**
 - **`_on_sender_profile_selected(self)`**
 - **`_save_sender_profile(self)`**
 - **`_delete_sender_profile(self)`**
@@ -1457,13 +1646,17 @@ Export-Dialog für PDF (Buch & DIN-5008-Brief), ePub, HTML, ODT, LaTeX & ICML.
 - **`_save_letter_metadata_to_doc(self)`**
 - **`_current_format_spec(self) -> tuple[str, str, str, tuple[str, ...]]`**
 - **`_default_output_path(self, fmt_key: str, ext: str) -> Path`**
+- **`_refresh_summary(self)`**
 - **`_on_format_changed(self)`**
 - **`_browse_output(self)`**
 - **`_browse_logo(self)`**
 - **`_browse_cover(self)`**
 - **`_browse_css(self)`**
 - **`_run_export(self)`**
-- **`_apply_styles(self)`**
+
+### Funktionen
+
+#### `_is_helper_typst_file(filename: str) -> bool`
 
 ---
 
@@ -1518,9 +1711,26 @@ Kompakte Djot-Syntax- und Shortcut-Referenz (F1).
 
 #### `class DjotHighlighter`
 
-Theme-fähiges Djot-Highlighting mit gestaffelten Überschriften, Lektorat, Mikrotypografie & spylls.
+Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
+- Minimiert Djot-Marker (#, *, _, ^, ~, {=}, {+}, {-}, {%}, Spans), Div-Rahmen (:::)
+  und rohe Export-Einsprengsel (```=typst ... ```) in inaktiven Zeilen.
+- Expandiert die aktive Cursor-Zeile (und den aktiven Roh-Block) automatisch auf volle Größe.
+- Stellt Inline-Fußnoten ([^1]) und Zitate ([@key]) in inaktiven Zeilen dezent hochgestellt dar.
+- Zeigt Feinsatz-Klassen (.sperren, .versalien, .kapitaelchen, .eng) direkt visuell an.
 
 - **`__init__(self, document, theme: Theme | None, base_font_size: int, spellchecker)`**
+- **`_attach_to_editor(self, document)`**
+  > Verbindet sich automatisch mit cursorPositionChanged des QTextEdit (falls vorhanden).
+- **`set_quiet_mode(self, enabled: bool)`**
+  > Aktiviert oder deaktiviert die optische Beruhigung inaktiver Zeilen.
+- **`toggle_quiet_mode(self) -> bool`**
+- **`set_active_block(self, block_number: int)`**
+  > Erlaubt explizites Nachführen der aktiven Zeile (falls kein Editor-Parent existiert).
+- **`_on_editor_cursor_moved(self)`**
+- **`_find_raw_block_range(self, block_num: int) -> tuple[int, int] | None`**
+  > Ermittelt Anfangs- und Endzeile eines ```=typst ... ```-Blocks, falls block_num darin liegt.
+- **`_update_active_block(self, new_block_num: int)`**
+- **`_is_current_block_active(self) -> bool`**
 - **`set_theme(self, theme: Theme)`**
 - **`apply_theme(self, theme: Theme)`**
 - **`refresh_font_scale(self)`**
@@ -1529,10 +1739,18 @@ Theme-fähiges Djot-Highlighting mit gestaffelten Überschriften, Lektorat, Mikr
 - **`set_spellcheck_enabled(self, enabled: bool)`**
 - **`set_default_language(self, lang: str)`**
 - **`set_show_special_spaces(self, enabled: bool)`**
-- **`_fmt(self, color: str | None, bg: str | None, bold: bool, italic: bool, strikeout: bool, scale: float) -> QTextCharFormat`**
+- **`_fmt(self, color: str | QColor | None, bg: str | QColor | None, bold: bool, italic: bool, strikeout: bool, scale: float, min_pt: float, valign: QTextCharFormat.VerticalAlignment | None) -> QTextCharFormat`**
 - **`_build_rules(self)`**
+- **`_span_format_for_attrs(self, attr_text: str) -> QTextCharFormat`**
 - **`highlightBlock(self, text: str)`**
 - **`_highlight_spelling(self, text: str)`**
+
+### Funktionen
+
+#### `_blend_color(fg_hex: str, bg_hex: str, toward_bg: float) -> QColor`
+
+Mischt eine Vordergrundfarbe sanft in Richtung Papierfarbe (funktioniert in hellen & dunklen Themes).
+
 
 ---
 
@@ -1599,6 +1817,12 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 #### `class MainWindow`
 - **`__init__(self, on_status, settings: AppSettings | None, themes: dict[str, Theme] | None)`**
 - **`_setup_menubar(self)`**
+- **`_rebuild_recent_menus(self)`**
+  > Aktualisiert die Untermenüs 'Zuletzt geöffnete Dateien' & 'Zuletzt geöffnete Projekte'.
+- **`_open_recent_file(self, path: Path)`**
+- **`_open_recent_project(self, folder: Path)`**
+- **`_clear_recent_files(self)`**
+- **`_clear_recent_projects(self)`**
 - **`_setup_statusbar(self)`**
 - **`_populate_theme_combo(self)`**
 - **`register_view_mode(self, mode_id: str, label: str, widget, on_activate)`**
@@ -1607,12 +1831,20 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 - **`remove_view_mode(self, mode_id: str)`**
 - **`_wire_signals(self)`**
 - **`_setup_shortcuts(self)`**
+- **`_confirm_discard_or_save(self) -> bool`**
+  > Fragt bei ungesicherten Änderungen nach. Liefert False bei Abbruch.
+- **`new_file(self)`**
+  > Erstellt eine neue, leere Einzeldatei im Editor.
 - **`create_new_project(self)`**
-- **`open_project(self)`**
+- **`open_project(self, folder_path: Path | str | bool | None)`**
+- **`close_project(self)`**
+  > Schließt das aktuelle Buchprojekt und wechselt zurück in den Einzeldatei-Modus.
 - **`_load_project_into_ui(self)`**
 - **`open_single_file(self)`**
 - **`load_document(self, path: Path)`**
 - **`save_current(self, create_snapshot: bool)`**
+- **`save_as(self)`**
+  > Speichert das aktuelle Dokument unter einem neuen Dateinamen.
 - **`save_milestone(self)`**
 - **`_autosave(self)`**
 - **`_on_text_changed(self)`**

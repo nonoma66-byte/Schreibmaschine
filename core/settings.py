@@ -13,15 +13,15 @@ IGNORE_DICT_TOKEN = "__ignore__"
 
 
 def get_app_base_dir() -> Path:
-    """Liefert das Programmverzeichnis – sowohl im Dev-Modus als auch unter Nuitka (--standalone)."""
+    r"""Liefert das Programmverzeichnis – sowohl im Dev-Modus als auch unter Nuitka (--standalone)."""
     if "__compiled__" in globals() or getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent
 
 
 def get_user_data_dir() -> Path:
-    """
-    Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\\SchreibmaschinePY).
+    r"""
+    Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\SchreibmaschinePY).
     Liegt eine Datei 'portable.flag' im Programmordner, wird portabel dort gespeichert.
     """
     app_dir = get_app_base_dir()
@@ -143,6 +143,15 @@ def list_installed_dicts(dicts_dir: Path | None = None) -> list[str]:
     return found
 
 
+def _norm_path_key(path_str: str) -> str:
+    """Normalisiert einen Pfad für dublettenfreie Vergleiche (unter Windows case-insensitive)."""
+    try:
+        resolved = str(Path(path_str).resolve())
+    except OSError:
+        resolved = str(path_str)
+    return resolved.lower() if os.name == "nt" else resolved
+
+
 @dataclass
 class AppSettings:
     """Globale Programmeinstellungen (gespeichert in settings.json)."""
@@ -176,8 +185,44 @@ class AppSettings:
     recent_glyphs: list[str] = field(
         default_factory=lambda: ["ø", "Ø", "æ", "å", "ð", "þ", "∗", "†", "—", "…"]
     )
+    recent_files: list[str] = field(default_factory=list)
+    recent_projects: list[str] = field(default_factory=list)
     disabled_plugins: list[str] = field(default_factory=list)
     pinned_plugins: list[str] = field(default_factory=list)
+
+    def add_recent_file(self, path: Path | str, limit: int = 5) -> None:
+        """Merkt eine zuletzt geöffnete Datei (neueste zuerst, max. `limit` Einträge)."""
+        cleaned = str(Path(path).resolve())
+        key = _norm_path_key(cleaned)
+        updated = [cleaned] + [p for p in self.recent_files if _norm_path_key(p) != key]
+        self.recent_files = updated[: max(1, limit)]
+        self.save()
+
+    def remove_recent_file(self, path: Path | str) -> None:
+        key = _norm_path_key(str(path))
+        self.recent_files = [p for p in self.recent_files if _norm_path_key(p) != key]
+        self.save()
+
+    def clear_recent_files(self) -> None:
+        self.recent_files = []
+        self.save()
+
+    def add_recent_project(self, path: Path | str, limit: int = 5) -> None:
+        """Merkt einen zuletzt geöffneten Projektordner (neueste zuerst, max. `limit` Einträge)."""
+        cleaned = str(Path(path).resolve())
+        key = _norm_path_key(cleaned)
+        updated = [cleaned] + [p for p in self.recent_projects if _norm_path_key(p) != key]
+        self.recent_projects = updated[: max(1, limit)]
+        self.save()
+
+    def remove_recent_project(self, path: Path | str) -> None:
+        key = _norm_path_key(str(path))
+        self.recent_projects = [p for p in self.recent_projects if _norm_path_key(p) != key]
+        self.save()
+
+    def clear_recent_projects(self) -> None:
+        self.recent_projects = []
+        self.save()
 
     def auto_detect_missing_tools(self, verify_existing: bool = True) -> bool:
         """
@@ -213,6 +258,8 @@ class AppSettings:
             "language_dicts": dict(self.language_dicts),
             "normseite": dict(self.normseite),
             "recent_glyphs": list(self.recent_glyphs),
+            "recent_files": list(self.recent_files),
+            "recent_projects": list(self.recent_projects),
             "disabled_plugins": list(self.disabled_plugins),
             "pinned_plugins": list(self.pinned_plugins),
         }
@@ -258,6 +305,10 @@ class AppSettings:
                                 settings.normseite[k] = max(200, int(raw["normseite"][k]))
                     if isinstance(raw.get("recent_glyphs"), list):
                         settings.recent_glyphs = [str(g) for g in raw["recent_glyphs"] if str(g)][:24]
+                    if isinstance(raw.get("recent_files"), list):
+                        settings.recent_files = [str(p) for p in raw["recent_files"] if str(p).strip()][:5]
+                    if isinstance(raw.get("recent_projects"), list):
+                        settings.recent_projects = [str(p) for p in raw["recent_projects"] if str(p).strip()][:5]
                     if isinstance(raw.get("disabled_plugins"), list):
                         settings.disabled_plugins = [str(p) for p in raw["disabled_plugins"] if str(p)]
                     if isinstance(raw.get("pinned_plugins"), list):

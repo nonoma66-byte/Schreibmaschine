@@ -8,6 +8,7 @@ from core.settings import AppSettings
 from core.themes import BUILTIN_THEMES, load_all_themes
 from ui.splash import TypewriterSplash
 
+__version__ = "4.4.0.0"
 
 def _extract_startup_file(args: list[str]) -> Path | None:
     """Liest einen per Doppelklick oder Kommandozeile übergebenen Dateipfad aus."""
@@ -22,6 +23,7 @@ def _extract_startup_file(args: list[str]) -> Path | None:
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationVersion(__version__)
     app.setStyle("Fusion")
 
     icon_path = Path(__file__).resolve().parent / "assets" / "app.ico"
@@ -36,7 +38,7 @@ def main():
     theme_key = getattr(settings, "theme", getattr(settings, "theme_key", "papier"))
     active_theme = themes.get(theme_key, BUILTIN_THEMES["papier"])
 
-    splash = TypewriterSplash(theme=active_theme, version="4.3.0.1")
+    splash = TypewriterSplash(theme=active_theme, version="4.4.0.0")
     splash.show()
     splash.set_status("Lade Sprache & Einstellungen…", 0.12)
 

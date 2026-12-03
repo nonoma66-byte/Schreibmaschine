@@ -7,7 +7,6 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication,
     QCheckBox,
     QColorDialog,
     QComboBox,
@@ -27,15 +26,21 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from core.document import DjotDocument
-from core.exporter import TEMPLATES_DIR, ExportError, Exporter, ExportOptions
+from core.exporter import CSL_DIR, TEMPLATES_DIR, ExportError, Exporter, ExportOptions
 from core.project import BookProject
 from core.settings import AppSettings
 
+try:
+    from core.settings import get_user_data_dir
+    _USER_DATA_DIR = get_user_data_dir()
+except Exception:
+    _USER_DATA_DIR = TEMPLATES_DIR.parent
 
 FORMAT_SPECS: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("pdf_book", "PDF — Buchdruck (Typst)", ".pdf", ("pandoc", "typst")),
@@ -84,13 +89,29 @@ TABLE_PRESETS: dict[str, dict[str, str]] = {
     },
 }
 
+# Typst-Hilfsmodule, die nicht als eigenständige Hauptvorlage im Dropdown erscheinen sollen
+_TYPST_HELPER_EXACT = {
+    "table_style.typ",
+    "feinsatz.typ",
+    "jahrbuch_bausteine.typ",
+    "val_bausteine.typ",
+}
+_TYPST_HELPER_SUFFIXES = ("_style.typ", "_bausteine.typ", "_helper.typ", "_lib.typ")
+
+EXPORT_PROFILES_PATH = _USER_DATA_DIR / "export_profiles.json"
 SENDER_PROFILES_PATH = TEMPLATES_DIR.parent / "sender_profiles.json"
 FOOTER_PROFILES_PATH = TEMPLATES_DIR.parent / "footer_profiles.json"
-CSL_DIR = TEMPLATES_DIR.parent / "csl"
+
+
+def _is_helper_typst_file(filename: str) -> bool:
+    low = filename.lower()
+    if low in _TYPST_HELPER_EXACT:
+        return True
+    return any(low.endswith(suf) for suf in _TYPST_HELPER_SUFFIXES)
 
 
 class ExportDialog(QDialog):
-    """Export-Dialog für PDF (Buch & DIN-5008-Brief), ePub, HTML, ODT, LaTeX & ICML."""
+    """Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Quellen)."""
 
     def __init__(
         self,
@@ -111,45 +132,29 @@ class ExportDialog(QDialog):
         self.project_lang = project_lang or "de"
         self.tools_ok = settings.available_tools()
         self._table_header_color = "#EAE6DC"
+        self._syncing_sender = False
 
         self.setWindowTitle("Exportieren (Pandoc & Typst)")
-        self.resize(700, 740)
+        self.resize(680, 560)
         self._build_ui()
-        #self._apply_styles()
         self._prefill_defaults()
         self._apply_table_preset("booktabs")
+        self._load_export_profiles()
         self._on_format_changed()
 
+    # ------------------------------------------------------------------
+    # Haupt-Layout mit 3 klaren Tabs
+    # ------------------------------------------------------------------
     def _build_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 14, 14, 14)
         root.setSpacing(10)
 
-        # --- Quelle ---
-        src_row = QHBoxLayout()
-        src_row.addWidget(QLabel("Quelle:"))
-        self.rb_current = QRadioButton("Aktuelles Dokument")
-        self.rb_project = QRadioButton("Gesamtes Buchprojekt (alle Kapitel)")
-        self.rb_current.setChecked(True)
-        if self.project is None or not self.project.chapters:
-            self.rb_project.setEnabled(False)
-            self.rb_project.setToolTip("Kein Buchprojekt geöffnet.")
-        src_row.addWidget(self.rb_current)
-        src_row.addWidget(self.rb_project)
-        src_row.addStretch()
-        root.addLayout(src_row)
-
-        # --- Zielformat ---
-        fmt_row = QHBoxLayout()
-        fmt_row.addWidget(QLabel("Format:"))
-        self.format_combo = QComboBox()
-        for key, label, _ext, req_tools in FORMAT_SPECS:
-            missing = [t for t in req_tools if not self.tools_ok.get(t, False)]
-            display = f"{label}  [fehlt: {', '.join(missing)}]" if missing else label
-            self.format_combo.addItem(display, userData=key)
-        self.format_combo.currentIndexChanged.connect(self._on_format_changed)
-        fmt_row.addWidget(self.format_combo, stretch=1)
-        root.addLayout(fmt_row)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_quick_tab(), "Schnellstart")
+        self.tabs.addTab(self._build_layout_tab(), "Inhalt & Layout")
+        self.tabs.addTab(self._build_typo_tab(), "Typografie & Quellen")
+        root.addWidget(self.tabs, stretch=1)
 
         self.tool_warning_lbl = QLabel("")
         self.tool_warning_lbl.setWordWrap(True)
@@ -157,46 +162,9 @@ class ExportDialog(QDialog):
         self.tool_warning_lbl.hide()
         root.addWidget(self.tool_warning_lbl)
 
-        # --- Format-spezifische Optionen ---
-        self.stack = QStackedWidget()
-        self.stack.addWidget(self._build_book_page())    # Index 0: pdf_book
-        self.stack.addWidget(self._build_letter_page())  # Index 1: pdf_letter
-        self.stack.addWidget(self._build_pandoc_page())  # Index 2: epub/html/odt/latex/icml/md
-        root.addWidget(self.stack, stretch=1)
-
-        # --- Tabellen-Stil (für Typst-PDFs: Buch & Brief) ---
-        self.table_style_group = self._build_table_style_group()
-        root.addWidget(self.table_style_group)
-
-        # --- Zitierstil (CSL) & Literaturverzeichnis ---
-        cite_row = QHBoxLayout()
-        cite_row.addWidget(QLabel("Zitierstil (CSL):"))
-        self.csl_combo = QComboBox()
-        self._populate_csl_styles()
-        cite_row.addWidget(self.csl_combo, stretch=1)
-
-        self.chk_bibliography = QCheckBox("Literaturverzeichnis am Ende anfügen")
-        self.chk_bibliography.setChecked(True)
-        cite_row.addWidget(self.chk_bibliography)
-        root.addLayout(cite_row)
-
-        # --- Zielpfad ---
-        out_row = QHBoxLayout()
-        out_row.addWidget(QLabel("Ziel:"))
-        self.output_edit = QLineEdit()
-        self.btn_browse_out = QPushButton("Durchsuchen…")
-        self.btn_browse_out.clicked.connect(self._browse_output)
-        out_row.addWidget(self.output_edit, stretch=1)
-        out_row.addWidget(self.btn_browse_out)
-        root.addLayout(out_row)
-
-        # --- Untere Leiste ---
+        # Feste Aktionsleiste unter den Tabs
         bottom = QHBoxLayout()
-        self.chk_open_after = QCheckBox("Nach dem Export direkt öffnen")
-        self.chk_open_after.setChecked(True)
-        bottom.addWidget(self.chk_open_after)
         bottom.addStretch()
-
         btn_cancel = QPushButton("Abbrechen")
         btn_cancel.clicked.connect(self.reject)
         self.btn_export = QPushButton("Exportieren")
@@ -207,116 +175,129 @@ class ExportDialog(QDialog):
         root.addLayout(bottom)
 
     # ------------------------------------------------------------------
-    # Tabellen-Stil-Box (PDF / Typst)
+    # Tab 1: Schnellstart (nur das Nötigste!)
     # ------------------------------------------------------------------
-    def _build_table_style_group(self) -> QGroupBox:
-        box = QGroupBox("Tabellen-Stil (PDF / Typst)")
-        vbox = QVBoxLayout(box)
-        vbox.setContentsMargins(10, 8, 10, 8)
-        vbox.setSpacing(6)
+    def _build_quick_tab(self) -> QWidget:
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(12, 14, 12, 12)
+        layout.setSpacing(12)
 
-        row1 = QHBoxLayout()
-        row1.addWidget(QLabel("Preset:"))
-        self.table_preset_combo = QComboBox()
-        for key, spec in TABLE_PRESETS.items():
-            self.table_preset_combo.addItem(spec["label"], userData=key)
-        self.table_preset_combo.currentIndexChanged.connect(
-            lambda: self._apply_table_preset(str(self.table_preset_combo.currentData() or "booktabs"))
-        )
-        row1.addWidget(self.table_preset_combo, stretch=1)
+        form = QFormLayout()
+        form.setSpacing(10)
 
-        row1.addWidget(QLabel("Rahmen:"))
-        self.table_border_combo = QComboBox()
-        self.table_border_combo.addItem("Buchdruck", userData="booktabs")
-        self.table_border_combo.addItem("Horizontal", userData="horizontal")
-        self.table_border_combo.addItem("Volles Gitter", userData="grid")
-        self.table_border_combo.addItem("Rahmenlos", userData="none")
-        row1.addWidget(self.table_border_combo)
+        # 1. Gespeicherte Export-Profile (Presets)
+        preset_row = QHBoxLayout()
+        self.export_profile_combo = QComboBox()
+        self.export_profile_combo.currentIndexChanged.connect(self._on_export_profile_selected)
+        btn_save_ep = QPushButton("Speichern…")
+        btn_save_ep.setToolTip("Aktuelle Einstellungen aus allen Tabs als wiederverwendbares Profil sichern")
+        btn_save_ep.clicked.connect(self._save_export_profile)
+        btn_del_ep = QPushButton("✕")
+        btn_del_ep.setFixedWidth(28)
+        btn_del_ep.setToolTip("Ausgewähltes Export-Profil löschen")
+        btn_del_ep.clicked.connect(self._delete_export_profile)
+        preset_row.addWidget(self.export_profile_combo, stretch=1)
+        preset_row.addWidget(btn_save_ep)
+        preset_row.addWidget(btn_del_ep)
+        form.addRow("Export-Profil:", preset_row)
 
-        row1.addWidget(QLabel("Zebra:"))
-        self.table_zebra_combo = QComboBox()
-        self.table_zebra_combo.addItem("Aus", userData="none")
-        self.table_zebra_combo.addItem("Zeilen", userData="rows")
-        self.table_zebra_combo.addItem("Spalten", userData="cols")
-        row1.addWidget(self.table_zebra_combo)
-        vbox.addLayout(row1)
+        # 2. Quelle
+        src_row = QHBoxLayout()
+        self.rb_current = QRadioButton("Aktuelles Dokument")
+        self.rb_project = QRadioButton("Gesamtes Buchprojekt (alle Kapitel)")
+        self.rb_current.setChecked(True)
+        if self.project is None or not self.project.chapters:
+            self.rb_project.setEnabled(False)
+            self.rb_project.setToolTip("Kein Buchprojekt geöffnet.")
+        src_row.addWidget(self.rb_current)
+        src_row.addWidget(self.rb_project)
+        src_row.addStretch()
+        form.addRow("Quelle:", src_row)
 
-        row2 = QHBoxLayout()
-        self.chk_table_header_bg = QCheckBox("Kopf schattieren:")
-        self.chk_table_header_bg.setChecked(True)
-        self.chk_table_header_bg.toggled.connect(self._update_header_color_btn)
-        row2.addWidget(self.chk_table_header_bg)
+        # 3. Format
+        self.format_combo = QComboBox()
+        for key, label, _ext, req_tools in FORMAT_SPECS:
+            missing = [t for t in req_tools if not self.tools_ok.get(t, False)]
+            display = f"{label}  [fehlt: {', '.join(missing)}]" if missing else label
+            self.format_combo.addItem(display, userData=key)
+        self.format_combo.currentIndexChanged.connect(self._on_format_changed)
+        form.addRow("Format:", self.format_combo)
 
-        self.btn_table_header_color = QPushButton("#EAE6DC")
-        self.btn_table_header_color.setFixedWidth(84)
-        self.btn_table_header_color.clicked.connect(self._pick_table_header_color)
-        row2.addWidget(self.btn_table_header_color)
+        # 4. Typst-Vorlage (nur bei PDF sichtbar)
+        self.book_template = QComboBox()
+        self._populate_typst_templates(self.book_template, default_name="buch_druck.typ")
+        self.book_template.currentIndexChanged.connect(self._on_book_template_changed)
 
-        row2.addSpacing(8)
-        row2.addWidget(QLabel("Dichte:"))
-        self.table_density_combo = QComboBox()
-        self.table_density_combo.addItem("Kompakt", userData="compact")
-        self.table_density_combo.addItem("Normal", userData="normal")
-        self.table_density_combo.addItem("Luftig", userData="airy")
-        row2.addWidget(self.table_density_combo)
+        self.letter_template = QComboBox()
+        self._populate_typst_templates(self.letter_template, default_name="brief_geschaeftlich.typ", prefix="brief")
+        self.letter_template.currentIndexChanged.connect(self._refresh_summary)
 
-        row2.addSpacing(8)
-        row2.addWidget(QLabel("Beschriftung:"))
-        self.table_caption_combo = QComboBox()
-        self.table_caption_combo.addItem("Oben", userData="top")
-        self.table_caption_combo.addItem("Unten", userData="bottom")
-        row2.addWidget(self.table_caption_combo)
-        row2.addStretch()
-        vbox.addLayout(row2)
+        self.tpl_label = QLabel("Vorlage:")
+        self.tpl_stack = QStackedWidget()
+        self.tpl_stack.setMaximumHeight(32)
+        self.tpl_stack.addWidget(self.book_template)    # 0: Buch
+        self.tpl_stack.addWidget(self.letter_template)  # 1: Brief
+        form.addRow(self.tpl_label, self.tpl_stack)
 
-        return box
+        # 5. Kontextabhängiger Schnell-Schalter (Buch: Vorspann | Brief: Absender-Profil)
+        self.quick_opt_label = QLabel("Vorspann:")
+        self.quick_opt_stack = QStackedWidget()
+        self.quick_opt_stack.setMaximumHeight(32)
 
-    def _apply_table_preset(self, preset_key: str):
-        spec = TABLE_PRESETS.get(preset_key)
-        if not spec:
-            return
-        idx_b = self.table_border_combo.findData(spec["border"])
-        if idx_b >= 0:
-            self.table_border_combo.setCurrentIndex(idx_b)
-        idx_z = self.table_zebra_combo.findData(spec["zebra"])
-        if idx_z >= 0:
-            self.table_zebra_combo.setCurrentIndex(idx_z)
-        idx_d = self.table_density_combo.findData(spec["density"])
-        if idx_d >= 0:
-            self.table_density_combo.setCurrentIndex(idx_d)
-        idx_c = self.table_caption_combo.findData(spec["caption_pos"])
-        if idx_c >= 0:
-            self.table_caption_combo.setCurrentIndex(idx_c)
+        # Index 0: Buch-PDF -> Vorspann/Titelei-Schalter
+        self.chk_frontmatter = QCheckBox("Mit Vorspann / Titelei (Titelblatt, Impressum)")
+        self.chk_frontmatter.setChecked(False)
+        self.chk_frontmatter.toggled.connect(self._refresh_summary)
+        self.quick_opt_stack.addWidget(self.chk_frontmatter)
 
-        bg = spec["header_bg"]
-        if bg == "none":
-            self.chk_table_header_bg.setChecked(False)
-        else:
-            self._table_header_color = bg
-            self.chk_table_header_bg.setChecked(True)
-        self._update_header_color_btn()
+        # Index 1: Brief-PDF -> Absender-Profil-Schnellwahl
+        self.quick_sender_combo = QComboBox()
+        self.quick_sender_combo.currentIndexChanged.connect(self._on_quick_sender_changed)
+        self.quick_opt_stack.addWidget(self.quick_sender_combo)
 
-    def _pick_table_header_color(self):
-        col = QColorDialog.getColor(QColor(self._table_header_color), self, "Farbe für Tabellenkopf wählen")
-        if col.isValid():
-            self._table_header_color = col.name().upper()
-            self.chk_table_header_bg.setChecked(True)
-            self._update_header_color_btn()
+        form.addRow(self.quick_opt_label, self.quick_opt_stack)
 
-    def _update_header_color_btn(self):
-        enabled = self.chk_table_header_bg.isChecked()
-        self.btn_table_header_color.setEnabled(enabled)
-        self.btn_table_header_color.setText(self._table_header_color if enabled else "Aus")
-        if enabled:
-            self.btn_table_header_color.setStyleSheet(
-                f"background-color: {self._table_header_color}; color: #2B2A27; border: 1px solid #9E9583; border-radius: 4px; padding: 3px 6px;"
-            )
-        else:
-            self.btn_table_header_color.setStyleSheet("")
+        # 6. Zielpfad
+        out_row = QHBoxLayout()
+        self.output_edit = QLineEdit()
+        self.btn_browse_out = QPushButton("Durchsuchen…")
+        self.btn_browse_out.clicked.connect(self._browse_output)
+        out_row.addWidget(self.output_edit, stretch=1)
+        out_row.addWidget(self.btn_browse_out)
+        form.addRow("Ziel:", out_row)
+
+        self.chk_open_after = QCheckBox("Nach dem Export direkt öffnen")
+        self.chk_open_after.setChecked(True)
+        form.addRow("", self.chk_open_after)
+
+        layout.addLayout(form)
+        layout.addStretch()
+
+        # Dezente Zusammenfassung der aktiven Detail-Einstellungen aus Tab 2 & 3
+        self.summary_label = QLabel("")
+        self.summary_label.setWordWrap(True)
+        self.summary_label.setStyleSheet("color: #6B665C; font-size: 11px; padding: 6px 2px;")
+        layout.addWidget(self.summary_label)
+
+        return tab
 
     # ------------------------------------------------------------------
-    # Seite 0: Buchdruck (Typst)
+    # Tab 2: Inhalt & Layout (formatabhängig)
     # ------------------------------------------------------------------
+    def _build_layout_tab(self) -> QWidget:
+        tab = QWidget()
+        vbox = QVBoxLayout(tab)
+        vbox.setContentsMargins(8, 8, 8, 8)
+
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._build_book_page())    # Index 0: pdf_book
+        self.stack.addWidget(self._build_letter_page())  # Index 1: pdf_letter
+        self.stack.addWidget(self._build_pandoc_page())  # Index 2: epub/html/odt/latex/icml/md
+        vbox.addWidget(self.stack)
+
+        return tab
+
     def _build_book_page(self) -> QWidget:
         page = QWidget()
         form = QFormLayout(page)
@@ -337,19 +318,23 @@ class ExportDialog(QDialog):
 
         self.book_paper = QComboBox()
         self.book_paper.addItem("DIN A5 (148 × 210 mm)", userData="a5")
+        self.book_paper.addItem("Jahrbuch (170 × 240 mm)", userData="jahrbuch")
         self.book_paper.addItem("Taschenbuch (135 × 215 mm)", userData="taschenbuch")
         self.book_paper.addItem("DIN A4 (210 × 297 mm)", userData="a4")
+        self.book_paper.currentIndexChanged.connect(self._refresh_summary)
         form.addRow("Seitengröße:", self.book_paper)
 
         row_cols = QHBoxLayout()
         self.book_columns = QSpinBox()
         self.book_columns.setRange(1, 2)
         self.book_columns.setValue(1)
+        self.book_columns.valueChanged.connect(self._refresh_summary)
         self.book_font_size = QDoubleSpinBox()
         self.book_font_size.setRange(8.0, 16.0)
         self.book_font_size.setSingleStep(0.5)
         self.book_font_size.setSuffix(" pt")
         self.book_font_size.setValue(10.5)
+        self.book_font_size.valueChanged.connect(self._refresh_summary)
         row_cols.addWidget(self.book_columns)
         row_cols.addWidget(QLabel("  Schriftgröße:"))
         row_cols.addWidget(self.book_font_size)
@@ -372,55 +357,23 @@ class ExportDialog(QDialog):
         row_margins.addStretch()
         form.addRow("Seitenränder:", row_margins)
 
-        self.book_template = QComboBox()
-        self._populate_typst_templates(self.book_template, default_name="buch_druck.typ")
-        form.addRow("Typst-Vorlage:", self.book_template)
-
         toc_row = QHBoxLayout()
         self.book_toc = QCheckBox("Inhaltsverzeichnis am Anfang einfügen")
         self.book_toc_depth = QComboBox()
         for lvl in range(1, 7):
             self.book_toc_depth.addItem(f"bis Ebene {lvl}", userData=lvl)
-        self.book_toc_depth.setCurrentIndex(1)  # Standard: Ebene 2
+        self.book_toc_depth.setCurrentIndex(1)
         self.book_toc_depth.setEnabled(False)
         self.book_toc.toggled.connect(self.book_toc_depth.setEnabled)
+        self.book_toc.toggled.connect(self._refresh_summary)
 
         toc_row.addWidget(self.book_toc)
         toc_row.addWidget(self.book_toc_depth)
         toc_row.addStretch()
         form.addRow("", toc_row)
-        notes_row = QHBoxLayout()
-        self.book_notes_mode = QComboBox()
-        self.book_notes_mode.addItem("Fußnoten (unten auf der Seite)", userData="footnotes")
-        self.book_notes_mode.addItem("Endnoten (vor Literaturverzeichnis)", userData="end_before_refs")
-        self.book_notes_mode.addItem("Endnoten (nach Literaturverzeichnis)", userData="end_after_refs")
-        self.book_notes_mode.addItem("Endnoten (jeweils am Kapitelende)", userData="chapter")
-
-        self.book_notes_links = QCheckBox("Klickbare Sprungmarken")
-        self.book_notes_links.setChecked(True)
-        self.book_notes_links.setEnabled(False)
-
-        self.book_endnotes_title = QLineEdit()
-        self.book_endnotes_title.setPlaceholderText("Standard: Anmerkungen (z. B. Endnoten, Quellen & Anmerkungen)")
-        self.book_endnotes_title.setEnabled(False)
-
-        def _toggle_endnote_fields():
-            is_endnotes = str(self.book_notes_mode.currentData() or "footnotes") != "footnotes"
-            self.book_notes_links.setEnabled(is_endnotes)
-            self.book_endnotes_title.setEnabled(is_endnotes)
-
-        self.book_notes_mode.currentIndexChanged.connect(_toggle_endnote_fields)
-
-        notes_row.addWidget(self.book_notes_mode, stretch=1)
-        notes_row.addWidget(self.book_notes_links)
-        form.addRow("Anmerkungen:", notes_row)
-        form.addRow("Endnoten-Titel:", self.book_endnotes_title)
 
         return page
 
-    # ------------------------------------------------------------------
-    # Seite 1: Geschäftsbrief DIN 5008 (Typst)
-    # ------------------------------------------------------------------
     def _build_letter_page(self) -> QWidget:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -444,11 +397,6 @@ class ExportDialog(QDialog):
         prof_row.addWidget(btn_save_prof)
         prof_row.addWidget(btn_del_prof)
         form.addRow("Absender-Profil:", prof_row)
-
-        # Briefvorlage
-        self.letter_template = QComboBox()
-        self._populate_typst_templates(self.letter_template, default_name="brief_geschaeftlich.typ", prefix="brief")
-        form.addRow("Briefvorlage:", self.letter_template)
 
         # Absender
         self.letter_sender_name = QLineEdit()
@@ -563,9 +511,6 @@ class ExportDialog(QDialog):
         scroll.setWidget(page)
         return scroll
 
-    # ------------------------------------------------------------------
-    # Seite 2: Pandoc-Formate
-    # ------------------------------------------------------------------
     def _build_pandoc_page(self) -> QWidget:
         page = QWidget()
         form = QFormLayout(page)
@@ -585,9 +530,10 @@ class ExportDialog(QDialog):
         self.pandoc_toc_depth = QComboBox()
         for lvl in range(1, 7):
             self.pandoc_toc_depth.addItem(f"bis Ebene {lvl}", userData=lvl)
-        self.pandoc_toc_depth.setCurrentIndex(1)  # Standard: Ebene 2
+        self.pandoc_toc_depth.setCurrentIndex(1)
         self.pandoc_toc_depth.setEnabled(False)
         self.pandoc_toc.toggled.connect(self.pandoc_toc_depth.setEnabled)
+        self.pandoc_toc.toggled.connect(self._refresh_summary)
 
         ptoc_row.addWidget(self.pandoc_toc)
         ptoc_row.addWidget(self.pandoc_toc_depth)
@@ -614,15 +560,398 @@ class ExportDialog(QDialog):
         css_row.addWidget(btn_css)
         form.addRow("Stylesheet (CSS):", css_row)
 
+        self.icml_hint_lbl = QLabel(
+            "InDesign-Hinweis: Eigene Djot-DIVs (z. B. ::: kasten) werden beim ICML-Export "
+            "automatisch als benannte Absatzformate (ParagraphStyle/kasten) angelegt und lassen "
+            "sich in InDesign direkt durch bestehende Formate ersetzen."
+        )
+        self.icml_hint_lbl.setWordWrap(True)
+        self.icml_hint_lbl.setStyleSheet("color: #5C5850; font-size: 11px; padding-top: 6px;")
+        self.icml_hint_lbl.hide()
+        form.addRow("", self.icml_hint_lbl)
+
         return page
+
+    # ------------------------------------------------------------------
+    # Tab 3: Typografie & Quellen (Anmerkungen, Tabellen, CSL)
+    # ------------------------------------------------------------------
+    def _build_typo_tab(self) -> QWidget:
+        tab = QWidget()
+        vbox = QVBoxLayout(tab)
+        vbox.setContentsMargins(10, 12, 10, 10)
+        vbox.setSpacing(12)
+
+        # 1. Anmerkungen (Fußnoten vs. Endnoten)
+        self.notes_group = QGroupBox("Anmerkungen (Buch-PDF / Typst)")
+        notes_form = QFormLayout(self.notes_group)
+        notes_form.setContentsMargins(10, 8, 10, 8)
+        notes_form.setSpacing(6)
+
+        notes_row = QHBoxLayout()
+        self.book_notes_mode = QComboBox()
+        self.book_notes_mode.addItem("Fußnoten (unten auf der Seite)", userData="footnotes")
+        self.book_notes_mode.addItem("Endnoten (vor Literaturverzeichnis)", userData="end_before_refs")
+        self.book_notes_mode.addItem("Endnoten (nach Literaturverzeichnis)", userData="end_after_refs")
+        self.book_notes_mode.addItem("Endnoten (jeweils am Kapitelende)", userData="chapter")
+        
+        
+        self.book_notes_links = QCheckBox("Klickbare Endnoten-Sprungmarken")
+        self.book_notes_links.setChecked(True)
+        self.book_notes_links.setVisible(False)
+
+        self.book_endnotes_title_lbl = QLabel("Endnoten-Titel:")
+        self.book_endnotes_title = QLineEdit()
+        self.book_endnotes_title.setPlaceholderText("Standard: Anmerkungen (z. B. Endnoten, Quellen & Anmerkungen)")
+        self.book_endnotes_title_lbl.setVisible(False)
+        self.book_endnotes_title.setVisible(False)
+
+        def _toggle_endnote_fields():
+            is_endnotes = str(self.book_notes_mode.currentData() or "footnotes") != "footnotes"
+            self.book_notes_links.setVisible(is_endnotes)
+            self.book_endnotes_title_lbl.setVisible(is_endnotes)
+            self.book_endnotes_title.setVisible(is_endnotes)
+            self._refresh_summary()
+
+        self.book_notes_mode.currentIndexChanged.connect(_toggle_endnote_fields)
+        notes_row.addWidget(self.book_notes_mode, stretch=1)
+        notes_row.addWidget(self.book_notes_links)
+        notes_form.addRow("Position:", notes_row)
+        notes_form.addRow(self.book_endnotes_title_lbl, self.book_endnotes_title)
+        
+        
+        
+
+        # self.book_notes_links = QCheckBox("Klickbare Sprungmarken")
+        # self.book_notes_links.setChecked(True)
+        # self.book_notes_links.setEnabled(False)
+
+        # self.book_endnotes_title = QLineEdit()
+        # self.book_endnotes_title.setPlaceholderText("Standard: Anmerkungen (z. B. Endnoten, Quellen & Anmerkungen)")
+        # self.book_endnotes_title.setEnabled(False)
+
+        # def _toggle_endnote_fields():
+            # is_endnotes = str(self.book_notes_mode.currentData() or "footnotes") != "footnotes"
+            # self.book_notes_links.setEnabled(is_endnotes)
+            # self.book_endnotes_title.setEnabled(is_endnotes)
+            # self._refresh_summary()
+
+        # self.book_notes_mode.currentIndexChanged.connect(_toggle_endnote_fields)
+        # notes_row.addWidget(self.book_notes_mode, stretch=1)
+        # notes_row.addWidget(self.book_notes_links)
+        # notes_form.addRow("Position:", notes_row)
+        # notes_form.addRow("Endnoten-Titel:", self.book_endnotes_title)
+        vbox.addWidget(self.notes_group)
+
+        # 2. Tabellen-Stil (PDF / Typst)
+        self.table_style_group = self._build_table_style_group()
+        vbox.addWidget(self.table_style_group)
+
+        # 3. Zitierstil (CSL) & Literaturverzeichnis
+        cite_group = QGroupBox("Quellen & Literaturverzeichnis (BibTeX / CSL)")
+        cite_form = QFormLayout(cite_group)
+        cite_form.setContentsMargins(10, 8, 10, 8)
+        cite_form.setSpacing(6)
+
+        self.csl_combo = QComboBox()
+        self._populate_csl_styles()
+        self.csl_combo.currentIndexChanged.connect(self._refresh_summary)
+        cite_form.addRow("Zitierstil (CSL):", self.csl_combo)
+
+        self.chk_bibliography = QCheckBox("Literaturverzeichnis am Ende anfügen")
+        self.chk_bibliography.setChecked(True)
+        self.chk_bibliography.toggled.connect(self._refresh_summary)
+        cite_form.addRow("", self.chk_bibliography)
+        vbox.addWidget(cite_group)
+
+        vbox.addStretch()
+        return tab
+
+    def _build_table_style_group(self) -> QGroupBox:
+        box = QGroupBox("Tabellen-Stil (PDF / Typst)")
+        vbox = QVBoxLayout(box)
+        vbox.setContentsMargins(10, 8, 10, 8)
+        vbox.setSpacing(6)
+
+        row1 = QHBoxLayout()
+        row1.addWidget(QLabel("Preset:"))
+        self.table_preset_combo = QComboBox()
+        for key, spec in TABLE_PRESETS.items():
+            self.table_preset_combo.addItem(spec["label"], userData=key)
+        self.table_preset_combo.currentIndexChanged.connect(
+            lambda: self._apply_table_preset(str(self.table_preset_combo.currentData() or "booktabs"))
+        )
+        row1.addWidget(self.table_preset_combo, stretch=1)
+
+        row1.addWidget(QLabel("Rahmen:"))
+        self.table_border_combo = QComboBox()
+        self.table_border_combo.addItem("Buchdruck", userData="booktabs")
+        self.table_border_combo.addItem("Horizontal", userData="horizontal")
+        self.table_border_combo.addItem("Volles Gitter", userData="grid")
+        self.table_border_combo.addItem("Rahmenlos", userData="none")
+        row1.addWidget(self.table_border_combo)
+
+        row1.addWidget(QLabel("Zebra:"))
+        self.table_zebra_combo = QComboBox()
+        self.table_zebra_combo.addItem("Aus", userData="none")
+        self.table_zebra_combo.addItem("Zeilen", userData="rows")
+        self.table_zebra_combo.addItem("Spalten", userData="cols")
+        row1.addWidget(self.table_zebra_combo)
+        vbox.addLayout(row1)
+
+        row2 = QHBoxLayout()
+        self.chk_table_header_bg = QCheckBox("Kopf schattieren:")
+        self.chk_table_header_bg.setChecked(True)
+        self.chk_table_header_bg.toggled.connect(self._update_header_color_btn)
+        row2.addWidget(self.chk_table_header_bg)
+
+        self.btn_table_header_color = QPushButton("#EAE6DC")
+        self.btn_table_header_color.setFixedWidth(84)
+        self.btn_table_header_color.clicked.connect(self._pick_table_header_color)
+        row2.addWidget(self.btn_table_header_color)
+
+        row2.addSpacing(8)
+        row2.addWidget(QLabel("Dichte:"))
+        self.table_density_combo = QComboBox()
+        self.table_density_combo.addItem("Kompakt", userData="compact")
+        self.table_density_combo.addItem("Normal", userData="normal")
+        self.table_density_combo.addItem("Luftig", userData="airy")
+        row2.addWidget(self.table_density_combo)
+
+        row2.addSpacing(8)
+        row2.addWidget(QLabel("Beschriftung:"))
+        self.table_caption_combo = QComboBox()
+        self.table_caption_combo.addItem("Oben", userData="top")
+        self.table_caption_combo.addItem("Unten", userData="bottom")
+        row2.addWidget(self.table_caption_combo)
+        row2.addStretch()
+        vbox.addLayout(row2)
+
+        return box
+
+    def _apply_table_preset(self, preset_key: str):
+        spec = TABLE_PRESETS.get(preset_key)
+        if not spec:
+            return
+        idx_b = self.table_border_combo.findData(spec["border"])
+        if idx_b >= 0:
+            self.table_border_combo.setCurrentIndex(idx_b)
+        idx_z = self.table_zebra_combo.findData(spec["zebra"])
+        if idx_z >= 0:
+            self.table_zebra_combo.setCurrentIndex(idx_z)
+        idx_d = self.table_density_combo.findData(spec["density"])
+        if idx_d >= 0:
+            self.table_density_combo.setCurrentIndex(idx_d)
+        idx_c = self.table_caption_combo.findData(spec["caption_pos"])
+        if idx_c >= 0:
+            self.table_caption_combo.setCurrentIndex(idx_c)
+
+        bg = spec["header_bg"]
+        if bg == "none":
+            self.chk_table_header_bg.setChecked(False)
+        else:
+            self._table_header_color = bg
+            self.chk_table_header_bg.setChecked(True)
+        self._update_header_color_btn()
+        self._refresh_summary()
+
+    def _pick_table_header_color(self):
+        col = QColorDialog.getColor(QColor(self._table_header_color), self, "Farbe für Tabellenkopf wählen")
+        if col.isValid():
+            self._table_header_color = col.name().upper()
+            self.chk_table_header_bg.setChecked(True)
+            self._update_header_color_btn()
+
+    def _update_header_color_btn(self):
+        enabled = self.chk_table_header_bg.isChecked()
+        self.btn_table_header_color.setEnabled(enabled)
+        self.btn_table_header_color.setText(self._table_header_color if enabled else "Aus")
+        if enabled:
+            self.btn_table_header_color.setStyleSheet(
+                f"background-color: {self._table_header_color}; color: #2B2A27; "
+                "border: 1px solid #9E9583; border-radius: 4px; padding: 3px 6px;"
+            )
+        else:
+            self.btn_table_header_color.setStyleSheet("")
+
+    # ------------------------------------------------------------------
+    # Export-Profile (Presets für alle Tabs)
+    # ------------------------------------------------------------------
+    def _load_export_profiles(self, select_name: str = ""):
+        profiles = self._read_json_profiles(EXPORT_PROFILES_PATH)
+        self.export_profile_combo.blockSignals(True)
+        self.export_profile_combo.clear()
+        self.export_profile_combo.addItem("— Gespeichertes Export-Profil wählen —", userData="")
+        for name in sorted(profiles.keys()):
+            self.export_profile_combo.addItem(name, userData=name)
+        if select_name:
+            idx = self.export_profile_combo.findData(select_name)
+            if idx >= 0:
+                self.export_profile_combo.setCurrentIndex(idx)
+        self.export_profile_combo.blockSignals(False)
+
+    def _collect_export_profile(self) -> dict:
+        return {
+            "format_key": str(self.format_combo.currentData() or "pdf_book"),
+            "book_template": self.book_template.currentText().strip(),
+            "letter_template": self.letter_template.currentText().strip(),
+            "frontmatter": self.chk_frontmatter.isChecked(),
+            "paper": str(self.book_paper.currentData() or "a5"),
+            "columns": self.book_columns.value(),
+            "font_size": self.book_font_size.value(),
+            "margin_inside": self.book_margin_in.value(),
+            "margin_outside": self.book_margin_out.value(),
+            "book_toc": self.book_toc.isChecked(),
+            "book_toc_depth": int(self.book_toc_depth.currentData() or 2),
+            "pandoc_toc": self.pandoc_toc.isChecked(),
+            "pandoc_toc_depth": int(self.pandoc_toc_depth.currentData() or 2),
+            "notes_mode": str(self.book_notes_mode.currentData() or "footnotes"),
+            "notes_links": self.book_notes_links.isChecked(),
+            "endnotes_title": self.book_endnotes_title.text().strip(),
+            "table_preset": str(self.table_preset_combo.currentData() or "booktabs"),
+            "table_border": str(self.table_border_combo.currentData() or "booktabs"),
+            "table_zebra": str(self.table_zebra_combo.currentData() or "none"),
+            "table_header_bg": self._table_header_color if self.chk_table_header_bg.isChecked() else "none",
+            "table_density": str(self.table_density_combo.currentData() or "normal"),
+            "table_caption_pos": str(self.table_caption_combo.currentData() or "top"),
+            "csl_label": self.csl_combo.currentText().strip(),
+            "include_bibliography": self.chk_bibliography.isChecked(),
+            "sender_profile": str(self.sender_profile_combo.currentData() or ""),
+            "footer_profile": str(self.footer_profile_combo.currentData() or ""),
+            "fold_marks": self.letter_fold_marks.isChecked(),
+        }
+
+    def _on_export_profile_selected(self):
+        name = str(self.export_profile_combo.currentData() or "")
+        if not name:
+            return
+        prof = self._read_json_profiles(EXPORT_PROFILES_PATH).get(name)
+        if not isinstance(prof, dict):
+            return
+
+        idx_fmt = self.format_combo.findData(prof.get("format_key", "pdf_book"))
+        if idx_fmt >= 0:
+            self.format_combo.setCurrentIndex(idx_fmt)
+
+        if prof.get("book_template"):
+            idx = self.book_template.findText(str(prof["book_template"]))
+            if idx >= 0:
+                self.book_template.setCurrentIndex(idx)
+        if prof.get("letter_template"):
+            idx = self.letter_template.findText(str(prof["letter_template"]))
+            if idx >= 0:
+                self.letter_template.setCurrentIndex(idx)
+
+        self.chk_frontmatter.setChecked(bool(prof.get("frontmatter", False)))
+
+        idx_p = self.book_paper.findData(prof.get("paper", "a5"))
+        if idx_p >= 0:
+            self.book_paper.setCurrentIndex(idx_p)
+        if "columns" in prof:
+            self.book_columns.setValue(int(prof["columns"]))
+        if "font_size" in prof:
+            self.book_font_size.setValue(float(prof["font_size"]))
+        if "margin_inside" in prof:
+            self.book_margin_in.setValue(float(prof["margin_inside"]))
+        if "margin_outside" in prof:
+            self.book_margin_out.setValue(float(prof["margin_outside"]))
+
+        self.book_toc.setChecked(bool(prof.get("book_toc", False)))
+        idx_bd = self.book_toc_depth.findData(int(prof.get("book_toc_depth", 2)))
+        if idx_bd >= 0:
+            self.book_toc_depth.setCurrentIndex(idx_bd)
+
+        self.pandoc_toc.setChecked(bool(prof.get("pandoc_toc", False)))
+        idx_pd = self.pandoc_toc_depth.findData(int(prof.get("pandoc_toc_depth", 2)))
+        if idx_pd >= 0:
+            self.pandoc_toc_depth.setCurrentIndex(idx_pd)
+
+        idx_nm = self.book_notes_mode.findData(prof.get("notes_mode", "footnotes"))
+        if idx_nm >= 0:
+            self.book_notes_mode.setCurrentIndex(idx_nm)
+        self.book_notes_links.setChecked(bool(prof.get("notes_links", True)))
+        self.book_endnotes_title.setText(str(prof.get("endnotes_title", "")))
+
+        idx_tp = self.table_preset_combo.findData(prof.get("table_preset", "booktabs"))
+        if idx_tp >= 0:
+            self.table_preset_combo.setCurrentIndex(idx_tp)
+        for combo, key in (
+            (self.table_border_combo, "table_border"),
+            (self.table_zebra_combo, "table_zebra"),
+            (self.table_density_combo, "table_density"),
+            (self.table_caption_combo, "table_caption_pos"),
+        ):
+            idx = combo.findData(prof.get(key))
+            if idx >= 0:
+                combo.setCurrentIndex(idx)
+
+        bg = str(prof.get("table_header_bg", "#EAE6DC"))
+        if bg == "none":
+            self.chk_table_header_bg.setChecked(False)
+        else:
+            self._table_header_color = bg
+            self.chk_table_header_bg.setChecked(True)
+        self._update_header_color_btn()
+
+        if prof.get("csl_label"):
+            idx_c = self.csl_combo.findText(str(prof["csl_label"]))
+            if idx_c >= 0:
+                self.csl_combo.setCurrentIndex(idx_c)
+        self.chk_bibliography.setChecked(bool(prof.get("include_bibliography", True)))
+
+        if prof.get("sender_profile"):
+            idx_s = self.sender_profile_combo.findData(str(prof["sender_profile"]))
+            if idx_s >= 0:
+                self.sender_profile_combo.setCurrentIndex(idx_s)
+        if prof.get("footer_profile"):
+            idx_f = self.footer_profile_combo.findData(str(prof["footer_profile"]))
+            if idx_f >= 0:
+                self.footer_profile_combo.setCurrentIndex(idx_f)
+        self.letter_fold_marks.setChecked(bool(prof.get("fold_marks", True)))
+
+        self._refresh_summary()
+
+    def _save_export_profile(self):
+        current = str(self.export_profile_combo.currentData() or "")
+        name, ok = QInputDialog.getText(
+            self,
+            "Export-Profil speichern",
+            "Profilname (z. B. Jahrbuch-Probe, Jahrbuch komplett, Roman A5, InDesign):",
+            text=current,
+        )
+        if not ok or not name.strip():
+            return
+        name = name.strip()
+        profiles = self._read_json_profiles(EXPORT_PROFILES_PATH)
+        profiles[name] = self._collect_export_profile()
+        self._write_json_profiles(EXPORT_PROFILES_PATH, profiles)
+        self._load_export_profiles(select_name=name)
+
+    def _delete_export_profile(self):
+        name = str(self.export_profile_combo.currentData() or "")
+        if not name:
+            return
+        profiles = self._read_json_profiles(EXPORT_PROFILES_PATH)
+        if name in profiles:
+            del profiles[name]
+            self._write_json_profiles(EXPORT_PROFILES_PATH, profiles)
+            self._load_export_profiles()
 
     # ------------------------------------------------------------------
     # Vorlagen & Profile (Absender + Fußzeile)
     # ------------------------------------------------------------------
+    def _on_book_template_changed(self):
+        """Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor."""
+        tpl_name = self.book_template.currentText().strip().lower()
+        if "jahrbuch" in tpl_name or "mitteilungen" in tpl_name:
+            idx = self.book_paper.findData("jahrbuch")
+            if idx >= 0:
+                self.book_paper.setCurrentIndex(idx)
+        self._refresh_summary()
+
     def _populate_typst_templates(self, combo: QComboBox, default_name: str, prefix: str = ""):
         combo.clear()
         if TEMPLATES_DIR.exists():
-            files = [f for f in sorted(TEMPLATES_DIR.glob("*.typ")) if f.name.lower() != "table_style.typ"]
+            files = [f for f in sorted(TEMPLATES_DIR.glob("*.typ")) if not _is_helper_typst_file(f.name)]
             filtered = [f for f in files if not prefix or f.name.lower().startswith(prefix)]
             for typ_file in (filtered or files):
                 combo.addItem(typ_file.name, userData=str(typ_file))
@@ -635,14 +964,12 @@ class ExportDialog(QDialog):
         self.csl_combo.addItem("— Pandoc-Standard (ohne CSL) —", userData="")
 
         seen: set[str] = set()
-        # 1. Projekt-eigene CSL-Dateien (höchste Priorität)
         if self.project is not None:
             proj_root = getattr(self.project, "root_dir", self.project.root)
             for csl_file in sorted(proj_root.glob("*.csl")):
                 seen.add(csl_file.name.lower())
                 self.csl_combo.addItem(f"{csl_file.stem} (Projekt)", userData=str(csl_file))
 
-        # 2. Globale CSL-Dateien in assets/csl/ (und Fallback assets/templates/)
         for folder in (CSL_DIR, TEMPLATES_DIR):
             if folder.exists():
                 for csl_file in sorted(folder.glob("*.csl")):
@@ -650,7 +977,6 @@ class ExportDialog(QDialog):
                         seen.add(csl_file.name.lower())
                         self.csl_combo.addItem(csl_file.stem, userData=str(csl_file))
 
-        # stadtarchiv.csl automatisch vorauswählen, falls vorhanden
         for i in range(self.csl_combo.count()):
             if "stadtarchiv" in self.csl_combo.itemText(i).lower():
                 self.csl_combo.setCurrentIndex(i)
@@ -674,19 +1000,38 @@ class ExportDialog(QDialog):
 
     def _load_sender_profiles(self, select_name: str = ""):
         profiles = self._read_json_profiles(SENDER_PROFILES_PATH)
-        self.sender_profile_combo.blockSignals(True)
-        self.sender_profile_combo.clear()
-        self.sender_profile_combo.addItem("— Absender-Profil wählen —", userData="")
-        for name in sorted(profiles.keys()):
-            self.sender_profile_combo.addItem(name, userData=name)
-        if select_name:
-            idx = self.sender_profile_combo.findData(select_name)
-            if idx >= 0:
-                self.sender_profile_combo.setCurrentIndex(idx)
-        self.sender_profile_combo.blockSignals(False)
+        for combo in (self.sender_profile_combo, self.quick_sender_combo):
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem("— Absender-Profil wählen —", userData="")
+            for name in sorted(profiles.keys()):
+                combo.addItem(name, userData=name)
+            if select_name:
+                idx = combo.findData(select_name)
+                if idx >= 0:
+                    combo.setCurrentIndex(idx)
+            combo.blockSignals(False)
+
+    def _on_quick_sender_changed(self):
+        if self._syncing_sender:
+            return
+        name = str(self.quick_sender_combo.currentData() or "")
+        self._syncing_sender = True
+        idx = self.sender_profile_combo.findData(name)
+        if idx >= 0:
+            self.sender_profile_combo.setCurrentIndex(idx)
+        self._syncing_sender = False
+        self._on_sender_profile_selected()
 
     def _on_sender_profile_selected(self):
         name = str(self.sender_profile_combo.currentData() or "")
+        if not self._syncing_sender:
+            self._syncing_sender = True
+            idx_q = self.quick_sender_combo.findData(name)
+            if idx_q >= 0:
+                self.quick_sender_combo.setCurrentIndex(idx_q)
+            self._syncing_sender = False
+
         if not name:
             return
         prof = self._read_json_profiles(SENDER_PROFILES_PATH).get(name)
@@ -703,6 +1048,7 @@ class ExportDialog(QDialog):
             idx = self.letter_template.findText(tpl)
             if idx >= 0:
                 self.letter_template.setCurrentIndex(idx)
+        self._refresh_summary()
 
     def _save_sender_profile(self):
         current = str(self.sender_profile_combo.currentData() or self.letter_sender_name.text().strip())
@@ -867,7 +1213,7 @@ class ExportDialog(QDialog):
         self.current_doc.save()
 
     # ------------------------------------------------------------------
-    # Formatwechsel & Dateidialoge
+    # Formatwechsel, Zusammenfassung & Dateidialoge
     # ------------------------------------------------------------------
     def _current_format_spec(self) -> tuple[str, str, str, tuple[str, ...]]:
         key = str(self.format_combo.currentData() or "pdf_book")
@@ -894,17 +1240,67 @@ class ExportDialog(QDialog):
             return base_dir / f"{stem}_brief.pdf"
         return base_dir / f"{stem}{ext}"
 
+    def _refresh_summary(self):
+        fmt_key = str(self.format_combo.currentData() or "pdf_book")
+        parts: list[str] = []
+
+        if fmt_key == "pdf_book":
+            parts.append(self.book_paper.currentText())
+            parts.append(f"{self.book_font_size.value():g} pt")
+            parts.append("mit Vorspann" if self.chk_frontmatter.isChecked() else "ohne Vorspann")
+            if self.book_toc.isChecked():
+                parts.append("Inhaltsverz.")
+            notes_lbl = "Fußnoten" if str(self.book_notes_mode.currentData()) == "footnotes" else "Endnoten"
+            parts.append(notes_lbl)
+            parts.append(f"Tabellen: {self.table_preset_combo.currentText()}")
+        elif fmt_key == "pdf_letter":
+            parts.append("DIN 5008")
+            parts.append(f"Tabellen: {self.table_preset_combo.currentText()}")
+        else:
+            if self.pandoc_toc.isChecked():
+                parts.append("Inhaltsverz.")
+            if fmt_key == "icml":
+                parts.append("DIVs -> InDesign-Absatzformate")
+
+        csl_txt = self.csl_combo.currentText().strip()
+        if csl_txt and not csl_txt.startswith("—"):
+            parts.append(f"CSL: {csl_txt}")
+        if self.chk_bibliography.isChecked():
+            parts.append("Lit.-Verz.")
+
+        self.summary_label.setText("Aktiv in Tab 2 & 3:  " + "  ·  ".join(parts))
+
     def _on_format_changed(self):
         fmt_key, _label, ext, req_tools = self._current_format_spec()
 
         if fmt_key == "pdf_book":
             self.stack.setCurrentIndex(0)
+            self.tpl_label.setVisible(True)
+            self.tpl_stack.setVisible(True)
+            self.tpl_stack.setCurrentIndex(0)
+            self.quick_opt_label.setText("Vorspann:")
+            self.quick_opt_label.setVisible(True)
+            self.quick_opt_stack.setVisible(True)
+            self.quick_opt_stack.setCurrentIndex(0)
         elif fmt_key == "pdf_letter":
             self.stack.setCurrentIndex(1)
+            self.tpl_label.setVisible(True)
+            self.tpl_stack.setVisible(True)
+            self.tpl_stack.setCurrentIndex(1)
+            self.quick_opt_label.setText("Absender-Profil:")
+            self.quick_opt_label.setVisible(True)
+            self.quick_opt_stack.setVisible(True)
+            self.quick_opt_stack.setCurrentIndex(1)
         else:
             self.stack.setCurrentIndex(2)
+            self.tpl_label.setVisible(False)
+            self.tpl_stack.setVisible(False)
+            self.quick_opt_label.setVisible(False)
+            self.quick_opt_stack.setVisible(False)
 
+        self.notes_group.setVisible(fmt_key == "pdf_book")
         self.table_style_group.setVisible(fmt_key in ("pdf_book", "pdf_letter"))
+        self.icml_hint_lbl.setVisible(fmt_key == "icml")
 
         missing = [t for t in req_tools if not self.tools_ok.get(t, False)]
         if missing:
@@ -919,6 +1315,7 @@ class ExportDialog(QDialog):
             self.btn_export.setEnabled(True)
 
         self.output_edit.setText(str(self._default_output_path(fmt_key, ext)))
+        self._refresh_summary()
 
     def _browse_output(self):
         fmt_key, _label, ext, _req = self._current_format_spec()
@@ -992,7 +1389,6 @@ class ExportDialog(QDialog):
         ]
         rec_combined = "\n".join(line for line in rec_lines if line)
 
-        # Projekt- / Dokumentordner für Medien (bilder/) und literatur.bib ermitteln
         res_dir = None
         if self.project is not None:
             res_dir = getattr(self.project, "root_dir", self.project.root)
@@ -1031,7 +1427,6 @@ class ExportDialog(QDialog):
             "notes_mode": str(self.book_notes_mode.currentData() or "footnotes"),
             "endnotes_links": "true" if self.book_notes_links.isChecked() else "false",
             "endnotes_title": self.book_endnotes_title.text().strip(),
-            
         }
 
         toc_depth = int(
@@ -1051,6 +1446,7 @@ class ExportDialog(QDialog):
             font_size=self.book_font_size.value(),
             margin_inside=self.book_margin_in.value(),
             margin_outside=self.book_margin_out.value(),
+            include_frontmatter=self.chk_frontmatter.isChecked() if fmt_key == "pdf_book" else None,
             include_toc=self.book_toc.isChecked() if fmt_key == "pdf_book" else self.pandoc_toc.isChecked(),
             toc_depth=toc_depth,
             template_path=Path(tpl_str) if tpl_str else None,
@@ -1087,36 +1483,3 @@ class ExportDialog(QDialog):
 
         QMessageBox.information(self, "Export erfolgreich", f"Datei wurde erstellt:\n{result_path}")
         self.accept()
-
-    def _apply_styles(self):
-        self.setStyleSheet("""
-            QDialog { background-color: #EFECE2; color: #2B2A27; }
-            QGroupBox {
-                font-weight: bold;
-                border: 1px solid #CFC7B4;
-                border-radius: 5px;
-                margin-top: 8px;
-                padding-top: 6px;
-            }
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 4px;
-                color: #4A463E;
-            }
-            QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {
-                background-color: #F7F4EC;
-                color: #2B2A27;
-                border: 1px solid #D2C8B2;
-                border-radius: 4px;
-                padding: 4px 6px;
-            }
-            QPushButton {
-                background-color: #E5DFD0;
-                color: #2B2A27;
-                border: 1px solid #CFC7B4;
-                border-radius: 4px;
-                padding: 5px 12px;
-            }
-            QPushButton:hover { background-color: #D8CEB8; }
-        """)

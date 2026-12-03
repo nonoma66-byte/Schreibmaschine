@@ -1,4 +1,5 @@
 // SchreibmaschinePY — Parametrisierbare Buchdruck-Vorlage (Typst)
+// Ablage: assets/templates/buch_druck.typ
 // Alle Werte lassen sich über den Export-Dialog (--input) oder direkt hier anpassen.
 
 #let paper_key = sys.inputs.at("paper", default: "a5")
@@ -13,6 +14,7 @@
 #let book_subtitle = sys.inputs.at("subtitle", default: "")
 #let book_author = sys.inputs.at("author", default: "")
 #let book_imprint = sys.inputs.at("imprint", default: "")
+#let show_frontmatter = sys.inputs.at("frontmatter", default: "true") == "true"
 #let show_toc = sys.inputs.at("toc", default: "false") == "true"
 #let toc_depth = int(sys.inputs.at("toc_depth", default: "2"))
 
@@ -21,7 +23,6 @@
 #let use_endnotes = notes_mode != "footnotes"
 #let endnotes_links = sys.inputs.at("endnotes_links", default: "true") == "true"
 #let endnotes_title = sys.inputs.at("endnotes_title", default: "")
-
 
 #let endnotes_state = state("endnotes", (next: 1, items: ()))
 
@@ -42,7 +43,9 @@
         v(0.5em)
         text(size: 1.1em, weight: "bold", heading_title)
         v(0.5em)
-	  } else {
+      } else {
+        pagebreak(weak: true)
+        v(1.6em)
         heading(level: 1, outlined: true, heading_title)
       }
       set text(size: 0.85em)
@@ -72,6 +75,8 @@
 
 #let page_setup = if paper_key == "taschenbuch" {
   (width: 135mm, height: 215mm)
+} else if paper_key == "jahrbuch" {
+  (width: 170mm, height: 240mm)
 } else if paper_key == "a4" {
   (paper: "a4")
 } else {
@@ -95,11 +100,16 @@
   size: font_size,
   lang: doc_lang,
   hyphenate: true,
+  costs: (
+    widow: 100%,
+    orphan: 100%,
+  ),
 )
 
 #set par(
   justify: true,
   leading: 0.68em,
+  spacing: 0.68em,
   first-line-indent: 1.2em,
 )
 
@@ -110,6 +120,16 @@
   clearance: if use_endnotes { 0pt } else { 1em },
   separator: if use_endnotes { none } else { line(length: 30%, stroke: 0.5pt + luma(100)) },
 )
+
+// Querverweise auf Fußnoten-Labels (z. B. "wie Anm. 3" aus LaTeX \label/\ref)
+#show ref: it => {
+  let el = it.element
+  if el != none and el.func() not in (heading, figure, math.equation, footnote) {
+    context counter(footnote).at(it.target).first()
+  } else {
+    it
+  }
+}
 
 #show footnote.entry: it => if use_endnotes {
   none
@@ -158,28 +178,29 @@
   }
 }
 
-// Überschriften sauber gliedern (bei kapitelweisen Endnoten erst das vorherige Kapitel abschließen)
+// Überschriften sauber gliedern (sticky am Folgeabsatz; bei kapitelweisen Endnoten erst Kapitel abschließen)
+#show heading: set block(sticky: true)
+
+#show heading: set align(left)
+#show heading: set text(weight: "bold")
+#show heading: set par(first-line-indent: 0pt, justify: false)
+#show heading: set block(sticky: true)
+
+#show heading.where(level: 1): set text(size: 1.45em)
+#show heading.where(level: 1): set block(above: 1.6em, below: 0.8em)
 #show heading.where(level: 1): it => {
   if notes_mode == "chapter" {
     render_endnotes(as_chapter_end: true)
   }
   pagebreak(weak: true)
-  v(1.6em)
-  text(size: 1.45em, weight: "bold", it)
-  v(0.8em)
+  it
 }
 
-#show heading.where(level: 2): it => {
-  v(1.1em)
-  text(size: 1.2em, weight: "bold", it)
-  v(0.45em)
-}
+#show heading.where(level: 2): set text(size: 1.2em)
+#show heading.where(level: 2): set block(above: 1.2em, below: 0.65em)
 
-#show heading.where(level: 3): it => {
-  v(0.8em)
-  text(size: 1.05em, weight: "bold", it)
-  v(0.3em)
-}
+#show heading.where(level: 3): set text(size: 1.05em)
+#show heading.where(level: 3): set block(above: 0.9em, below: 0.45em)
 
 // Zitate, Codeblöcke & Bildunterschriften ruhig gestalten
 #show quote.where(block: true): it => {
@@ -202,8 +223,8 @@
   it
 }
 
-// Optionales Titelblatt
-#if book_title != "" {
+// Optionales Titelblatt (gesteuert über "Mit Vorspann / Titelei" im Export-Dialog)
+#if show_frontmatter and book_title != "" {
   set page(numbering: none)
   v(24%)
   align(center)[

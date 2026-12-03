@@ -1,0 +1,342 @@
+// =============================================================================
+// SchreibmaschinePY — Universelle Jahrbuch- & Sammelband-Vorlage (Typst)
+// Ablage: assets/templates/buch_jahrbuch.typ
+// Vollständig parametrisiert über Export-Dialog & plugins/jahrbuch.py (projekt.yaml)
+// =============================================================================
+
+#import "table_style.typ": apply-table-style
+#import "jahrbuch_bausteine.typ": *
+
+// --- Basis- & Reihen-Metadaten (alle neutral vorbelegt) ---
+#let paper_key = sys.inputs.at("paper", default: "jahrbuch")
+#let col_count = int(sys.inputs.at("columns", default: "1"))
+#let font_size = float(sys.inputs.at("font_size", default: "10")) * 1pt
+#let doc_lang = sys.inputs.at("lang", default: "de")
+
+#let series_title = sys.inputs.at("series_title", default: sys.inputs.at("title", default: "Jahrbuch"))
+#let book_subtitle = sys.inputs.at("subtitle", default: "")
+#let band_nr = sys.inputs.at("volume", default: sys.inputs.at("band", default: ""))
+#let band_jahr = sys.inputs.at("year", default: sys.inputs.at("jahr", default: ""))
+#let book_editor = sys.inputs.at("editor", default: sys.inputs.at("author", default: ""))
+#let book_imprint = sys.inputs.at("imprint", default: "")
+#let publisher_info = sys.inputs.at("publisher_info", default: "")
+#let band_issn = sys.inputs.at("issn", default: "")
+#let band_isbn = sys.inputs.at("isbn", default: "")
+#let signet_pfad = sys.inputs.at("signet", default: "")
+
+#let show_frontmatter = sys.inputs.at("frontmatter", default: "false") == "true"
+#let show_toc = sys.inputs.at("toc", default: "false") == "true"
+#let footnote_relax = sys.inputs.at("footnote_relax", default: "true") == "true"
+#let frame_images = sys.inputs.at("frame_images", default: "true") == "true"
+
+// --- Seitengröße & Satzspiegel (klassisch 170x240, KOMA-DIV oder manuell) ---
+#let page_dims = if paper_key == "a5" {
+  (148mm, 210mm)
+} else if paper_key == "taschenbuch" {
+  (135mm, 215mm)
+} else if paper_key == "a4" {
+  (210mm, 297mm)
+} else {
+  // Standard-Jahrbuchformat
+  (170mm, 240mm)
+}
+#let page_w = page_dims.at(0)
+#let page_h = page_dims.at(1)
+
+#let margin_mode = sys.inputs.at("margin_mode", default: "auto")
+#let div_val = float(sys.inputs.at("div", default: "10"))
+#let bcor_val = float(sys.inputs.at("bcor", default: "4")) * 1mm
+
+#let margin_in_manual = float(sys.inputs.at("margin_inside", default: "23")) * 1mm
+#let margin_out_manual = float(sys.inputs.at("margin_outside", default: "30")) * 1mm
+#let margin_top_manual = float(sys.inputs.at("margin_top", default: "20")) * 1mm
+#let margin_bot_manual = float(sys.inputs.at("margin_bottom", default: "34")) * 1mm
+
+#let page_margins = if margin_mode == "manual" {
+  (
+    inside: margin_in_manual,
+    outside: margin_out_manual,
+    top: margin_top_manual,
+    bottom: margin_bot_manual,
+  )
+} else if margin_mode == "auto" and paper_key == "jahrbuch" {
+  // Bewährter klassischer Jahrbuch-Satzspiegel für 170 x 240 mm
+  (
+    inside: 23mm,
+    outside: 30mm,
+    top: 20mm,
+    bottom: 34mm,
+  )
+} else {
+  // Harmonische KOMA-DIV-Berechnung für A5, Taschenbuch, A4 oder explizites margin_mode="div"
+  satzspiegel(page_w, page_h, div: div_val, bcor: bcor_val)
+}
+
+#show: apply-table-style
+
+// -----------------------------------------------------------------------------
+// 1. Seite, Schrift, Blocksatz & Schusterjungen-/Hurenkinder-Schutz
+// -----------------------------------------------------------------------------
+#set page(
+  width: page_w,
+  height: page_h,
+  columns: col_count,
+  margin: page_margins,
+  footer-descent: 35%,
+  footer: context {
+    let phys = here().page()
+    let p = counter(page).get().first()
+    let befores = query(<jb-before-rechts>)
+    let afters = query(<jb-after-rechts>)
+    let is_blank = false
+    for i in range(calc.min(befores.len(), afters.len())) {
+      let b = befores.at(i).location().page()
+      let a = afters.at(i).location().page()
+      if b < phys and phys < a {
+        is_blank = true
+      }
+    }
+    if is_blank or (show_frontmatter and phys <= 4) {
+      none
+    } else {
+      align(center, text(size: font_size, fill: cmyk_black)[#p])
+    }
+  },
+)
+
+#set text(
+  font: ("New Computer Modern", "Libertinus Serif", "Georgia", "Segoe UI Symbol"),
+  size: font_size,
+  fill: cmyk_black,
+  lang: doc_lang,
+  region: if doc_lang == "de" { "DE" } else { auto },
+  hyphenate: true,
+  costs: (
+    widow: 100%,
+    orphan: 100%,
+    hyphenation: 100%,
+  ),
+)
+
+// Klassischer Buchsatz: kein zusätzlicher Leerraum zwischen Absätzen (spacing == leading)
+#set par(
+  justify: true,
+  leading: 0.62em,
+  spacing: 0.62em,
+  first-line-indent: 1.2em,
+)
+
+#set block(spacing: 0.62em)
+
+// -----------------------------------------------------------------------------
+// 2. Fußnoten (umbrechbar mit hängendem Einzug + Querverweise auf Anm.-Labels)
+// -----------------------------------------------------------------------------
+#set footnote.entry(
+  indent: 0pt,
+  gap: 0.45em,
+  separator: line(length: 35%, stroke: 0.4pt + cmyk_black),
+)
+
+#show footnote.entry: it => context {
+  let loc = it.note.location()
+  let num = numbering(it.note.numbering, ..counter(footnote).at(loc))
+  set text(
+    size: 8.2pt,
+    fill: cmyk_black,
+    costs: if footnote_relax { (widow: 0%, orphan: 0%) } else { (widow: 100%, orphan: 100%) },
+  )
+  set par(
+    justify: true,
+    leading: 0.52em,
+    spacing: 0.45em,
+    first-line-indent: 0pt,
+  )
+  block(
+    width: 100%,
+    breakable: true,
+    above: 0pt,
+    below: 0pt,
+    inset: (left: 2.0em),
+    place(top + left, dx: -2.0em)[#num] + it.note.body,
+  )
+}
+
+// Querverweise auf Fußnoten-Labels (z. B. "wie Anm. 3" aus LaTeX \label/\ref -> @fn:...)
+#show ref: it => {
+  let el = it.element
+  if el != none and el.func() not in (heading, figure, math.equation, footnote) {
+    context counter(footnote).at(it.target).first()
+  } else {
+    it
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 3. Überschriften (zentriert, fett – Ebene 1 immer rechts, erster Absatz uneingerückt)
+// -----------------------------------------------------------------------------
+#show heading: set align(center)
+#show heading: set text(weight: "bold", fill: cmyk_black)
+#show heading: set par(first-line-indent: 0pt, justify: false)
+#show heading: set block(sticky: true)
+
+#show heading.where(level: 1): set text(size: 14pt)
+#show heading.where(level: 1): set block(above: 1.6em, below: 0.95em)
+#show heading.where(level: 1): it => {
+  start_rechts()
+  it
+}
+
+#show heading.where(level: 2): set text(size: 12pt)
+#show heading.where(level: 2): set block(above: 1.4em, below: 0.75em)
+
+#show heading.where(level: 3): set text(size: 10pt)
+#show heading.where(level: 3): set block(above: 1.1em, below: 0.55em)
+
+// -----------------------------------------------------------------------------
+// 4. Abbildungen & Tabellen (0.4pt-Rahmen, kursive Abb.-Unterschrift)
+// -----------------------------------------------------------------------------
+#set figure(numbering: "1")
+#show figure.where(kind: image): set figure(supplement: [Abb.])
+#show figure.where(kind: table): set figure(supplement: [Tabelle])
+#show figure.where(kind: table): set figure.caption(position: bottom)
+
+#show figure.caption: it => {
+  set text(size: 8.2pt, style: "italic", fill: cmyk_black)
+  set par(justify: false, first-line-indent: 0pt, leading: 0.5em)
+  pad(x: 4mm, top: 2pt, align(center, it))
+}
+
+#show figure.where(kind: image): it => {
+  if frame_images {
+    show image: img => box(stroke: 0.4pt + cmyk_black, inset: 0pt, outset: 0pt, img)
+    it
+  } else {
+    it
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 5. Hilfsfunktion: Gruppiertes Inhalts- & Autorenverzeichnis (mit Füllpunkten)
+// -----------------------------------------------------------------------------
+#let _render_jahrbuch_verzeichnisse() = context {
+  let items = query(<jb-beitrag>)
+  if items.len() > 0 {
+    let rubriken = ()
+    for el in items {
+      let r = el.value.rubrik
+      if r not in rubriken { rubriken.push(r) }
+    }
+
+    align(center, text(size: 14pt, weight: "bold")[Inhaltsverzeichnis])
+    v(0.6cm)
+
+    for r in rubriken {
+      if r != "" {
+        align(center, text(size: 11pt, weight: "bold", r))
+        v(0.3cm)
+      }
+      for el in items.filter(x => x.value.rubrik == r) {
+        let m = el.value
+        let p = counter(page).at(el.location()).first()
+        block(breakable: false, below: 0.65em)[
+          #set par(first-line-indent: 0pt, justify: false)
+          #if m.autor != "" [#text(size: 9.5pt, m.autor) \ ]
+          *#m.titel*#if m.untertitel != "" [ #m.untertitel]#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#p
+        ]
+      }
+      v(0.4cm)
+    }
+
+    let autoren = items
+      .filter(x => x.value.autor != "")
+      .sorted(key: x => x.value.autor_sort)
+
+    if autoren.len() > 0 {
+      v(0.5cm)
+      align(center, text(size: 12pt, weight: "bold")[Autorenverzeichnis])
+      v(0.3cm)
+      for el in autoren {
+        block(breakable: false, below: 0.35em)[
+          #set par(first-line-indent: 0pt, justify: false)
+          #el.value.autor_sort#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#el.value.ort
+        ]
+      }
+    }
+  } else if show_toc {
+    outline(indent: auto, title: if doc_lang == "de" { "Inhaltsverzeichnis" } else { "Contents" })
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 6. Optionale Titelei (S. 1-4) & Verzeichnisse (S. 5)
+// -----------------------------------------------------------------------------
+#if show_frontmatter {
+  // S. 1: Schmutztitel
+  v(30%)
+  align(center)[
+    #set par(first-line-indent: 0pt, justify: false)
+    #text(size: 14pt, weight: "bold", series_title)
+  ]
+  pagebreak()
+
+  // S. 2: Vakatseite
+  v(1fr)
+  pagebreak()
+
+  // S. 3: Haupttitel
+  align(center)[
+    #set par(first-line-indent: 0pt, justify: false)
+    #if signet_pfad != "" [
+      #image(signet_pfad, width: 32mm)
+      #v(1.2cm)
+    ] else [
+      #v(3.2cm)
+    ]
+    #text(size: 16pt, weight: "bold", series_title)
+    #if book_subtitle != "" [
+      #v(0.45cm)
+      #text(size: 11.5pt, book_subtitle)
+    ]
+    #if band_nr != "" or band_jahr != "" [
+      #v(0.8cm)
+      #text(size: 12pt)[
+        #if band_nr != "" [Band #band_nr]
+        #if band_nr != "" and band_jahr != "" [ · ]
+        #if band_jahr != "" [#band_jahr]
+      ]
+    ]
+    #if book_editor != "" [
+      #v(2.2cm)
+      #book_editor
+    ]
+    #v(1fr)
+    #if book_imprint != "" [#book_imprint] else if band_jahr != "" [#band_jahr]
+  ]
+  pagebreak()
+
+  // S. 4: Impressum
+  {
+    set text(size: 9pt)
+    set par(first-line-indent: 0pt, justify: false, leading: 0.6em)
+    v(1fr)
+    if publisher_info != "" [
+      #publisher_info.replace("\\n", "\n")
+      #v(0.8em)
+    ]
+    if band_issn != "" [ISSN #band_issn \ ]
+    if band_isbn != "" [ISBN #band_isbn]
+  }
+  pagebreak()
+
+  // S. 5: Automatisches Inhalts- & Autorenverzeichnis
+  _render_jahrbuch_verzeichnisse()
+} else if show_toc {
+  _render_jahrbuch_verzeichnisse()
+  start_rechts()
+}
+
+// -----------------------------------------------------------------------------
+// 7. Manuskript-Inhalt aus SchreibmaschinePY (Pandoc -> content.typ)
+//    Module aus ExportOptions.typst_imports werden automatisch vorangestellt.
+// -----------------------------------------------------------------------------
+#include "content.typ"

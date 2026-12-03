@@ -44,7 +44,6 @@ desktop.ini
 
 # --- Projektspezifisch (SchreibmaschinePY) ---
 build_nuitka/
-dist_installer/
 Build.ps1.txt
 dir.txt
 settings.json
@@ -53,6 +52,7 @@ assets/sender_profiles.json
 assets/footer_profiles.json
 build_nuitka/
 dist_installer/
+export/
 _Snapshots/
 .snap/
 assets/csl/deutsche-sprache.csl

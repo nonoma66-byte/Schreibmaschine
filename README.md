@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-4.3.0.1-blue)
+![Version](https://img.shields.io/badge/Version-4.4.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,7 +33,7 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v4.3.0.1)
+## ✨ Highlights & Funktionen (Stand v4.4.0.0)
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
 * **60-FPS-Mechanik-Overlay:** Hochrollendes Papierblatt, fest verankertes Acryl-Zeilenlineal, Pixmap-Caching für Chassis & Texturen sowie animierte Typenhebel (Vektor, Messing, Laser, PNG/SVG oder Typenrad via Plugin).

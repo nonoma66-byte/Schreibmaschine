@@ -6,17 +6,23 @@ import re
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
-from pathlib import Path
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
 
 from core.document import DjotDocument
 from core.project import BookProject
-from core.settings import AppSettings, get_app_base_dir, is_tool_available
+from core.settings import AppSettings, is_tool_available
 
-TEMPLATES_DIR = get_app_base_dir() / "assets" / "templates"
-CSL_DIR = get_app_base_dir() / "assets" / "csl"
+try:
+    from core.plugins import get_app_base_dir
+    _BASE_DIR = get_app_base_dir()
+except Exception:
+    _BASE_DIR = Path(__file__).resolve().parent.parent
+
+TEMPLATES_DIR = _BASE_DIR / "assets" / "templates"
+CSL_DIR = _BASE_DIR / "assets" / "csl"
 
 _DJOT_CITATIONS_LUA = r"""
 local function parse_citation(raw)
@@ -220,6 +226,39 @@ function Pandoc(doc)
 end
 """
 
+_DJOT_ICML_DIVS_LUA = r"""
+local function sanitize_style_name(name)
+  return (name or ""):gsub('[<>&"\']', "")
+end
+
+function Div(el)
+  if FORMAT ~= "icml" then
+    return nil
+  end
+  if el.identifier == "refs" or not el.classes or #el.classes == 0 then
+    return nil
+  end
+
+  local style_name = sanitize_style_name(el.classes[1])
+  if style_name == "" then
+    return nil
+  end
+
+  local fragment = pandoc.write(pandoc.Pandoc(el.content), "icml")
+  if not fragment or fragment == "" then
+    return nil
+  end
+
+  local target = 'AppliedParagraphStyle="ParagraphStyle/' .. style_name .. '"'
+  local replaced, count = fragment:gsub('AppliedParagraphStyle="ParagraphStyle/Paragraph"', target)
+  if count == 0 then
+    replaced = fragment:gsub('AppliedParagraphStyle="ParagraphStyle/[^"]+"', target)
+  end
+
+  return pandoc.RawBlock("icml", replaced)
+end
+"""
+
 _CLEAN_IMPORT_LUA = r"""
 function Div(el)
   local blocks = pandoc.List()
@@ -325,11 +364,12 @@ class ExportOptions:
     imprint: str = ""
     lang: str = "de"
     # Buchdruck-Parameter (Typst)
-    paper: str = "a5"  # "a5" | "a4" | "taschenbuch"
+    paper: str = "a5"  # "a5" | "a4" | "taschenbuch" | "jahrbuch"
     columns: int = 1
     font_size: float = 10.5
     margin_inside: float = 20.0
     margin_outside: float = 16.0
+    include_frontmatter: bool | None = None
     include_toc: bool = False
     toc_depth: int = 2
     template_path: Path | None = None
@@ -350,9 +390,10 @@ class ExportOptions:
     resource_dir: Path | None = None
     extra_meta: dict[str, str] = field(default_factory=dict)
     typst_extra_inputs: dict[str, str] = field(default_factory=dict)
-    # Plugin-Erweiterungen (API v2.1)
+    # Plugin-API v2.1+ Erweiterungen (Typst-Module, CSS, Lua-Filter)
     extra_typst_files: list[Path] = field(default_factory=list)
-    extra_css: list[Path] = field(default_factory=list)
+    typst_imports: list[str] = field(default_factory=list)
+    extra_css: list[str] = field(default_factory=list)
     extra_lua_filters: list[Path] = field(default_factory=list)
     # BibTeX & Citeproc
     bibliography_path: Path | None = None
@@ -387,7 +428,8 @@ def _run_cmd(cmd: list[str], cwd: Path | None = None, input_text: str | None = N
         err = (proc.stderr or proc.stdout or "").strip()
         raise ExportError(f"Fehler bei {Path(cmd[0]).name} (Code {proc.returncode}):\n{err}")
     return proc.stdout
-    
+
+
 _TYPST_REMOTE_IMG_RE = re.compile(
     r'image\(\s*"(https?://[^"]+)"((?:[^")]|"[^"]*")*)\)'
 )
@@ -461,7 +503,11 @@ def _localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None:
 
         # Offline-/Fehler-Fallback, damit der PDF-Export nicht abbricht
         m_alt = re.search(r'alt:\s*"([^"]*)"', rest_args)
-        label = (m_alt.group(1) if m_alt and m_alt.group(1).strip() else url).replace("\\", "\\\\").replace('"', '\\"')
+        label = (
+            (m_alt.group(1) if m_alt and m_alt.group(1).strip() else url)
+            .replace("\\", "\\\\")
+            .replace('"', '\\"')
+        )
         return f'text(size: 0.85em, style: "italic", fill: luma(110), "[Bild: {label}]")'
 
     updated = _TYPST_REMOTE_IMG_RE.sub(_replace, text)
@@ -469,8 +515,61 @@ def _localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None:
         content_typ.write_text(updated, encoding="utf-8")
 
 
+def _prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None:
+    """Schreibt angeforderte Typst-Modul-Imports (#import "<modul>.typ": *) an den Kopf von content.typ."""
+    if not imports:
+        return
+
+    text = content_typ.read_text(encoding="utf-8")
+    header_lines: list[str] = []
+    seen: set[str] = set()
+
+    for raw_mod in imports:
+        mod_name = Path(str(raw_mod).strip()).name
+        if not mod_name:
+            continue
+        if not mod_name.endswith(".typ"):
+            mod_name += ".typ"
+        key = mod_name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+
+        if not (tmp_dir / mod_name).exists():
+            continue
+
+        import_stmt = f'#import "{mod_name}": *'
+        if import_stmt not in text:
+            header_lines.append(import_stmt)
+
+    if header_lines:
+        content_typ.write_text("\n".join(header_lines) + "\n\n" + text, encoding="utf-8")
+
+
+def _register_icml_custom_styles(icml_path: Path) -> None:
+    """Trägt eigene Div-Absatzformate (ParagraphStyle/...) sauber in <RootParagraphStyleGroup> der ICML ein."""
+    if not icml_path.exists():
+        return
+    xml = icml_path.read_text(encoding="utf-8")
+    used = set(re.findall(r'AppliedParagraphStyle="ParagraphStyle/([^"]+)"', xml))
+    if not used:
+        return
+    declared = set(re.findall(r'<ParagraphStyle\s+[^>]*Self="ParagraphStyle/([^"]+)"', xml))
+    missing = sorted(used - declared)
+    if not missing:
+        return
+
+    insert_block = "\n".join(
+        f'    <ParagraphStyle Self="ParagraphStyle/{name}" Name="{name}" />'
+        for name in missing
+    )
+    if "</RootParagraphStyleGroup>" in xml:
+        xml = xml.replace("</RootParagraphStyleGroup>", f"{insert_block}\n  </RootParagraphStyleGroup>", 1)
+        icml_path.write_text(xml, encoding="utf-8")
+
+
 class Exporter:
-    """Zentrale Export- und Import-Engine für Pandoc & Typst (inkl. Plugin-Hooks v2.1)."""
+    """Zentrale Export- und Import-Engine für Pandoc & Typst."""
 
     def __init__(self, settings: AppSettings, plugin_manager=None):
         self.settings = settings
@@ -501,7 +600,7 @@ class Exporter:
         return None
 
     def _append_citation_args(self, cmd: list[str], opt: ExportOptions, tmp_dir: Path) -> None:
-        """Aktiviert Bildunterschriften/Ausrichtung, [@key]-Zitate und optionale Plugin-Lua-Filter."""
+        """Aktiviert Bildunterschriften/Ausrichtung, Plugin-Lua-Filter sowie [@key]-Zitate (--citeproc)."""
         fig_filter = tmp_dir / "djot_figures.lua"
         fig_filter.write_text(_DJOT_FIGURES_LUA, encoding="utf-8")
 
@@ -547,11 +646,17 @@ class Exporter:
         else:
             cmd.extend(["--lua-filter", str(fig_filter)])
 
-        # Optionale Plugin-Lua-Filter (API v2.1)
-        for extra_lua in opt.extra_lua_filters:
-            p_lua = Path(extra_lua)
-            if p_lua.is_file():
-                cmd.extend(["--lua-filter", str(p_lua)])
+        # InDesign-ICML: Eigene Djot-DIVs (::: stil) als benannte Absatzformate durchreichen
+        if opt.format_key == "icml":
+            icml_filter = tmp_dir / "djot_icml_divs.lua"
+            icml_filter.write_text(_DJOT_ICML_DIVS_LUA, encoding="utf-8")
+            cmd.extend(["--lua-filter", str(icml_filter)])
+
+        # Zusätzliche Lua-Filter aus Plugins (API v2.1)
+        for lua_path in opt.extra_lua_filters or []:
+            p = Path(lua_path)
+            if p.exists():
+                cmd.extend(["--lua-filter", str(p)])
 
     # ------------------------------------------------------------------
     # Quellen zusammenführen (Einzeldatei oder gesamtes Buchprojekt)
@@ -581,7 +686,7 @@ class Exporter:
         return "\n\n".join(body for _title, body in chapters if body)
 
     # ------------------------------------------------------------------
-    # Haupt-Export-Dispatcher
+    # Haupt-Export-Dispatcher (inkl. Plugin-API v2.1 Hooks)
     # ------------------------------------------------------------------
     def export_djot(
         self,
@@ -592,32 +697,33 @@ class Exporter:
         fmt = options.format_key
         options.output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Plugin-API v2.1: Optionen anpassen & Djot-Text vorverarbeiten
-        if self.plugin_manager is not None:
-            self.plugin_manager.emit("on_export_options", options)
-            djot_text = self.plugin_manager.run_export_preprocessors(djot_text, options)
-            if chapters is not None:
-                chapters = [
-                    (ch_title, self.plugin_manager.run_export_preprocessors(ch_body, options))
-                    for ch_title, ch_body in chapters
-                ]
+        pm = self.plugin_manager
+        if pm is not None:
+            if hasattr(pm, "emit"):
+                pm.emit("on_export_options", options)
+            if hasattr(pm, "run_export_preprocessors"):
+                djot_text = pm.run_export_preprocessors(djot_text, options)
+                if chapters is not None:
+                    chapters = [
+                        (ch_title, pm.run_export_preprocessors(ch_body, options))
+                        for ch_title, ch_body in chapters
+                    ]
 
         if fmt == "pdf_book":
-            result_path = self._export_typst_pdf(djot_text, options, is_letter=False)
+            result = self._export_typst_pdf(djot_text, options, is_letter=False)
         elif fmt == "pdf_letter":
-            result_path = self._export_typst_pdf(djot_text, options, is_letter=True)
+            result = self._export_typst_pdf(djot_text, options, is_letter=True)
         elif fmt == "html_site":
-            result_path = self._export_html_site(djot_text, options, chapters)
+            result = self._export_html_site(djot_text, options, chapters)
         elif fmt in ("epub", "html", "odt", "latex", "markdown", "icml"):
-            result_path = self._export_pandoc_direct(djot_text, options)
+            result = self._export_pandoc_direct(djot_text, options)
         else:
             raise ExportError(f"Unbekanntes Exportformat: {fmt}")
 
-        # Plugin-API v2.1: Nachlauf-Event (z. B. DMS-Hotfolder, .eml-Übergabe)
-        if self.plugin_manager is not None:
-            self.plugin_manager.emit("on_after_export", result_path, fmt, options)
+        if pm is not None and hasattr(pm, "emit"):
+            pm.emit("on_after_export", result, fmt, options)
 
-        return result_path
+        return result
 
     # ------------------------------------------------------------------
     # PDF via Pandoc (Djot -> Typst) + Typst-Compile
@@ -647,11 +753,26 @@ class Exporter:
             if table_style_src.exists():
                 shutil.copy2(table_style_src, tmp_dir / "table_style.typ")
 
-            # Zusätzliche Plugin-Typst-Module (API v2.1) mit bereitstellen
-            for extra_typ in opt.extra_typst_files:
-                p_typ = Path(extra_typ)
-                if p_typ.is_file():
-                    shutil.copy2(p_typ, tmp_dir / p_typ.name)
+            # Zusätzliche Typst-Module aus Plugins (extra_typst_files) kopieren
+            for extra_file in opt.extra_typst_files or []:
+                src = Path(extra_file)
+                if src.exists():
+                    shutil.copy2(src, tmp_dir / src.name)
+
+            # Angeforderte typst_imports ggf. automatisch aus Vorlagenordner mitkopieren
+            for raw_mod in opt.typst_imports or []:
+                mod_name = Path(str(raw_mod).strip()).name
+                if not mod_name:
+                    continue
+                if not mod_name.endswith(".typ"):
+                    mod_name += ".typ"
+                if (tmp_dir / mod_name).exists():
+                    continue
+                for search_dir in (template_src.parent, TEMPLATES_DIR):
+                    cand = search_dir / mod_name
+                    if cand.exists():
+                        shutil.copy2(cand, tmp_dir / mod_name)
+                        break
 
             # Projekt-Bilderordner (bilder/) für relative Bildpfade mit bereitstellen
             res_dir = self._resolve_resource_dir(opt)
@@ -674,6 +795,7 @@ class Exporter:
             self._append_citation_args(p_cmd, opt, tmp_dir)
             _run_cmd(p_cmd, cwd=tmp_dir)
             _localize_typst_remote_images(content_typ, tmp_dir)
+            _prepend_typst_imports(content_typ, opt.typst_imports, tmp_dir)
 
             # 2. Typst-Inputs vorbereiten
             inputs: dict[str, str] = {
@@ -718,6 +840,10 @@ class Exporter:
 
             if opt.typst_extra_inputs:
                 inputs.update({k: str(v) for k, v in opt.typst_extra_inputs.items()})
+
+            # Expliziter Vorspann-Schalter aus dem Export-Dialog hat immer Vorrang
+            if not is_letter and opt.include_frontmatter is not None:
+                inputs["frontmatter"] = "true" if opt.include_frontmatter else "false"
 
             cmd = [typst, "compile", str(main_typ), str(opt.output_path)]
             for k, v in inputs.items():
@@ -765,12 +891,16 @@ class Exporter:
 
             if opt.format_key in ("epub", "html"):
                 css = opt.css_path if (opt.css_path and opt.css_path.exists()) else (TEMPLATES_DIR / "ebook.css")
-                if css.exists():
+                if opt.extra_css:
+                    base_css = css.read_text(encoding="utf-8") if css.exists() else ""
+                    merged_css = tmp_dir / "merged_style.css"
+                    merged_css.write_text(
+                        base_css + "\n\n" + "\n\n".join(opt.extra_css),
+                        encoding="utf-8",
+                    )
+                    cmd.extend(["--css", str(merged_css)])
+                elif css.exists():
                     cmd.extend(["--css", str(css)])
-                for extra_css in opt.extra_css:
-                    p_css = Path(extra_css)
-                    if p_css.is_file():
-                        cmd.extend(["--css", str(p_css)])
                 if opt.format_key == "html":
                     cmd.append("--embed-resources")
 
@@ -783,6 +913,9 @@ class Exporter:
 
             self._append_citation_args(cmd, opt, tmp_dir)
             _run_cmd(cmd, cwd=tmp_dir)
+
+        if opt.format_key == "icml":
+            _register_icml_custom_styles(opt.output_path)
 
         return opt.output_path
 
@@ -807,12 +940,9 @@ class Exporter:
 
         pages = chapters if chapters else [(opt.title or "Dokument", djot_text)]
         css_src = opt.css_path if (opt.css_path and opt.css_path.exists()) else (TEMPLATES_DIR / "ebook.css")
-        css_parts = [css_src.read_text(encoding="utf-8")] if css_src.exists() else []
-        for extra_css in opt.extra_css:
-            p_css = Path(extra_css)
-            if p_css.is_file():
-                css_parts.append(p_css.read_text(encoding="utf-8"))
-        css_text = "\n\n".join(css_parts)
+        css_text = css_src.read_text(encoding="utf-8") if css_src.exists() else ""
+        if opt.extra_css:
+            css_text = css_text + "\n\n" + "\n\n".join(opt.extra_css)
 
         nav_entries: list[tuple[str, str]] = []
         for idx, (ch_title, _body) in enumerate(pages, start=1):
@@ -920,10 +1050,10 @@ class Exporter:
                     str(source_path),
                 ]
             )
-        result = re.sub(r"\n{3,}", "\n\n", djot).strip() + "\n"
-        if self.plugin_manager is not None:
-            result = self.plugin_manager.run_import_postprocessors(result, source_kind="import")
-        return result
+        cleaned = re.sub(r"\n{3,}", "\n\n", djot).strip() + "\n"
+        if self.plugin_manager is not None and hasattr(self.plugin_manager, "run_import_postprocessors"):
+            cleaned = self.plugin_manager.run_import_postprocessors(cleaned, "import")
+        return cleaned
 
     def html_to_djot(self, html_snippet: str) -> str:
         """Wandelt HTML aus der Zwischenablage sauber in Djot um (entfernt CSS-, Div- & Span-Ballast)."""
@@ -944,7 +1074,7 @@ class Exporter:
                 ],
                 input_text=html_snippet,
             )
-        result = re.sub(r"\n{3,}", "\n\n", djot).strip()
-        if self.plugin_manager is not None:
-            result = self.plugin_manager.run_import_postprocessors(result, source_kind="paste")
-        return result
+        cleaned = re.sub(r"\n{3,}", "\n\n", djot).strip()
+        if self.plugin_manager is not None and hasattr(self.plugin_manager, "run_import_postprocessors"):
+            cleaned = self.plugin_manager.run_import_postprocessors(cleaned, "paste")
+        return cleaned
