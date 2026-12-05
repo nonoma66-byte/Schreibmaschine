@@ -1,8 +1,3 @@
-
----
-
-## 2. `.specify/memory/constitution.md`
-
 # Projekt-Verfassung (Constitution): SchreibmaschinePY
 
 Diese Verfassung legt die unveränderlichen Architektur- und Qualitätsprinzipien für **SchreibmaschinePY** (sowie den geplanten Büro-/Post-Modus `BriefmaschinePY`) fest. Jede `spec.md`, `plan.md` und Code-Änderung muss gegen diese Prinzipien geprüft werden.
@@ -51,8 +46,8 @@ Diese Verfassung legt die unveränderlichen Architektur- und Qualitätsprinzipie
 * **Versionierung:** `snap_config.ini` ist die führende Versionsquelle für `build.ps1`, Inno Setup und Releases.
 
 ## Artikel 9 — Spec-Driven Workflow
-* **Erst denken, dann bauen:** Neue Features erhalten einen eigenen Ordner `specs/<nnn>-<feature-name>/` mit:
+* **Erst denken, dann bauen:** Neue Features erhalten einen eigenen Ordner `docs/specs/<nnn>-<feature-name>/` mit:
   1. `spec.md` (fachliches *Was & Warum*, User Stories, Akzeptanzkriterien, Edge Cases — ohne Code),
   2. `plan.md` (technisches *Wie*, betroffene Dateien, Hooks, Nuitka-Prüfpunkte, Risiken),
   3. `tasks.md` (sequenzielle, einzeln testbare Etappen-Checkliste).
-* **Verknüpfung mit GitHub Issues:** GitHub Issues dienen als leichtgewichtiges Ideen- und Status-Board. Sobald ein Issue umgesetzt wird, verweist es auf seinen `specs/`-Ordner — keine doppelte Detailpflege.
+* **Verknüpfung mit GitHub Issues:** GitHub Issues dienen als leichtgewichtiges Ideen- und Status-Board. Sobald ein Issue umgesetzt wird, verweist es auf seinen `docs/specs/`-Ordner — keine doppelte Detailpflege.
