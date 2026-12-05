@@ -62,7 +62,7 @@ Plugins liegen in `plugins/` oder `%APPDATA%\SchreibmaschinePY\plugins\` und wer
   * Editor: `get_text()`, `get_selection()`, `insert_text()`, `replace_selection()`, `set_highlights()`, `clear_highlights()`, `add_completer_words()`
   * UI & Menüs: `add_command()`, `get_all_commands()`, `add_context_menu_hook()`, `add_panel_tab()`, `add_panel_button()`, `add_status_widget()`, `register_view_mode()`, `switch_view_mode()`, `show_status()`
   * Optik & Interaktion: `register_theme()`, `register_typebar_renderer()`, `register_element_handler()`, `register_hover_provider()`
-    * Export/Import/Bib: `register_export_preprocessor(fn, priority=50)`, `register_import_postprocessor(fn, priority=50)`, `register_metadata_schema()`, `add_bib_entry()`, `render_typst()`
+  * Export/Import/Bib: `register_export_preprocessor(fn, priority=50)`, `register_import_postprocessor(fn, priority=50)`, `register_metadata_schema()`, `add_bib_entry()`, `render_typst()`
   * Events, Services & Helfer: `ctx.on(event, cb)`, `ctx.emit(event, *args, **kwargs)`, `register_service(name, obj)`, `get_service(name, default=None)`, `ctx.on_unload(cb)`, `run_background()`, `load_config()`/`save_config()`, `load_project_config()`/`save_project_config()`
 
 
