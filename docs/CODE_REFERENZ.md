@@ -1,6 +1,6 @@
 # Code-Referenz: SchreibmaschinePY
 
-- **Version:** `v4.4.0.0` (`4.4.0.0`) | **Stand:** `2026-12-03 21:21`
+- **Version:** `v4.4.0.0` (`4.4.0.0`) | **Stand:** `2026-12-06 20:00`
 > Automatisch aus den Python-Docstrings generiert.
 
 ## Inhaltsverzeichnis
@@ -21,6 +21,7 @@
 - [`core/themes.py`](#corethemespy)
 - [`core/timeline.py`](#coretimelinepy)
 - [`core/typography.py`](#coretypographypy)
+- [`core/typst_runner.py`](#coretypst-runnerpy)
 - [`generate_theme_sounds.py`](#generate-theme-soundspy)
 - [`main.py`](#mainpy)
 - [`plugins/bib_editor.py`](#pluginsbib-editorpy)
@@ -165,11 +166,9 @@ Fügt YAML-Metadaten und Djot-Text wieder zu einer Datei zusammen.
 
 Konfiguration für einen einzelnen Export-Lauf.
 
-
 #### `class ExportError`
 
 Wird geworfen, wenn Pandoc oder Typst einen Fehler meldet.
-
 
 #### `class Exporter`
 
@@ -243,7 +242,7 @@ Schlanke JSON-Übersetzungsverwaltung mit automatischem Fallback auf Deutsch.
 - **`available_languages(self) -> list[tuple[str, str]]`**
   > Gibt [(code, anzeigename), ...] zurück.
 - **`set_language(self, language: str) -> None`**
-- **`tr(self, key: str) -> str`**
+- **`tr(self, key: str, **kwargs) -> str`**
 
 ### Funktionen
 
@@ -253,7 +252,7 @@ Schlanke JSON-Übersetzungsverwaltung mit automatischem Fallback auf Deutsch.
 
 #### `available_languages() -> list[tuple[str, str]]`
 
-#### `tr(key: str) -> str`
+#### `tr(key: str, **kwargs) -> str`
 
 ---
 
@@ -305,7 +304,6 @@ Konfiguration für Normseiten- oder DIN-5008-Brief-Berechnung.
 #### `class PaginationStats`
 
 Ergebnis der Live-Seitenberechnung für Editor und Statusleiste.
-
 
 ### Funktionen
 
@@ -361,6 +359,12 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`on(self, event_name: str, callback: Callable[..., Any]) -> None`**
   > Abonniert App-Events: on_project_opened, on_document_opened, on_document_saved,
   > on_text_changed_debounced, on_export_options, on_after_export, on_theme_changed.
+- **`emit(self, event_name: str, *args: Any, **kwargs: Any) -> None`**
+  > Sendet ein Event über den Plugin-Event-Bus (auch für eigene Plugin-Events).
+- **`register_service(self, name: str, service: Any) -> None`**
+  > Registriert einen benannten Service für andere Plugins (z. B. 'warenkunde').
+- **`get_service(self, name: str, default: Any) -> Any`**
+  > Liefert einen von einem anderen Plugin registrierten Service oder default.
 - **`on_unload(self, callback: Callable[[], Any]) -> None`**
   > Registriert eine Aufräumfunktion (wird beim Deaktivieren/Neuladen und Beenden aufgerufen).
 - **`register_theme(self, theme) -> None`**
@@ -391,6 +395,8 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
   > Fügt ein dauerhaftes Widget in die Statusleiste ein (wird beim Neuladen abgeräumt).
 - **`run_background(self, fn: Callable[[], Any], on_done: Callable[[Any], None] | None, on_error: Callable[[str], None] | None) -> _BackgroundWorker`**
   > Führt fn() in einem sicheren QThread aus und liefert das Ergebnis an den UI-Thread zurück.
+- **`render_typst(self, template: str | Path, output_pdf: str | Path, *, inputs: dict[str, Any] | None, data: dict[str, Any] | None, root_dir: str | Path | None, font_paths: list[Path] | None, cwd: str | Path | None)`**
+  > Kompiliert eine Typst-Vorlage (optional mit JSON-Daten) über den konfigurierten Typst-Pfad.
 - **`get_text(self) -> str`**
 - **`get_selection(self) -> str`**
 - **`insert_text(self, text: str) -> None`**
@@ -440,7 +446,9 @@ Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & R
 - **`add_panel_button(self, panel: str, label: str, callback: Callable[[], Any], tooltip: str) -> QPushButton | None`**
 - **`add_status_widget(self, widget) -> None`**
 - **`run_background(self, fn: Callable[[], Any], on_done: Callable[[Any], None] | None, on_error: Callable[[str], None] | None) -> _BackgroundWorker`**
-- **`emit(self, event_name: str) -> None`**
+- **`emit(self, event_name: str, *args, **kwargs) -> None`**
+- **`register_service(self, name: str, service: Any) -> None`**
+- **`get_service(self, name: str, default: Any) -> Any`**
 - **`load_all(self, disabled_ids: set[str] | list[str] | None) -> None`**
   > Scannt alle Plugin-Ordner und lädt alle nicht deaktivierten .py- und .pyc-Plugins.
 - **`_load_single_plugin(self, plugin_id: str, path: Path, default_cat: str) -> None`**
@@ -460,19 +468,27 @@ Liefert alle Plugin-Suchordner (Programmordner + Benutzerordner inkl. Portable-M
 
 ### Klassen
 
+#### `class ProjectArchiveError`
+
+Wird geworfen, wenn ein Projekt-ZIP nicht sicher exportiert oder importiert werden kann.
+
 #### `class BookProject`
 
-Verwaltet einen Buchprojekt-Ordner inkl. projekt.yaml, Reihenfolge und Snapshots.
+Verwaltet einen Buchprojekt-Ordner inkl. projekt.yaml, .djpr-Manifest, Reihenfolge und Snapshots.
 
 - **`root_dir(self) -> Path`**
 - **`config_path(self) -> Path`**
+- **`djpr_path(self) -> Path`**
+  > Liefert die vorhandene .djpr-Datei oder den Standardpfad für das Projektmanifest.
 - **`manuscript_dir(self) -> Path`**
 - **`notes_dir(self) -> Path`**
 - **`snapshots_dir(self) -> Path`**
+- **`write_djpr_manifest(self, filename: str | None) -> Path`**
+  > Schreibt das menschenlesbare .djpr-Projektmanifest im Projekt-Hauptordner.
 - **`create(cls, root: Path, title: str, author: str) -> BookProject`**
-  > Legt ein neues, sauberes Buchprojekt mit erstem Kapitel und Notizdatei an.
-- **`load(cls, root: Path) -> BookProject`**
-  > Öffnet ein bestehendes Buchprojekt und gleicht Dateien im Ordner ab.
+  > Legt ein neues, sauberes Buchprojekt mit erstem Kapitel, Notizdatei und .djpr-Manifest an.
+- **`load(cls, root: Path | str) -> BookProject`**
+  > Öffnet ein bestehendes Buchprojekt (Ordner oder .djpr-Datei) und gleicht Dateien ab.
 - **`save_config(self) -> None`**
   > Speichert die projekt.yaml.
 - **`sync_files(self) -> None`**
@@ -486,6 +502,41 @@ Verwaltet einen Buchprojekt-Ordner inkl. projekt.yaml, Reihenfolge und Snapshots
   > Erstellt eine Sicherungskopie im .snapshots/-Ordner.
   > - Ohne milestone_label: rotierender automatischer Puffer (max_snapshots Stück pro Datei).
   > - Mit milestone_label: dauerhafter Meilenstein (wird nicht automatisch gelöscht).
+
+### Funktionen
+
+#### `_slugify_project_name(name: str, fallback: str) -> str`
+
+Erzeugt einen dateisystemsicheren Dateinamen (ohne Endung) aus dem Projekttitel.
+
+
+#### `resolve_project_root(path: Path | str) -> tuple[Path, Path]`
+
+Löst einen Projektordner, eine .djpr-Manifestdatei oder eine projekt.yaml
+zu `(project_root, config_path)` auf.
+
+
+#### `_is_zip_excluded(rel_path: Path) -> bool`
+
+Prüft, ob ein relativer Projektpfad beim ZIP-Export ausgelassen werden soll.
+
+
+#### `export_project_zip(project: BookProject, zip_path: Path | str) -> Path`
+
+Packt alle relevanten Projektdateien portabel in ein .zip-Archiv.
+Schließt .snapshots/, Caches und temporäre Dateien zuverlässig aus.
+
+
+#### `_validate_zip_member(info: zipfile.ZipInfo, dest_root: Path) -> Path | None`
+
+Validiert einen ZIP-Eintrag streng gegen Zip-Slip, absolute Pfade und Symlinks.
+
+
+#### `import_project_zip(zip_path: Path | str, target_dir: Path | str, *, allow_overwrite: bool) -> Path`
+
+Entpackt ein exportiertes Projekt-ZIP sicher in `target_dir` (mit Zip-Slip- und Konfliktprüfung)
+und liefert den aufgelösten Projekt-Hauptordner zurück.
+
 
 ---
 
@@ -527,6 +578,13 @@ Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\SchreibmaschinePY).
 Liegt eine Datei 'portable.flag' im Programmordner, wird portabel dort gespeichert.
 
 
+#### `get_default_documents_dir() -> Path`
+
+Liefert den echten Dokumente-Ordner des Benutzers (auch bei verschobenen
+Windows-Bibliotheken wie D:\Users\...\Dokumente oder OneDrive).
+Fällt defensiv auf ~/Documents bzw. das Home-Verzeichnis zurück.
+
+
 #### `_is_working_executable(exe_path: str) -> bool`
 
 Prüft einmalig (gecacht), ob eine ausführbare Datei wirklich startet (--version -> Exit 0).
@@ -547,9 +605,16 @@ Sucht externe Programme (Pandoc, Typst, LaTeX) und überspringt defekte Shims.
 Prüft, ob ein konfigurierter Programmpfad existiert und tatsächlich ausführbar ist.
 
 
+#### `get_dict_dirs() -> list[Path]`
+
+Liefert alle Suchordner für Hunspell-Wörterbücher (.dic/.aff):
+zuerst das Benutzerverzeichnis (%APPDATA%\SchreibmaschinePY\dicts),
+danach assets/dicts im Programmverzeichnis (Nuitka- & Portable-sicher).
+
+
 #### `list_installed_dicts(dicts_dir: Path | None) -> list[str]`
 
-Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) in assets/dicts/ auf.
+Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) aus Benutzer- und App-Ordner auf.
 
 
 #### `_norm_path_key(path_str: str) -> str`
@@ -573,7 +638,8 @@ Spielt Tippgeräusche und Wagenrücklauf-Klingel ab (inkl. Live-Soundwechsel pro
 - **`play_key(self)`**
 - **`play_return(self)`**
 - **`play_bell(self)`**
-- **`play_bell(self)`**
+- **`stop(self)`**
+  > Stoppt laufende Sound-Effekte sauber (z. B. beim Beenden der App).
 - **`_ensure_default_sounds(self)`**
   > Erzeugt beim ersten Start einfache Standard-WAVs, falls keine eigenen vorhanden sind.
 - **`_write_click_wav(path: Path)`**
@@ -715,6 +781,29 @@ Prüft beim Tippen, ob ein Zeichen typografisch ersetzt werden soll.
 
 ---
 
+## `core/typst_runner.py`
+
+### Klassen
+
+#### `class TypstError`
+
+Wird geworfen, wenn Typst nicht gefunden wird oder die Kompilierung fehlschlägt.
+
+#### `class TypstResult`
+
+### Funktionen
+
+#### `render_typst(template: Path, output_pdf: Path, *, inputs: dict[str, Any] | None, data: dict[str, Any] | None, typst_bin: str | Path | None, root_dir: Path | None, font_paths: list[Path] | None, cwd: Path | None) -> TypstResult`
+
+Kompiliert eine Typst-Vorlage in ein PDF.
+
+Unterstützt sowohl klassische Key-Value-Inputs (`inputs`) als auch
+strukturierte JSON-Daten (`data`), die Typst über `json(sys.inputs.data)`
+einlesen kann – sicher innerhalb von `--root`.
+
+
+---
+
 ## `generate_theme_sounds.py`
 
 ### Funktionen
@@ -765,9 +854,14 @@ Schnelles elektrisches 80er-Typenrad-Klacken (kurzes Anlauf-Tick + präziser Ham
 
 ### Funktionen
 
-#### `_extract_startup_file(args: list[str]) -> Path | None`
+#### `_setup_error_logging() -> logging.Logger | None`
 
-Liest einen per Doppelklick oder Kommandozeile übergebenen Dateipfad aus.
+Richtet ein rotierendes error.log im Benutzerverzeichnis ein (Portable- & Nuitka-sicher).
+
+
+#### `_extract_startup_target(args: list[str]) -> Path | None`
+
+Liest eine per Doppelklick oder Kommandozeile übergebene Datei (.dj/.djpr) oder einen Projektordner aus.
 
 
 #### `main()`
@@ -884,6 +978,7 @@ Einstiegspunkt des Bild-Plugins.
 ### Klassen
 
 #### `class BlindtextDialog`
+
 - **`__init__(self, ctx, parent)`**
 - **`_build_ui(self)`**
 - **`_load_cfg_to_ui(self)`**
@@ -932,7 +1027,7 @@ Erzeugt eine dezente 800x450-Platzhaltergrafik im warmen Papier-Look.
 Streut Djot-Inline-Formatierungen sauber in einen Absatz ein.
 
 
-#### `generate_blindtext(cfg: dict) -> str`
+#### `generate_blindtext(cfg: dict, *, bib_key: str | None, image_rel_path: str | None, seed: int) -> str`
 
 #### `_register_action_safe(ctx, label: str, callback: Callable[[], None], shortcut: str)`
 
@@ -989,6 +1084,7 @@ Registriert den Daisy-Wheel-Renderer, das 80er-Theme, den Befehl und den Panel-B
 ### Klassen
 
 #### `class _FeinsatzConfigDialog`
+
 - **`__init__(self, ctx, parent)`**
 - **`_apply_dict(self, data: dict[str, Any]) -> None`**
 - **`_load_scope_values(self) -> None`**
@@ -1084,6 +1180,7 @@ Hängt einen dezenten Öffnen-Button unten ins Lektorat-Panel (ohne Duplikate be
 ### Klassen
 
 #### `class _HandbuchDialog`
+
 - **`__init__(self, ctx, parent)`**
 - **`_current_opts(self) -> dict[str, Any]`**
 - **`_refresh_preview(self) -> None`**
@@ -1128,11 +1225,13 @@ Sortiert Buch-/Dokumentvorlagen (A4-Artikel, Buchdruck, Jahrbuch zuerst).
 ### Klassen
 
 #### `class _JahrbuchConfigDialog`
+
 - **`__init__(self, cfg: dict[str, Any], project_root: Path | None, parent)`**
 - **`_pick_signet(self) -> None`**
 - **`values(self) -> dict[str, Any]`**
 
 #### `class _BeitragDialog`
+
 - **`__init__(self, parent)`**
 - **`_auto_sort(self, text: str) -> None`**
 - **`build_djot(self) -> str`**
@@ -1287,7 +1386,7 @@ Schwebendes, nicht-modales Synonym-Fenster mit Suche, Verlauf und Cursor-Folgen.
 - **`_lookup_word(self, word: str, record_history: bool) -> None`**
 - **`_selected_clean_synonym(self) -> str`**
 - **`_update_action_buttons(self) -> None`**
-- **`_apply_selected_synonym(self) -> None`**
+- **`_apply_selected_synonym(self, *_args) -> None`**
 - **`_release_follow_guard(self) -> None`**
 - **`closeEvent(self, event) -> None`**
 
@@ -1338,6 +1437,7 @@ Extrahiert Meta-Tags, JSON-LD, <title>, erstes <h1> und Textstücke aus HTML-Dok
 - **`first_h1(self) -> str`**
 
 #### `class _FetchWorker`
+
 - **`__init__(self, raw_input: str) -> None`**
 - **`run(self) -> None`**
 
@@ -1590,7 +1690,7 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`insert_div_block(self, class_name: str)`**
   > Umschließt die Auswahl (oder fügt einen neuen) Djot-Div-Container ::: ein.
 - **`insert_code_block(self, language: str)`**
-  > Umschließt die Auswahl mit einem Djot-Codeblock ```.
+  > Umschließt die Auswahl mit einem Djot-Codeblock ```` ``` ````.
 - **`toggle_blockquote(self)`**
   > Setzt oder entfernt '>' am Zeilenanfang der markierten Zeilen.
 - **`insert_scene_break(self)`**
@@ -1649,6 +1749,7 @@ Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Q
 - **`_refresh_summary(self)`**
 - **`_on_format_changed(self)`**
 - **`_browse_output(self)`**
+- **`_default_media_dir(self) -> str`**
 - **`_browse_logo(self)`**
 - **`_browse_cover(self)`**
 - **`_browse_css(self)`**
@@ -1667,6 +1768,7 @@ Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Q
 #### `class GlyphEntry`
 
 #### `class _GlyphButton`
+
 - **`__init__(self, entry: GlyphEntry, parent)`**
 - **`enterEvent(self, event)`**
 
@@ -1713,7 +1815,7 @@ Kompakte Djot-Syntax- und Shortcut-Referenz (F1).
 
 Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
 - Minimiert Djot-Marker (#, *, _, ^, ~, {=}, {+}, {-}, {%}, Spans), Div-Rahmen (:::)
-  und rohe Export-Einsprengsel (```=typst ... ```) in inaktiven Zeilen.
+  und rohe Export-Einsprengsel (```` ``` ````=typst ... ```` ``` ````) in inaktiven Zeilen.
 - Expandiert die aktive Cursor-Zeile (und den aktiven Roh-Block) automatisch auf volle Größe.
 - Stellt Inline-Fußnoten ([^1]) und Zitate ([@key]) in inaktiven Zeilen dezent hochgestellt dar.
 - Zeigt Feinsatz-Klassen (.sperren, .versalien, .kapitaelchen, .eng) direkt visuell an.
@@ -1728,7 +1830,7 @@ Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
   > Erlaubt explizites Nachführen der aktiven Zeile (falls kein Editor-Parent existiert).
 - **`_on_editor_cursor_moved(self)`**
 - **`_find_raw_block_range(self, block_num: int) -> tuple[int, int] | None`**
-  > Ermittelt Anfangs- und Endzeile eines ```=typst ... ```-Blocks, falls block_num darin liegt.
+  > Ermittelt Anfangs- und Endzeile eines ```` ``` ````=typst ... ```` ``` ````-Blocks, falls block_num darin liegt.
 - **`_update_active_block(self, new_block_num: int)`**
 - **`_is_current_block_active(self) -> bool`**
 - **`set_theme(self, theme: Theme)`**
@@ -1815,6 +1917,7 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 ### Klassen
 
 #### `class MainWindow`
+
 - **`__init__(self, on_status, settings: AppSettings | None, themes: dict[str, Theme] | None)`**
 - **`_setup_menubar(self)`**
 - **`_rebuild_recent_menus(self)`**
@@ -1835,8 +1938,18 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
   > Fragt bei ungesicherten Änderungen nach. Liefert False bei Abbruch.
 - **`new_file(self)`**
   > Erstellt eine neue, leere Einzeldatei im Editor.
+- **`_default_dialog_dir(self, *, prefer_project_parent: bool) -> Path`**
+  > Ermittelt den sinnvollsten Startordner für Dateidialoge (Fallback: Dokumente-Ordner).
 - **`create_new_project(self)`**
 - **`open_project(self, folder_path: Path | str | bool | None)`**
+- **`open_project_file(self)`**
+  > Öffnet ein Buchprojekt direkt über seine .djpr-Projektdatei.
+- **`create_project_manifest(self)`**
+  > Erzeugt oder aktualisiert die .djpr-Projektdatei für das aktuell geöffnete Projekt.
+- **`export_project_as_zip(self)`**
+  > Exportiert das aktuelle Buchprojekt (ohne .snapshots/ und Caches) als portables .zip-Archiv.
+- **`import_project_from_zip(self)`**
+  > Assistent zum sicheren Entpacken und Öffnen eines exportierten Projekt-ZIPs.
 - **`close_project(self)`**
   > Schließt das aktuelle Buchprojekt und wechselt zurück in den Einzeldatei-Modus.
 - **`_load_project_into_ui(self)`**
@@ -1955,7 +2068,7 @@ Linker Tab für alle projektbezogenen Einstellungen (Sprache, Typografie, Autosa
 - **`load_from_project(self, project_root: Path | None, global_defaults: dict[str, Any])`**
   > Lädt Einstellungen aus projekt.yaml (oder greift auf globale Defaults zurück).
 - **`current_values(self) -> dict[str, Any]`**
-- **`_on_changed(self)`**
+- **`_on_changed(self, *_args)`**
 - **`_save_to_project_yaml(self, vals: dict[str, Any])`**
 - **`apply_theme(self, theme: Theme)`**
 
@@ -2078,7 +2191,6 @@ Start-Poster (Splash Screen) mit Titel 'Die Schreibmaschine', Version, Credits &
 #### `class DjotTableData`
 
 Repräsentiert eine Djot-Tabelle samt Ausrichtung, Kopf-/Fußzeile und Beschriftung.
-
 
 #### `class TableGridWidget`
 
@@ -2209,5 +2321,3 @@ Rechter Tab 'Ansicht': Mechanik, Zoom, Theme, Schreibhilfen & App-Steuerung.
 - **`_make_btn(self, text: str, checkable: bool, tooltip: str) -> QPushButton`**
 - **`_build_ui(self)`**
 - **`apply_theme(self, theme: Theme)`**
-
----

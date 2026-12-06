@@ -81,13 +81,17 @@ def _setup_error_logging() -> logging.Logger | None:
     return logger
 
 
-def _extract_startup_file(args: list[str]) -> Path | None:
-    """Liest einen per Doppelklick oder Kommandozeile übergebenen Dateipfad aus."""
+def _extract_startup_target(args: list[str]) -> Path | None:
+    """Liest eine per Doppelklick oder Kommandozeile übergebene Datei (.dj/.djpr) oder einen Projektordner aus."""
     for arg in args:
         if not arg or arg.startswith("-"):
             continue
         candidate = Path(arg).expanduser()
         if candidate.is_file():
+            return candidate.resolve()
+        if candidate.is_dir() and (
+            (candidate / "projekt.yaml").is_file() or any(candidate.glob("*.djpr"))
+        ):
             return candidate.resolve()
     return None
 
@@ -123,11 +127,15 @@ def main():
         themes=themes,
     )
 
-    # 2. Optional: Übergebene .dj-Datei (z. B. per Doppelklick im Explorer) direkt öffnen
-    startup_file = _extract_startup_file(app.arguments()[1:])
-    if startup_file is not None and startup_file.suffix.lower() == ".dj":
-        splash.set_status(f"Öffne {startup_file.name}…", 0.92)
-        window.load_document(startup_file)
+    # 2. Optional: Übergebene .djpr-Projektdatei, Projektordner oder .dj-Datei direkt öffnen
+    startup_target = _extract_startup_target(app.arguments()[1:])
+    if startup_target is not None:
+        if startup_target.is_dir() or startup_target.suffix.lower() == ".djpr":
+            splash.set_status(f"Öffne Projekt {startup_target.stem}…", 0.92)
+            window.open_project(startup_target)
+        elif startup_target.suffix.lower() == ".dj":
+            splash.set_status(f"Öffne {startup_target.name}…", 0.92)
+            window.load_document(startup_target)
 
     splash.set_status("Bereit.", 1.0)
     window.show()

@@ -37,6 +37,7 @@ Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "assoc_dj"; Description: "Djot-Dateien (.dj) mit {#AppName} verknuepfen"; GroupDescription: "Dateiverknuepfungen:"
+Name: "assoc_djpr"; Description: "Projektdateien (.djpr) mit {#AppName} verknuepfen"; GroupDescription: "Dateiverknuepfungen:"
 
 ; Optionale Direkt-Downloads (erscheinen nur, wenn das jeweilige Werkzeug noch fehlt)
 Name: "install_pandoc"; Description: "Pandoc {#PandocVersion} direkt herunterladen && installieren (Empfohlen: Word, ePub, HTML && Import)"; GroupDescription: "Optionale Export-Werkzeuge (Benutzerbereich, Internet erforderlich):"; Check: NeedsPandoc
@@ -60,6 +61,12 @@ Root: HKA; Subkey: "Software\Classes\.dj"; ValueType: string; ValueName: ""; Val
 Root: HKA; Subkey: "Software\Classes\SchreibmaschinePY.DjotFile"; ValueType: string; ValueName: ""; ValueData: "Djot-Dokument ({#AppName})"; Flags: uninsdeletekey; Tasks: assoc_dj
 Root: HKA; Subkey: "Software\Classes\SchreibmaschinePY.DjotFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\assets\app.ico,0"; Tasks: assoc_dj
 Root: HKA; Subkey: "Software\Classes\SchreibmaschinePY.DjotFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: assoc_dj
+
+; Benutzer-Dateiverknuepfung fuer .djpr (Buchprojekt-Manifest)
+Root: HKA; Subkey: "Software\Classes\.djpr"; ValueType: string; ValueName: ""; ValueData: "SchreibmaschinePY.ProjectFile"; Flags: uninsdeletevalue; Tasks: assoc_djpr
+Root: HKA; Subkey: "Software\Classes\SchreibmaschinePY.ProjectFile"; ValueType: string; ValueName: ""; ValueData: "Buchprojekt ({#AppName})"; Flags: uninsdeletekey; Tasks: assoc_djpr
+Root: HKA; Subkey: "Software\Classes\SchreibmaschinePY.ProjectFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\assets\app.ico,0"; Tasks: assoc_djpr
+Root: HKA; Subkey: "Software\Classes\SchreibmaschinePY.ProjectFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: assoc_djpr
 
 [Run]
 ; 1. Heruntergeladenes Pandoc-MSI im Benutzerbereich installieren

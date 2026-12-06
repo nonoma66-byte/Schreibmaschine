@@ -995,15 +995,24 @@ class TypewriterEditor(QTextEdit):
         QTimer.singleShot(10, self._align_cursor_to_platen)
 
     def _apply_line_spacing(self):
-        cursor = self.textCursor()
-        pos = cursor.position()
-        cursor.select(QTextCursor.SelectionType.Document)
-        fmt = QTextBlockFormat()
-        fmt.setLineHeight(138.0, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
-        cursor.mergeBlockFormat(fmt)
-        cursor.clearSelection()
-        cursor.setPosition(pos)
-        self.setTextCursor(cursor)
+        doc = self.document()
+        was_modified = doc.isModified()
+        self.blockSignals(True)
+        doc.blockSignals(True)
+        try:
+            cursor = self.textCursor()
+            pos = cursor.position()
+            cursor.select(QTextCursor.SelectionType.Document)
+            fmt = QTextBlockFormat()
+            fmt.setLineHeight(138.0, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+            cursor.mergeBlockFormat(fmt)
+            cursor.clearSelection()
+            cursor.setPosition(pos)
+            self.setTextCursor(cursor)
+            doc.setModified(was_modified)
+        finally:
+            doc.blockSignals(False)
+            self.blockSignals(False)
 
     def paper_width(self) -> float:
         """Berechnet die Papierbreite dynamisch für exakt 80 Zeichen bei aktueller Schriftgröße."""
@@ -1035,13 +1044,28 @@ class TypewriterEditor(QTextEdit):
                 top_margin = 76.0
                 bottom_margin = 90.0
 
-            root_frame = self.document().rootFrame()
+            doc = self.document()
+            root_frame = doc.rootFrame()
             fmt = root_frame.frameFormat()
-            fmt.setLeftMargin(side_margin)
-            fmt.setRightMargin(side_margin)
-            fmt.setTopMargin(top_margin)
-            fmt.setBottomMargin(bottom_margin)
-            root_frame.setFrameFormat(fmt)
+            if (
+                abs(fmt.leftMargin() - side_margin) > 0.5
+                or abs(fmt.rightMargin() - side_margin) > 0.5
+                or abs(fmt.topMargin() - top_margin) > 0.5
+                or abs(fmt.bottomMargin() - bottom_margin) > 0.5
+            ):
+                was_modified = doc.isModified()
+                self.blockSignals(True)
+                doc.blockSignals(True)
+                try:
+                    fmt.setLeftMargin(side_margin)
+                    fmt.setRightMargin(side_margin)
+                    fmt.setTopMargin(top_margin)
+                    fmt.setBottomMargin(bottom_margin)
+                    root_frame.setFrameFormat(fmt)
+                    doc.setModified(was_modified)
+                finally:
+                    doc.blockSignals(False)
+                    self.blockSignals(False)
         finally:
             self._updating_margins = False
 

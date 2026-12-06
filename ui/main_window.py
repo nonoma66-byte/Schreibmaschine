@@ -21,7 +21,13 @@ from core.exporter import Exporter
 from core.i18n import tr
 from core.pagination import PageProfile
 from core.plugins import PluginManager
-from core.project import BookProject
+from core.project import (
+    DJPR_SUFFIX,
+    BookProject,
+    ProjectArchiveError,
+    export_project_zip,
+    import_project_zip,
+)
 from core.settings import AppSettings, get_default_documents_dir
 from core.themes import BUILTIN_THEMES, Theme, load_all_themes
 from core.typography import PROFILES
@@ -164,6 +170,7 @@ class MainWindow(QMainWindow):
         # Beispieltext zum Start
         self._loading_doc = True
         self.editor.setPlainText(BEISPIEL_TEXT)
+        self.editor.document().setModified(False)
         self._loading_doc = False
         self._update_word_count()
         self.notes_panel.update_from_text(BEISPIEL_TEXT)
@@ -193,9 +200,15 @@ class MainWindow(QMainWindow):
         m_file.addSeparator()
         m_file.addAction("Neues Buchprojekt…", self.create_new_project)
         m_file.addAction("Projekt öffnen…", lambda: self.open_project())
+        m_file.addAction("Projektdatei (.djpr) öffnen…", self.open_project_file)
         self._recent_projects_menu = m_file.addMenu("Zuletzt geöffnete Projekte")
         self._act_close_project = m_file.addAction("Projekt schließen", self.close_project)
         self._act_close_project.setEnabled(False)
+        self._act_create_djpr = m_file.addAction("Projektdatei (.djpr) erzeugen", self.create_project_manifest)
+        self._act_create_djpr.setEnabled(False)
+        self._act_export_zip = m_file.addAction("Projekt als ZIP exportieren…", self.export_project_as_zip)
+        self._act_export_zip.setEnabled(False)
+        m_file.addAction("Projekt aus ZIP importieren…", self.import_project_from_zip)
         m_file.addSeparator()
         m_file.addAction("Speichern (Strg+S)", lambda: self.save_current(create_snapshot=True))
         m_file.addAction("Speichern unter… (Strg+Umschalt+S)", self.save_as)
@@ -657,6 +670,136 @@ class MainWindow(QMainWindow):
             return
         self._load_project_into_ui()
 
+    def open_project_file(self):
+        """Öffnet ein Buchprojekt direkt über seine .djpr-Projektdatei."""
+        if not self._confirm_discard_or_save():
+            return
+        start_dir = str(self._default_dialog_dir(prefer_project_parent=True))
+        path_str, _ = QFileDialog.getOpenFileName(
+            self,
+            "Projektdatei (.djpr) öffnen",
+            start_dir,
+            "SchreibmaschinePY-Projekte (*.djpr);;Alle Dateien (*)",
+        )
+        if not path_str:
+            return
+        self.open_project(Path(path_str))
+
+    def create_project_manifest(self):
+        """Erzeugt oder aktualisiert die .djpr-Projektdatei für das aktuell geöffnete Projekt."""
+        if self.project is None:
+            QMessageBox.information(self, "Projektdatei (.djpr)", "Es ist derzeit kein Buchprojekt geöffnet.")
+            return
+        try:
+            manifest_path = self.project.write_djpr_manifest()
+        except OSError as exc:
+            QMessageBox.critical(self, "Projektdatei (.djpr)", f"Konnte .djpr-Datei nicht schreiben:\n{exc}")
+            return
+        self.statusBar().showMessage(f"Projektdatei gespeichert: {manifest_path.name}", 3500)
+        QMessageBox.information(
+            self,
+            "Projektdatei (.djpr) erstellt",
+            f"Die Projektdatei wurde gespeichert:\n{manifest_path}\n\n"
+            "Du kannst das Projekt künftig direkt über diese Datei öffnen.",
+        )
+
+    def export_project_as_zip(self):
+        """Exportiert das aktuelle Buchprojekt (ohne .snapshots/ und Caches) als portables .zip-Archiv."""
+        if self.project is None:
+            QMessageBox.information(self, "Projekt als ZIP exportieren", "Es ist derzeit kein Buchprojekt geöffnet.")
+            return
+
+        if self._is_dirty and self.current_doc is not None:
+            self.save_current(create_snapshot=False)
+
+        default_name = f"{self.project.djpr_path.stem}.zip"
+        default_out = str(self._default_dialog_dir(prefer_project_parent=True) / default_name)
+        zip_str, _ = QFileDialog.getSaveFileName(
+            self,
+            "Buchprojekt als ZIP exportieren",
+            default_out,
+            "ZIP-Archive (*.zip);;Alle Dateien (*)",
+        )
+        if not zip_str:
+            return
+
+        try:
+            created = export_project_zip(self.project, Path(zip_str))
+        except (ProjectArchiveError, OSError) as exc:
+            QMessageBox.critical(self, "ZIP-Export fehlgeschlagen", str(exc))
+            return
+
+        self.statusBar().showMessage(f"Projekt exportiert: {created.name}", 4000)
+        QMessageBox.information(
+            self,
+            "Projekt als ZIP exportiert",
+            f"Das Buchprojekt wurde portabel gesichert:\n{created}\n\n"
+            "Hinweis: Interne .snapshots/-Sicherungen und temporäre Dateien wurden ausgeschlossen.",
+        )
+
+    def import_project_from_zip(self):
+        """Assistent zum sicheren Entpacken und Öffnen eines exportierten Projekt-ZIPs."""
+        if not self._confirm_discard_or_save():
+            return
+
+        zip_str, _ = QFileDialog.getOpenFileName(
+            self,
+            "Projekt-ZIP zum Importieren wählen",
+            str(get_default_documents_dir()),
+            "ZIP-Archive (*.zip);;Alle Dateien (*)",
+        )
+        if not zip_str:
+            return
+        zip_path = Path(zip_str)
+
+        parent_str = QFileDialog.getExistingDirectory(
+            self,
+            "Zielordner für das entpackte Buchprojekt wählen",
+            str(self._default_dialog_dir(prefer_project_parent=True)),
+        )
+        if not parent_str:
+            return
+        parent_dir = Path(parent_str)
+
+        suggested = zip_path.stem.strip() or "Importiertes_Projekt"
+        folder_name, ok = QInputDialog.getText(
+            self,
+            "Projektordner benennen",
+            "Name des neuen Projektordners im Zielverzeichnis:",
+            text=suggested,
+        )
+        if not ok or not folder_name.strip():
+            return
+
+        safe_dir = "".join(c if c.isalnum() or c in ("-", "_", " ") else "_" for c in folder_name.strip()).strip()
+        target_dir = parent_dir / (safe_dir or "Importiertes_Projekt")
+
+        if target_dir.exists() and any(target_dir.iterdir()):
+            QMessageBox.warning(
+                self,
+                "Zielordner nicht leer",
+                f"Der Ordner existiert bereits und ist nicht leer:\n{target_dir}\n\n"
+                "Um vorhandene Dateien nicht zu überschreiben, wurde der Import abgebrochen. "
+                "Bitte wähle einen anderen Ordnernamen.",
+            )
+            return
+
+        try:
+            project_root = import_project_zip(zip_path, target_dir, allow_overwrite=False)
+        except (ProjectArchiveError, OSError) as exc:
+            QMessageBox.critical(self, "ZIP-Import fehlgeschlagen", str(exc))
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Projekt importiert",
+            f"Das Buchprojekt wurde erfolgreich entpackt:\n{project_root}\n\nMöchtest du es jetzt direkt öffnen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.open_project(project_root)
+
     def close_project(self):
         """Schließt das aktuelle Buchprojekt und wechselt zurück in den Einzeldatei-Modus."""
         if self.project is None:
@@ -671,6 +814,8 @@ class MainWindow(QMainWindow):
         self.project_settings.load_from_project(None, self.settings.to_dict())
         self._apply_page_profile(self.project_settings.current_values())
         self._act_close_project.setEnabled(False)
+        self._act_create_djpr.setEnabled(False)
+        self._act_export_zip.setEnabled(False)
 
         self._loading_doc = True
         try:
@@ -695,6 +840,8 @@ class MainWindow(QMainWindow):
         self._apply_page_profile(self.project_settings.current_values())
         self._set_left_panel_visible(True)
         self._act_close_project.setEnabled(True)
+        self._act_create_djpr.setEnabled(True)
+        self._act_export_zip.setEnabled(True)
 
         self.settings.add_recent_project(project_root)
         self._rebuild_recent_menus()
@@ -723,10 +870,18 @@ class MainWindow(QMainWindow):
         start_dir = str(self._default_dialog_dir())
 
         path_str, _ = QFileDialog.getOpenFileName(
-            self, "Djot-Datei öffnen", start_dir, "Djot-Dateien (*.dj *.md *.txt);;Alle Dateien (*)"
+            self,
+            "Djot- oder Projektdatei öffnen",
+            start_dir,
+            "Djot- & Projektdateien (*.dj *.djpr *.md *.txt);;Djot-Dateien (*.dj);;Projektdateien (*.djpr);;Alle Dateien (*)",
         )
-        if path_str:
-            self.load_document(Path(path_str))
+        if not path_str:
+            return
+        chosen = Path(path_str)
+        if chosen.suffix.lower() == DJPR_SUFFIX:
+            self.open_project(chosen)
+        else:
+            self.load_document(chosen)
 
     def load_document(self, path: Path):
         if self._is_dirty and self.current_doc is not None:
@@ -776,6 +931,7 @@ class MainWindow(QMainWindow):
         try:
             self.current_doc.save()
             self._is_dirty = False
+            self.editor.document().setModified(False)
             if was_unnamed:
                 self.settings.add_recent_file(self.current_doc.path)
                 self._rebuild_recent_menus()
@@ -819,6 +975,7 @@ class MainWindow(QMainWindow):
         try:
             self.current_doc.save()
             self._is_dirty = False
+            self.editor.document().setModified(False)
             self.settings.add_recent_file(self.current_doc.path)
             self._rebuild_recent_menus()
             self.project_tree.show_document_metadata(self.current_doc)
@@ -853,7 +1010,7 @@ class MainWindow(QMainWindow):
     # Text-, Metadaten- & Einstellungs-Events
     # ------------------------------------------------------------------
     def _on_text_changed(self):
-        if not self._loading_doc:
+        if not self._loading_doc and self.editor.document().isModified():
             self._is_dirty = True
             self._update_window_title()
             self._text_debounce_timer.start()
@@ -1263,6 +1420,10 @@ class MainWindow(QMainWindow):
             PaletteCommand("Datei öffnen…", "Strg+O", self.open_single_file, "oeffnen datei djot"),
             PaletteCommand("Datei speichern", "Strg+S", lambda: self.save_current(True), "save"),
             PaletteCommand("Speichern unter…", "Strg+Umschalt+S", self.save_as, "save as speichern unter"),
+            PaletteCommand("Projektdatei (.djpr) öffnen…", "", self.open_project_file, "projekt djpr oeffnen"),
+            PaletteCommand("Projektdatei (.djpr) erzeugen", "", self.create_project_manifest, "projekt djpr manifest erzeugen"),
+            PaletteCommand("Projekt als ZIP exportieren…", "", self.export_project_as_zip, "projekt zip export sichern teilen"),
+            PaletteCommand("Projekt aus ZIP importieren…", "", self.import_project_from_zip, "projekt zip import entpacken"),
             PaletteCommand("Projekt schließen", "", self.close_project, "projekt schliessen close"),
             PaletteCommand("Projektlexikon / Glossar öffnen", "Strg+Umschalt+L", self.open_lexicon_tab, "lexikon glossar figuren orte begriffe"),
             PaletteCommand("Zeitschiene & Handlungsverlauf öffnen", "Strg+Alt+Z", self.open_timeline_dialog, "zeitschiene timeline verlauf synchronopse zeittafel"),
@@ -1372,7 +1533,12 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self, theme: Theme):
         self.theme = theme
-        self.editor.apply_theme(theme)
+        prev_loading = self._loading_doc
+        self._loading_doc = True
+        try:
+            self.editor.apply_theme(theme)
+        finally:
+            self._loading_doc = prev_loading
         if hasattr(self.project_tree, "apply_theme"):
             self.project_tree.apply_theme(theme)
         self.lexicon_panel.apply_theme(theme)

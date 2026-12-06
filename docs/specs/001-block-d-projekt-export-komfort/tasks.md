@@ -5,12 +5,12 @@ Jede Etappe ist in sich abgeschlossen, direkt über `uv run python main.py` test
 ---
 
 ## Etappe 1 — D1: `.djpr`-Projektmanifest & `.zip`-Projekttransport
-- [ ] **T1.1** `core/project.py`: `BookProject.load()` für `.djpr`-Dateien erweitern und `write_djpr_manifest()` beim Erstellen neuer Projekte ergänzen.
-- [ ] **T1.2** `core/project.py`: `export_project_zip()` (Ausschluss von `.snapshots/`, Cache, Temp-Dateien) und `import_project_zip()` inkl. Zip-Slip-Prüfung implementieren.
-- [ ] **T1.3** `main.py`: Kommandozeilen-/Doppelklick-Handling um `.djpr` erweitern.
-- [ ] **T1.4** `ui/main_window.py`: `.djpr` im Öffnen-Dialog unterstützen + Menüaktionen *Projekt als ZIP exportieren…* und *Projekt aus ZIP importieren…* anbinden.
-- [ ] **T1.5** *(Optional)* `installer.iss`: `.djpr`-Dateiverknüpfung analog zu `.dj` ergänzen.
-- [ ] **Test 1:** Neues Projekt anlegen → `.djpr` prüfen → per CLI starten → als `.zip` exportieren → prüfen, dass `.snapshots/` fehlt → in leeren Ordner importieren und öffnen.
+- [x] **T1.1** `core/project.py`: `BookProject.load()` für `.djpr`-Dateien erweitern und `write_djpr_manifest()` beim Erstellen neuer Projekte ergänzen.
+- [x] **T1.2** `core/project.py`: `export_project_zip()` (Ausschluss von `.snapshots/`, Cache, Temp-Dateien) und `import_project_zip()` inkl. Zip-Slip-Prüfung implementieren.
+- [x] **T1.3** `main.py`: Kommandozeilen-/Doppelklick-Handling um `.djpr` erweitern.
+- [x] **T1.4** `ui/main_window.py`: `.djpr` im Öffnen-Dialog unterstützen + Menüaktionen *Projekt als ZIP exportieren…* und *Projekt aus ZIP importieren…* anbinden.
+- [x] **T1.5** *(Optional)* `installer.iss`: `.djpr`-Dateiverknüpfung analog zu `.dj` ergänzen.
+- [x] **Test 1:** Neues Projekt anlegen → `.djpr` prüfen → per CLI starten → als `.zip` exportieren → prüfen, dass `.snapshots/` fehlt → in leeren Ordner importieren und öffnen (`tests/test_project_d1.py` + UI-Smoke-Test).
 
 ---
 
@@ -18,7 +18,7 @@ Jede Etappe ist in sich abgeschlossen, direkt über `uv run python main.py` test
 - [ ] **T2.1** `core/settings.py`: `export_defaults`-Block in `AppSettings` mit sicheren Fallbacks ergänzen.
 - [ ] **T2.2** `core/project.py`: `theme` und `export_defaults` in `BookProject` (`projekt.yaml`) sowie `resolve_export_defaults(settings, project)` ergänzen.
 - [ ] **T2.3** `ui/settings_dialog.py`: Abschnitt *Export-Standardwerte* (für Einzeldateien & Fallback) einbauen (`_loading`-Flag beachten).
-- [ ] **T2.4** `ui/project_tree.py` & `ui/main_window.py`: Projekt-Theme und Projekt-Export-Defaults im Projekt-Einstellungen-Tab einbauen; automatisches Umschalten zwischen Projekt-Theme und globalem Theme beim Öffnen/Schließen verdrahten.
+- [ ] **T2.4** `ui/project_settings_panel.py` & `ui/main_window.py`: Projekt-Theme und Projekt-Export-Defaults im Projekt-Einstellungen-Tab einbauen; automatisches Umschalten zwischen Projekt-Theme und globalem Theme beim Öffnen/Schließen verdrahten.
 - [ ] **T2.5** `ui/export_dialog.py`: `_prefill_defaults()` auf `resolve_export_defaults(...)` umstellen (spontane Änderungen im Dialog überschreiben gespeicherte Defaults nicht).
 - [ ] **Test 2:** Globales Theme `buero` + Default `A4` setzen; im Projekt Theme `historiker` + `A5` setzen → Projekt öffnen/schließen und Export-Dialog jeweils für Projekt und Einzeldatei prüfen.
 
