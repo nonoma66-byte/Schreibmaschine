@@ -31,7 +31,8 @@ Output
 
 # --- Persönliche Daten, Passwörter & Logs ---
 .env
-.log
+*.log
+error.log*
 .tmp
 .bak
 .webp

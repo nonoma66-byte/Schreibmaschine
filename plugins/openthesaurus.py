@@ -607,6 +607,14 @@ def register(ctx) -> None:
 
         QTimer.singleShot(0, _exec_popup)
 
+    def on_unload() -> None:
+        dlg = dialog_ref[0]
+        if dlg is not None:
+            dlg.close()
+            dlg.deleteLater()
+            dialog_ref[0] = None
+
+    ctx.on_unload(on_unload)
     ctx.add_context_menu_hook(on_context_menu)
     ctx.add_command(
         title="Synonyme am Cursor (Schnellmenü)",

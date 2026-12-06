@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 from core.document import DjotDocument
 from core.exporter import CSL_DIR, TEMPLATES_DIR, ExportError, Exporter, ExportOptions
 from core.project import BookProject
-from core.settings import AppSettings
+from core.settings import AppSettings, get_default_documents_dir
 
 try:
     from core.settings import get_user_data_dir
@@ -1231,7 +1231,7 @@ class ExportDialog(QDialog):
             base_dir = self.current_doc.path.parent
             stem = self.current_doc.path.stem
         else:
-            base_dir = Path.cwd() / "export"
+            base_dir = get_default_documents_dir()
             stem = "dokument"
 
         if fmt_key == "html_site":
@@ -1329,16 +1329,34 @@ class ExportDialog(QDialog):
             if path:
                 self.output_edit.setText(path)
 
+    def _default_media_dir(self) -> str:
+        if self.project:
+            proj_root = getattr(self.project, "root_dir", self.project.root)
+            bilder = proj_root / "bilder"
+            if bilder.is_dir():
+                return str(bilder)
+            if proj_root.is_dir():
+                return str(proj_root)
+        if self.current_doc and self.current_doc.path.parent.is_dir():
+            return str(self.current_doc.path.parent)
+        return str(get_default_documents_dir())
+
     def _browse_logo(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Briefkopf-Logo wählen", "", "Bilder (*.png *.jpg *.jpeg *.svg);;Alle Dateien (*)"
+            self,
+            "Briefkopf-Logo wählen",
+            self._default_media_dir(),
+            "Bilder (*.png *.jpg *.jpeg *.svg);;Alle Dateien (*)",
         )
         if path:
             self.letter_logo.setText(path)
 
     def _browse_cover(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "ePub-Cover wählen", "", "Bilder (*.jpg *.jpeg *.png);;Alle Dateien (*)"
+            self,
+            "ePub-Cover wählen",
+            self._default_media_dir(),
+            "Bilder (*.jpg *.jpeg *.png);;Alle Dateien (*)",
         )
         if path:
             self.pandoc_cover.setText(path)

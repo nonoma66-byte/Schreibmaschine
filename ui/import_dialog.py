@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 from core.exporter import ExportError, Exporter
 from core.project import BookProject
-from core.settings import AppSettings
+from core.settings import AppSettings, get_default_documents_dir
 
 
 class ImportDialog(QDialog):
@@ -110,10 +110,15 @@ class ImportDialog(QDialog):
         root.addLayout(btn_row)
 
     def _browse_source(self):
+        current = self.path_edit.text().strip()
+        if current and Path(current).parent.is_dir():
+            start_dir = str(Path(current).parent)
+        else:
+            start_dir = str(get_default_documents_dir())
         path_str, _ = QFileDialog.getOpenFileName(
             self,
             "Dokument für Import wählen",
-            "",
+            start_dir,
             "Unterstützte Dokumente (*.docx *.odt *.html *.htm *.md *.markdown *.txt);;Alle Dateien (*)",
         )
         if not path_str:

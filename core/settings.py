@@ -34,6 +34,53 @@ def get_user_data_dir() -> Path:
     return Path.home() / ".config" / "SchreibmaschinePY"
 
 
+def get_default_documents_dir() -> Path:
+    """
+    Liefert den echten Dokumente-Ordner des Benutzers (auch bei verschobenen
+    Windows-Bibliotheken wie D:\\Users\\...\\Dokumente oder OneDrive).
+    Fällt defensiv auf ~/Documents bzw. das Home-Verzeichnis zurück.
+    """
+    if os.name == "nt":
+        try:
+            import ctypes
+            import uuid
+
+            class _GUID(ctypes.Structure):
+                _fields_ = [
+                    ("Data1", ctypes.c_ulong),
+                    ("Data2", ctypes.c_ushort),
+                    ("Data3", ctypes.c_ushort),
+                    ("Data4", ctypes.c_ubyte * 8),
+                ]
+
+            folder_id = uuid.UUID("{FDD39AD0-238F-46AF-ADB4-6C85480369C7}")
+            guid = _GUID(
+                folder_id.time_low,
+                folder_id.time_mid,
+                folder_id.time_hi_version,
+                (ctypes.c_ubyte * 8)(*folder_id.bytes[8:]),
+            )
+            ptr = ctypes.c_wchar_p()
+            try:
+                hr = ctypes.windll.shell32.SHGetKnownFolderPath(
+                    ctypes.byref(guid), 0, None, ctypes.byref(ptr)
+                )
+                if hr == 0 and ptr.value:
+                    candidate = Path(ptr.value)
+                    if candidate.is_dir():
+                        return candidate
+            finally:
+                if ptr.value:
+                    ctypes.windll.ole32.CoTaskMemFree(ptr)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    for fallback in (Path.home() / "Documents", Path.home() / "Dokumente"):
+        if fallback.is_dir():
+            return fallback
+    return Path.home()
+
+
 DEFAULT_SETTINGS_PATH = get_user_data_dir() / "settings.json"
 DEFAULT_DICTS_DIR = get_app_base_dir() / "assets" / "dicts"
 

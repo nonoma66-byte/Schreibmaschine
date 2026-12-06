@@ -521,5 +521,14 @@ def register(ctx):
         callback=clear_marks,
         keywords="stil markierung ausblenden clear",
     )
+    def on_unload():
+        dlg = dialog_holder["dlg"]
+        if dlg is not None:
+            dlg.close()
+            dlg.deleteLater()
+            dialog_holder["dlg"] = None
+        ctx.clear_highlights()
+
     ctx.on("on_document_opened", on_doc_opened)
+    ctx.on_unload(on_unload)
     _attach_panel_button(ctx, open_dialog)

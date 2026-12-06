@@ -22,7 +22,7 @@ from core.i18n import tr
 from core.pagination import PageProfile
 from core.plugins import PluginManager
 from core.project import BookProject
-from core.settings import AppSettings
+from core.settings import AppSettings, get_default_documents_dir
 from core.themes import BUILTIN_THEMES, Theme, load_all_themes
 from core.typography import PROFILES
 from ui.bib_dialog import BibDialog
@@ -601,10 +601,33 @@ class MainWindow(QMainWindow):
         self.editor.setFocus()
         self.statusBar().showMessage("Neue Datei erstellt.", 2500)
 
+    def _default_dialog_dir(self, *, prefer_project_parent: bool = False) -> Path:
+        """Ermittelt den sinnvollsten Startordner für Dateidialoge (Fallback: Dokumente-Ordner)."""
+        if prefer_project_parent:
+            if self.project is not None:
+                project_root = getattr(self.project, "root_dir", self.project.root)
+                parent = project_root.parent
+                if parent.is_dir():
+                    return parent
+                if project_root.is_dir():
+                    return project_root
+            return get_default_documents_dir()
+
+        if self.current_doc is not None and self.current_doc.path.parent.is_dir():
+            return self.current_doc.path.parent
+        if self.project is not None:
+            project_root = getattr(self.project, "root_dir", self.project.root)
+            if project_root.is_dir():
+                return project_root
+        return get_default_documents_dir()
+
     def create_new_project(self):
         if not self._confirm_discard_or_save():
             return
-        parent_dir = QFileDialog.getExistingDirectory(self, "Ordner für das neue Buchprojekt wählen")
+        start_dir = str(self._default_dialog_dir(prefer_project_parent=True))
+        parent_dir = QFileDialog.getExistingDirectory(
+            self, "Ordner für das neue Buchprojekt wählen", start_dir
+        )
         if not parent_dir:
             return
         title, ok = QInputDialog.getText(self, "Neues Buchprojekt", "Titel des Projekts:")
@@ -619,7 +642,8 @@ class MainWindow(QMainWindow):
         if not self._confirm_discard_or_save():
             return
         if not folder_path or isinstance(folder_path, bool):
-            folder = QFileDialog.getExistingDirectory(self, "Buchprojekt-Ordner öffnen")
+            start_dir = str(self._default_dialog_dir(prefer_project_parent=True))
+            folder = QFileDialog.getExistingDirectory(self, "Buchprojekt-Ordner öffnen", start_dir)
             if not folder:
                 return
             target = Path(folder)
@@ -696,11 +720,7 @@ class MainWindow(QMainWindow):
     def open_single_file(self):
         if not self._confirm_discard_or_save():
             return
-        start_dir = ""
-        if self.current_doc is not None:
-            start_dir = str(self.current_doc.path.parent)
-        elif self.project is not None:
-            start_dir = str(getattr(self.project, "root_dir", self.project.root))
+        start_dir = str(self._default_dialog_dir())
 
         path_str, _ = QFileDialog.getOpenFileName(
             self, "Djot-Datei öffnen", start_dir, "Djot-Dateien (*.dj *.md *.txt);;Alle Dateien (*)"
@@ -744,8 +764,9 @@ class MainWindow(QMainWindow):
     def save_current(self, create_snapshot: bool = False):
         was_unnamed = self.current_doc is None
         if self.current_doc is None:
+            default_save = str(self._default_dialog_dir() / "dokument.dj")
             path_str, _ = QFileDialog.getSaveFileName(
-                self, "Djot-Datei speichern", "dokument.dj", "Djot-Dateien (*.dj);;Alle Dateien (*)"
+                self, "Djot-Datei speichern", default_save, "Djot-Dateien (*.dj);;Alle Dateien (*)"
             )
             if not path_str:
                 return
@@ -772,7 +793,11 @@ class MainWindow(QMainWindow):
 
     def save_as(self):
         """Speichert das aktuelle Dokument unter einem neuen Dateinamen."""
-        default_path = str(self.current_doc.path) if self.current_doc is not None else "dokument.dj"
+        default_path = (
+            str(self.current_doc.path)
+            if self.current_doc is not None
+            else str(self._default_dialog_dir() / "dokument.dj")
+        )
         path_str, _ = QFileDialog.getSaveFileName(
             self,
             "Djot-Datei speichern unter",
@@ -1078,8 +1103,9 @@ class MainWindow(QMainWindow):
 
         elif dlg.result_mode == "new_file":
             default_name = "".join(c.lower() if c.isalnum() else "_" for c in title).strip("_") or "import"
+            default_out = str(self._default_dialog_dir() / f"{default_name}.dj")
             out_str, _ = QFileDialog.getSaveFileName(
-                self, "Importiertes Djot speichern", f"{default_name}.dj", "Djot-Dateien (*.dj);;Alle Dateien (*)"
+                self, "Importiertes Djot speichern", default_out, "Djot-Dateien (*.dj);;Alle Dateien (*)"
             )
             if not out_str:
                 return
@@ -1498,8 +1524,21 @@ class MainWindow(QMainWindow):
             self.plugin_manager.emit("on_theme_changed", theme)
 
     def closeEvent(self, event):
+        self.autosave_timer.stop()
+        self._text_debounce_timer.stop()
         if hasattr(self, "plugin_manager"):
             self.plugin_manager.run_unload_hooks()
         if self._is_dirty and self.current_doc is not None:
             self.save_current(create_snapshot=True)
+        if hasattr(self.editor, "sound") and hasattr(self.editor.sound, "stop"):
+            self.editor.sound.stop()
+
+        app = QApplication.instance()
+        if app is not None:
+            for widget in list(app.topLevelWidgets()):
+                if widget is not self and widget.isVisible():
+                    widget.close()
+
         super().closeEvent(event)
+        if event.isAccepted() and app is not None:
+            app.quit()

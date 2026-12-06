@@ -48,11 +48,13 @@ class TypewriterSound:
             self._bell_effect.play()
 
     def play_bell(self):
-        self.play_return()
-
-    def play_bell(self):
         if self.enabled and self._bell_effect.source().isValid():
             self._bell_effect.play()
+
+    def stop(self):
+        """Stoppt laufende Sound-Effekte sauber (z. B. beim Beenden der App)."""
+        self._key_effect.stop()
+        self._bell_effect.stop()
 
     def _ensure_default_sounds(self):
         """Erzeugt beim ersten Start einfache Standard-WAVs, falls keine eigenen vorhanden sind."""
