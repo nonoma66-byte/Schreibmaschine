@@ -77,3 +77,17 @@ Plugins liegen in `plugins/` oder `%APPDATA%\SchreibmaschinePY\plugins\` und wer
    * Bei umfangreichen Umbauten oder verschachtelten Änderungen: die vollständige Methode oder komplette Datei sauber eingerückt ausgeben, um Einrückungsfehler zu vermeiden.
 4. **Keine stillen Regressionen:** Bestehende Verdrahtungen (Lexikon, Zeitschiene, BibTeX, Tabelleneditor, Brief-Metadaten, Plugin-Hooks) niemals aus dem Gedächtnis kürzen oder überschreiben — im Zweifel erst die aktuelle Quelldatei anfordern.
 5. **Sprache:** Code-Bezeichner, Klassen und Methoden auf Englisch (wie im Bestand); UI-Texte, Kommentare, Dokumentation, Specs und Commit-Hinweise auf Deutsch (mit sauberer i18n-Anbindung über `core/i18n.py`, wo sinnvoll).
+
+---
+
+## 6. Geschwisterprojekte & Ökosystem
+
+SchreibmaschinePY teilt Architektur-Bausteine und die **Plugin-API v2.1** mit zwei Geschwisterprojekten (lokal als Nachbarordner unter `../Kochmaschine` und `../TaxoLang`):
+
+* **Kochmaschine** (`https://github.com/nonoma66-byte/Kochmaschine`): Dateibasiertes Cooklang-Ökosystem (PC-Küchen-Werkstatt, Android-App, Typst-Etiketten/Druck und SchreibmaschinePY-Plugin für `::: rezept`-Blöcke im Kochbuchsatz).
+* **TaxoLang** (`https://github.com/nonoma66-byte/TaxoLang`): Menschenlesbares, langzeitstabiles `.taxo`-Klartextformat mit profilbasiertem Parser (Biologie, Archive, Profil `warenkunde`), angebunden als Service-Plugin (`ctx.register_service("warenkunde", ...)` / `ctx.get_service(...)`).
+
+**Verbindliche Rücksichtnahmen in SchreibmaschinePY:**
+* **Plugin-API v2.1 stabil halten:** Keine stillen Breaking Changes an `AppContext` (`emit`, `register_service`, `get_service`, `render_typst`, `register_export_preprocessor`, `register_element_handler`, `register_hover_provider`), damit Plugins ohne Umbau in SchreibmaschinePY und Kochmaschine laufen.
+* **Wiederverwendbare Kernmodule:** `core/typst_runner.py`, `core/plugins.py` und künftige Helfer (`core/typst_params.py`, `core/regex_store.py`) schlank und sauber entkoppelt halten.
+* **Export-Erweiterbarkeit:** Zusammenspiel aus `@param`-Vorlagen-Inputs, `extra_typst_files`, `typst_imports` und Plugin-Hooks (`on_export_options`, `register_export_preprocessor`) stets intakt halten.
