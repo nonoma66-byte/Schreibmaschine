@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-I18N_DIR = Path(__file__).resolve().parent.parent / "assets" / "i18n"
+from core.settings import get_app_base_dir
+
+I18N_DIR = get_app_base_dir() / "assets" / "i18n"
 
 
 class I18nManager:

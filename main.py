@@ -9,7 +9,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from core.i18n import init_i18n
-from core.settings import AppSettings, get_user_data_dir
+from core.settings import AppSettings, get_app_base_dir, get_user_data_dir
 from core.themes import BUILTIN_THEMES, load_all_themes
 from ui.splash import TypewriterSplash
 
@@ -98,9 +98,7 @@ def main():
     app.setApplicationVersion(__version__)
     app.setStyle("Fusion")
 
-    icon_path = Path(__file__).resolve().parent / "assets" / "app.ico"
-    if getattr(sys, "frozen", False) or "__compiled__" in globals():
-        icon_path = Path(sys.executable).resolve().parent / "assets" / "app.ico"
+    icon_path = get_app_base_dir() / "assets" / "app.ico"
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
 
@@ -110,7 +108,7 @@ def main():
     theme_key = getattr(settings, "theme", getattr(settings, "theme_key", "papier"))
     active_theme = themes.get(theme_key, BUILTIN_THEMES["papier"])
 
-    splash = TypewriterSplash(theme=active_theme, version="4.4.0.0")
+    splash = TypewriterSplash(theme=active_theme, version=__version__)
     splash.show()
     splash.set_status("Lade Sprache & Einstellungen…", 0.12)
 

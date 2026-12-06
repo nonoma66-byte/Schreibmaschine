@@ -178,16 +178,34 @@ def is_tool_available(path_str: str) -> bool:
     return False
 
 
+def get_dict_dirs() -> list[Path]:
+    """
+    Liefert alle Suchordner für Hunspell-Wörterbücher (.dic/.aff):
+    zuerst das Benutzerverzeichnis (%APPDATA%\\SchreibmaschinePY\\dicts),
+    danach assets/dicts im Programmverzeichnis (Nuitka- & Portable-sicher).
+    """
+    candidates = [get_user_data_dir() / "dicts", DEFAULT_DICTS_DIR]
+    dirs: list[Path] = []
+    seen: set[str] = set()
+    for folder in candidates:
+        key = _norm_path_key(str(folder))
+        if key not in seen:
+            seen.add(key)
+            dirs.append(folder)
+    return dirs
+
+
 def list_installed_dicts(dicts_dir: Path | None = None) -> list[str]:
-    """Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) in assets/dicts/ auf."""
-    folder = dicts_dir or DEFAULT_DICTS_DIR
-    if not folder.exists():
-        return []
-    found: list[str] = []
-    for dic_file in sorted(folder.glob("*.dic")):
-        if dic_file.with_suffix(".aff").exists():
-            found.append(dic_file.stem)
-    return found
+    """Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) aus Benutzer- und App-Ordner auf."""
+    folders = [dicts_dir] if dicts_dir is not None else get_dict_dirs()
+    found: set[str] = set()
+    for folder in folders:
+        if not folder.exists():
+            continue
+        for dic_file in folder.glob("*.dic"):
+            if dic_file.with_suffix(".aff").exists():
+                found.add(dic_file.stem)
+    return sorted(found)
 
 
 def _norm_path_key(path_str: str) -> str:

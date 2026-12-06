@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$Clean,
     [switch]$SkipNuitka,
     [switch]$SkipInstaller,
@@ -10,12 +10,26 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = $PSScriptRoot
 Set-Location $ProjectRoot
 
-# App-Version automatisch aus snap_config.ini auslesen (Fallback: 4.2.4)
-$AppVersion = "4.2.4"
+# App-Version automatisch aus snap_config.ini auslesen (Fallback: 4.4.0.0)
+$AppVersion = "4.4.0.0"
 if (Test-Path "snap_config.ini") {
     $verMatch = Select-String -Path "snap_config.ini" -Pattern '^\s*version\s*=\s*(.+)$' | Select-Object -First 1
     if ($verMatch) {
         $AppVersion = $verMatch.Matches[0].Groups[1].Value.Trim()
+    }
+}
+
+# Sicherstellen, dass __version__ in main.py mit snap_config.ini übereinstimmt
+if (Test-Path "main.py") {
+    $mainVerMatch = Select-String -Path "main.py" -Pattern '^\s*__version__\s*=\s*["'']([^"'']+)["'']' | Select-Object -First 1
+    if ($mainVerMatch) {
+        $MainVersion = $mainVerMatch.Matches[0].Groups[1].Value.Trim()
+        if ($MainVersion -ne $AppVersion) {
+            Write-Error "Versionskonflikt: snap_config.ini hat '$AppVersion', main.py hat '__version__ = `"$MainVersion`"'. Bitte angleichen."
+            exit 1
+        }
+    } else {
+        Write-Warning "Hinweis: Konnte __version__ in main.py nicht auslesen."
     }
 }
 

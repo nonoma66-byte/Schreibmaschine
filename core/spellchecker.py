@@ -3,6 +3,8 @@ from __future__ import annotations
 from itertools import islice
 from pathlib import Path
 
+from core.settings import DEFAULT_DICTS_DIR, get_dict_dirs
+
 try:
     from spylls.hunspell import Dictionary
 except ImportError:
@@ -15,15 +17,14 @@ class SpellChecker:
     """Kapselt spylls (Hunspell), Sprach-Tags ({lang=...}) und das Projektwörterbuch."""
 
     def __init__(self, dicts_dir: Path | None = None, default_lang: str = "de_DE"):
-        self.dicts_dir = dicts_dir or (
-            Path(__file__).resolve().parent.parent / "assets" / "dicts"
-        )
-        self.dicts_dir.mkdir(parents=True, exist_ok=True)
+        self._dict_dirs: list[Path] = [dicts_dir] if dicts_dir is not None else get_dict_dirs()
+        self.dicts_dir: Path = dicts_dir or DEFAULT_DICTS_DIR
 
         self.default_lang = default_lang
         self.enabled = True
 
         self._dictionaries: dict[str, object] = {}
+        self._dict_paths: dict[str, Path] = {}
         self._lang_aliases: dict[str, str] = {}
         self.language_map: dict[str, str] = {}
         self._cache: dict[tuple[str, str], bool] = {}
@@ -38,28 +39,33 @@ class SpellChecker:
     def _scan_available_dicts(self) -> None:
         """Merkt sich alle vorhandenen .dic/.aff-Paare (Lazy Loading beim ersten Zugriff)."""
         self._lang_aliases.clear()
-        if not self.dicts_dir.exists():
-            return
+        self._dict_paths.clear()
 
-        for dic_file in sorted(self.dicts_dir.glob("*.dic")):
-            aff_file = dic_file.with_suffix(".aff")
-            if not aff_file.exists():
+        for folder in self._dict_dirs:
+            if not folder.exists():
                 continue
-            full_code = dic_file.stem  # z. B. "de_DE", "en_US", "German_de_DE"
-            low = full_code.lower()
-            self._lang_aliases[low] = full_code
 
-            short_code = low.split("_")[0].split("-")[0].split(" ")[0]
-            self._lang_aliases.setdefault(short_code, full_code)
+            for dic_file in sorted(folder.glob("*.dic")):
+                aff_file = dic_file.with_suffix(".aff")
+                if not aff_file.exists():
+                    continue
+                full_code = dic_file.stem  # z. B. "de_DE", "en_US", "German_de_DE"
+                # Benutzer-Ordner steht zuerst in _dict_dirs und hat damit Vorrang
+                self._dict_paths.setdefault(full_code, dic_file.with_suffix(""))
+                low = full_code.lower()
+                self._lang_aliases.setdefault(low, full_code)
 
-            # Hilfs-Aliase für sprechende Dateinamen (z. B. German_de_DE, English (British), French)
-            if "de_de" in low or low.startswith("german"):
-                self._lang_aliases.setdefault("de", full_code)
-                self._lang_aliases.setdefault("de_de", full_code)
-            elif "en_gb" in low or "en_us" in low or low.startswith("english"):
-                self._lang_aliases.setdefault("en", full_code)
-            elif "fr_fr" in low or low.startswith("french"):
-                self._lang_aliases.setdefault("fr", full_code)
+                short_code = low.split("_")[0].split("-")[0].split(" ")[0]
+                self._lang_aliases.setdefault(short_code, full_code)
+
+                # Hilfs-Aliase für sprechende Dateinamen (z. B. German_de_DE, English (British), French)
+                if "de_de" in low or low.startswith("german"):
+                    self._lang_aliases.setdefault("de", full_code)
+                    self._lang_aliases.setdefault("de_de", full_code)
+                elif "en_gb" in low or "en_us" in low or low.startswith("english"):
+                    self._lang_aliases.setdefault("en", full_code)
+                elif "fr_fr" in low or low.startswith("french"):
+                    self._lang_aliases.setdefault("fr", full_code)
 
     @property
     def available_languages(self) -> list[str]:
@@ -82,8 +88,11 @@ class SpellChecker:
             if mapped_low in self._lang_aliases:
                 return self._lang_aliases[mapped_low]
             # Direkter Dateiname, falls neu hinzugekommen
-            if (self.dicts_dir / f"{mapped}.dic").exists():
-                return mapped
+            for folder in self._dict_dirs:
+                cand = folder / f"{mapped}.dic"
+                if cand.exists() and cand.with_suffix(".aff").exists():
+                    self._dict_paths[mapped] = cand.with_suffix("")
+                    return mapped
 
         # 2. Automatisch gescannte Wörterbücher in assets/dicts/
         if key in self._lang_aliases:
@@ -99,7 +108,7 @@ class SpellChecker:
         if code is None:
             return None
         if code not in self._dictionaries:
-            base_path = self.dicts_dir / code
+            base_path = self._dict_paths.get(code) or (self.dicts_dir / code)
             try:
                 self._dictionaries[code] = Dictionary.from_files(str(base_path))
             except Exception:
