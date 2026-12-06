@@ -64,7 +64,7 @@ def render_typst(
                 os.close(fd)
                 temp_json = Path(tmp_name)
                 temp_json.write_text(payload, encoding="utf-8")
-                merged_inputs["data"] = temp_json.name
+                merged_inputs["data"] = f"/{temp_json.name}"
             except OSError:
                 # Fallback, falls root_dir schreibgeschützt ist (z. B. Programme-Ordner)
                 fallback_tmp = tempfile.TemporaryDirectory(prefix="schreibmaschine_typst_")
@@ -74,7 +74,7 @@ def render_typst(
                 data_file = tmp_root / "data.json"
                 data_file.write_text(payload, encoding="utf-8")
                 root = tmp_root
-                merged_inputs["data"] = data_file.name
+                merged_inputs["data"] = f"/{data_file.name}"
 
         cmd: list[str] = [exe, "compile", "--root", str(root)]
         for fp in (font_paths or []):

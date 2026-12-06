@@ -14,6 +14,7 @@ from pathlib import Path
 from core.document import DjotDocument
 from core.project import BookProject
 from core.settings import AppSettings, is_tool_available
+from core.typst_runner import TypstError, render_typst
 
 try:
     from core.plugins import get_app_base_dir
@@ -845,13 +846,19 @@ class Exporter:
             if not is_letter and opt.include_frontmatter is not None:
                 inputs["frontmatter"] = "true" if opt.include_frontmatter else "false"
 
-            cmd = [typst, "compile", str(main_typ), str(opt.output_path)]
-            for k, v in inputs.items():
-                cmd.extend(["--input", f"{k}={v}"])
+            try:
+                result = render_typst(
+                    template=main_typ,
+                    output_pdf=opt.output_path,
+                    inputs=inputs,
+                    typst_bin=typst,
+                    root_dir=tmp_dir,
+                    cwd=tmp_dir,
+                )
+            except TypstError as exc:
+                raise ExportError(str(exc)) from exc
 
-            _run_cmd(cmd, cwd=tmp_dir)
-
-        return opt.output_path
+        return result.output_pdf
 
     # ------------------------------------------------------------------
     # Direkt-Export via Pandoc (ePub, HTML, ODT, LaTeX, Markdown, ICML)

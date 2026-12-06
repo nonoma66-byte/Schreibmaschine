@@ -187,7 +187,7 @@ class AppContext:
             traceback.print_exc()
             return None
 
-    # --- Befehle, Menüs & Events ---
+    # --- Befehle, Menüs, Events & Services ---
     def add_command(
         self,
         title: str,
@@ -242,6 +242,18 @@ class AppContext:
         """Abonniert App-Events: on_project_opened, on_document_opened, on_document_saved,
         on_text_changed_debounced, on_export_options, on_after_export, on_theme_changed."""
         self._manager.register_event(event_name, callback)
+
+    def emit(self, event_name: str, *args: Any, **kwargs: Any) -> None:
+        """Sendet ein Event über den Plugin-Event-Bus (auch für eigene Plugin-Events)."""
+        self._manager.emit(event_name, *args, **kwargs)
+
+    def register_service(self, name: str, service: Any) -> None:
+        """Registriert einen benannten Service für andere Plugins (z. B. 'warenkunde')."""
+        self._manager.register_service(name, service)
+
+    def get_service(self, name: str, default: Any = None) -> Any:
+        """Liefert einen von einem anderen Plugin registrierten Service oder default."""
+        return self._manager.get_service(name, default)
 
     def on_unload(self, callback: Callable[[], Any]) -> None:
         """Registriert eine Aufräumfunktion (wird beim Deaktivieren/Neuladen und Beenden aufgerufen)."""
@@ -381,6 +393,36 @@ class AppContext:
         """Führt fn() in einem sicheren QThread aus und liefert das Ergebnis an den UI-Thread zurück."""
         return self._manager.run_background(fn, on_done=on_done, on_error=on_error)
 
+    def render_typst(
+        self,
+        template: str | Path,
+        output_pdf: str | Path,
+        *,
+        inputs: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+        root_dir: str | Path | None = None,
+        font_paths: list[Path] | None = None,
+        cwd: str | Path | None = None,
+    ):
+        """Kompiliert eine Typst-Vorlage (optional mit JSON-Daten) über den konfigurierten Typst-Pfad."""
+        from core.typst_runner import render_typst as _render_typst
+
+        settings = getattr(self.window, "settings", None)
+        typst_bin = None
+        if settings is not None:
+            typst_bin = (settings.tool_paths.get("typst") or "").strip() or None
+
+        return _render_typst(
+            template=Path(template),
+            output_pdf=Path(output_pdf),
+            inputs=inputs,
+            data=data,
+            typst_bin=typst_bin,
+            root_dir=Path(root_dir) if root_dir else None,
+            font_paths=font_paths,
+            cwd=Path(cwd) if cwd else None,
+        )
+
     # --- Editor-Helfer ---
     def get_text(self) -> str:
         return self.editor.toPlainText()
@@ -517,6 +559,7 @@ class PluginManager:
         self._export_preprocessors: list[tuple[int, Callable[[str, Any], str]]] = []
         self._import_postprocessors: list[tuple[int, Callable[[str, str], str]]] = []
         self.metadata_schemas: dict[str, dict[str, Any]] = {}
+        self._services: dict[str, Any] = {}
 
         self._view_mode_ids: list[str] = []
         self._panel_tabs: list[tuple[Any, Any]] = []
@@ -580,6 +623,7 @@ class PluginManager:
         self._export_preprocessors.clear()
         self._import_postprocessors.clear()
         self.metadata_schemas.clear()
+        self._services.clear()
 
         editor = self.window.editor
         if hasattr(editor, "_plugin_context_menu_hooks"):
@@ -768,6 +812,15 @@ class PluginManager:
                 cb(*args, **kwargs)
             except Exception:
                 traceback.print_exc()
+
+    def register_service(self, name: str, service: Any) -> None:
+        key = str(name).strip()
+        if key:
+            self._services[key] = service
+
+    def get_service(self, name: str, default: Any = None) -> Any:
+        key = str(name).strip()
+        return self._services.get(key, default) if key else default
 
     def load_all(self, disabled_ids: set[str] | list[str] | None = None) -> None:
         """Scannt alle Plugin-Ordner und lädt alle nicht deaktivierten .py- und .pyc-Plugins."""
