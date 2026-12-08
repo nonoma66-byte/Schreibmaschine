@@ -43,5 +43,5 @@ Jede Etappe ist in sich abgeschlossen, direkt über `uv run python main.py` test
 
 ## Abschluss-Check (Release v4.5.0)
 - [x] `02_CHANGELOG.md` und `snap_config.ini` aktualisieren.
-- [ ] Kurzer Nuitka-Testlauf (`.\build.ps1`) + Prüfung, dass alle Pfade im Portable- und `%APPDATA%`-Modus sauber funktionieren.
+- [x] Kurzer Nuitka-Testlauf (`.\build.ps1`) + Prüfung, dass alle Pfade im Portable- und `%APPDATA%`-Modus sauber funktionieren.
 - [ ] GitHub-Issue #8 mit Link auf `docs/specs/001-block-d-projekt-export-komfort/` aktualisieren / schließen.

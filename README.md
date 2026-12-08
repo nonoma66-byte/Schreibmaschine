@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-4.4.0.0-blue)
+![Version](https://img.shields.io/badge/Version-4.5.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,19 +33,19 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v4.4.0.0)
+## ✨ Highlights & Funktionen (Stand v4.5.0.0)
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
 * **60-FPS-Mechanik-Overlay:** Hochrollendes Papierblatt, fest verankertes Acryl-Zeilenlineal, Pixmap-Caching für Chassis & Texturen sowie animierte Typenhebel (Vektor, Messing, Laser, PNG/SVG oder Typenrad via Plugin).
-* **5 kuratierte Genre-Themes + eigene Themes:** *Papier/Büro*, *Der Historiker*, *Fantasy / Steampunk*, *Sci-Fi* und *Krimi / Noir* – erweiterbar über eigene `.json`-Themes oder Plugins (inkl. Theme-Anbindung aller Dialoge und Seitenleisten).
+* **5 kuratierte Genre-Themes + Projekt- & eigene Themes:** *Papier/Büro*, *Der Historiker*, *Fantasy / Steampunk*, *Sci-Fi* und *Krimi / Noir* – erweiterbar über eigene `.json`-Themes oder Plugins sowie optional fest pro Projekt (`projekt.yaml`) mit automatischem Theme-Wechsel beim Öffnen/Schließen.
 * **Live-Soundwechsel:** Optionaler Tippsound und Wagenrücklauf-Klingel (über `QtMultimedia`; eigene Theme-Sounds lassen sich über `generate_theme_sounds.py` generieren).
 * **Ablenkungsfreies Schreiben:** Fokus-Modus (`F8`), Schreibmaschinen-Modus mit fester Schreiblinie (`F9`), ausblendbare Leisten (`F11` / `Strg+M`), Befehlspalette (`Strg+P`) und F1-Syntaxhilfe.
 
 ### 📚 Buch- & Projektwerkstatt
-* **Projektbaum (`F10`):** Kapitel- und Notizverwaltung per Drag-and-Drop, YAML-Kopf (inkl. einklappbarer Brief-Metadaten), Tags, Tag-Filter, Wortzähler, Autosave und rotierende Snapshots (`.snapshots/`).
+* **Projektbaum (`F10`) & `.djpr`-Projektdatei:** Kapitel- und Notizverwaltung per Drag-and-Drop, direktes Öffnen über `.djpr`-Projektmanifeste (inkl. Explorer-Doppelklick), portabler `.zip`-Projekttransport (ohne `.snapshots/`/Cache, mit Zip-Slip-Schutz), YAML-Kopf, Tags, Wortzähler, Autosave und rotierende Snapshots.
 * **Autoren-Werkzeuge:** Projektlexikon (Figuren, Orte, Begriffe), Zeitschiene (`zeitschiene.yaml`) mit Kapitelsprung, integrierter Tabelleneditor und Glyphen-Picker (`Strg+G`).
 * **Normseiten- & Brief-Trenner:** Optische Seitentrennlinien im Editor (ohne Text-Müll in der `.dj`-Datei) inklusive Live-Seitenzähler in der Statusleiste.
-* **Suchen & Ersetzen:** Lokal im Dokument (`Strg+F`) sowie projektweit (`Strg+Umschalt+H`).
+* **Suchen & Ersetzen mit Verlauf & Favoriten:** Lokal (`Strg+F`) und projektweit (`Strg+Umschalt+H`) inkl. Regex (`$1`/`$2`), automatischem Suchverlauf (max. 20) und dauerhaft speicherbaren Favoriten (`regex_patterns.json`, Portable-sicher).
 
 ### 🧐 Sprache, Lektorat & Ghostwriter
 * **Mehrsprachige Rechtschreibprüfung:** Powered by `spylls` (Hunspell-Wörterbücher), eigenem Projektwörterbuch (`woerterbuch.txt`) und Sprach-Auszeichnungen im Text (`[Wort]{lang=en}`).
@@ -53,7 +53,8 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Lektorats-Panel:** Verwaltung von unsichtbaren Notizen (`{% Kommentar %}`), Einfügungen (`{+neu+}`) und Streichungen (`{-alt-}`) mit direktem Annehmen/Verwerfen sowie Web-Nachschlagen (Duden, Wiktionary, Wikipedia).
 
 ### 🖨️ Professioneller Export & Import (Pandoc & Typst)
-* **Buch- & Dokument-Export:** Buch-PDF (Typst), ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown. Online-Bilder (`http`/`https`) werden vor dem Typst-Lauf automatisch lokal zwischengespeichert (inkl. Offline-Fallback).
+* **Buch- & Dokument-Export mit zweistufigen Vorgaben:** Buch-PDF (Typst), ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown — mit getrennten globalen Export-Standardwerten (`settings.json`) und Projekt-Überschreibungen (`projekt.yaml`). Online-Bilder (`http`/`https`) werden vor dem Typst-Lauf automatisch lokal zwischengespeichert (inkl. Offline-Fallback).
+* **Dynamischer Typst-`@param`-Rückkanal:** `.typ`-Vorlagen können eigene `sys.inputs`-Stellschrauben deklarativ im Kopfbereich beschreiben (z. B. `buch_artikel_a4.typ`), die der Export-Dialog automatisch als passende Bedienelemente einblendet.
 * **DIN-5008-Geschäftsbrief:** Editierbare Typst-Briefvorlagen inkl. rechter Info-Spalte, Brief-Metadaten im Projektbaum sowie speicherbaren Absender- und 1–3-spaltigen Fußzeilen-Profilen.
 * **Quellen & Literaturverzeichnis:** Projektbezogene `.bib`-Verwaltung und automatisches Zitieren über Pandoc `--citeproc` inkl. Lua-Filter für Djot-Zitate.
 * **Import & Bereinigung:** Import von `.docx`, `.odt`, `.html` und `.md` nach Djot sowie *„Bereinigt als Djot einfügen“* aus der Zwischenablage (`Strg+Umschalt+V`).
@@ -84,7 +85,7 @@ Jedes Plugin ist eine eigenständige `.py`-Datei im Ordner `plugins/` mit option
 ### `AppContext` (`ctx`) — Verfügbare Schnittstellen
 | Bereich | Methoden / Eigenschaften | Aufgabe |
 | :--- | :--- | :--- |
-| **Kern & Status** | `ctx.window`, `ctx.editor`, `ctx.project`, `ctx.current_doc`, `ctx.theme`, `ctx.bib_path`, `ctx.lexicon`, `ctx.timeline`, `ctx.is_admin`, `ctx.app_mode`, `ctx.data_dir` | Direkter Zugriff auf aktive App-Objekte, Rechte-/Modus-Status und beschreibbaren Datenordner |
+| **Kern & Status** | `ctx.window`, `ctx.editor`, `ctx.project`, `ctx.current_doc`, `ctx.theme`, `ctx.bib_path`, `ctx.lexicon`, `ctx.timeline`, `ctx.regex_store`, `ctx.is_admin`, `ctx.app_mode`, `ctx.data_dir` | Direkter Zugriff auf aktive App-Objekte, Regex-Favoriten, Rechte-/Modus-Status und beschreibbaren Datenordner |
 | **Editor & Text** | `get_text()`, `get_selection()`, `insert_text()`, `replace_selection()`, `set_highlights(ranges, color)`, `clear_highlights()`, `add_completer_words(words)` | Text lesen/einfügen, farbige Markierungen setzen und den Ghostwriter füttern |
 | **Menü, UI & Ansichten** | `add_command(...)`, `get_all_commands()`, `add_context_menu_hook(fn)`, `add_panel_tab(side, widget, title)`, `add_panel_button(panel, label, cb)`, `add_status_widget(widget)`, `register_view_mode(...)`, `switch_view_mode(id)`, `show_status(msg)` | Befehle (Menü, `Strg+P`, Shortcut), Kontextmenü, Seitenpanel-Tabs/-Buttons, Statusleisten-Widgets & eigene Ansichten im `QStackedWidget` |
 | **Themes & Mechanik** | `register_theme(theme)`, `register_typebar_renderer(style, draw_fn)` | Eigene Themes und 60-FPS-Typenhebel-/Effekt-Renderer |
@@ -117,7 +118,7 @@ def register(ctx):
 
 ### Option 1: Windows-Installer oder Portable-Version
 Über die Build-Pipeline entstehen eine benutzerbezogene Setup-Datei (ohne Administratorrechte) sowie eine portable ZIP-Version:
-* **Installer:** `SchreibmaschinePY_Setup.exe` (installiert unter `%LOCALAPPDATA%\Programs\SchreibmaschinePY`, speichert Einstellungen unter `%APPDATA%\SchreibmaschinePY\`, bietet optionale `.dj`-Dateiverknüpfung und direkten Download von Pandoc & Typst).
+* **Installer:** `SchreibmaschinePY_Setup.exe` (installiert unter `%LOCALAPPDATA%\Programs\SchreibmaschinePY`, speichert Einstellungen unter `%APPDATA%\SchreibmaschinePY\`, bietet optionale `.dj`- & `.djpr`-Dateiverknüpfungen und direkten Download von Pandoc & Typst).
 * **Portable:** `SchreibmaschinePY_Portable.zip` (enthält eine `portable.flag`, sodass alle Einstellungen und Plugin-Daten direkt im Programmordner bleiben).
 
 ### Option 2: Aus dem Quellcode starten (Entwicklung)

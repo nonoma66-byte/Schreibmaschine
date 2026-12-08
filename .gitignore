@@ -54,6 +54,7 @@ assets/footer_profiles.json
 build_nuitka/
 dist_installer/
 export/
+tests/
 _Snapshots/
 .snap/
 assets/csl/deutsche-sprache.csl
