@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -22,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.exporter import list_available_csl_files, list_available_typst_templates
 from core.i18n import available_languages, init_i18n, tr
 from core.settings import (
     IGNORE_DICT_TOKEN,
@@ -29,6 +32,33 @@ from core.settings import (
     detect_tool_path,
     is_tool_available,
     list_installed_dicts,
+    normalize_export_defaults,
+)
+
+_EXPORT_FORMAT_CHOICES: tuple[tuple[str, str], ...] = (
+    ("pdf_book", "PDF — Buchdruck (Typst)"),
+    ("pdf_letter", "PDF — Geschäftsbrief DIN 5008 (Typst)"),
+    ("epub", "eBook — ePub 3 (Pandoc)"),
+    ("html", "HTML — Einzelseite (Pandoc)"),
+    ("html_site", "HTML — Projekt / Mini-CMS"),
+    ("odt", "LibreOffice / Word — ODT (Pandoc)"),
+    ("latex", "LaTeX-Quelltext — .tex (Pandoc)"),
+    ("icml", "Adobe InDesign — ICML (Pandoc)"),
+    ("markdown", "Markdown — .md (Pandoc)"),
+)
+
+_PAPER_CHOICES: tuple[tuple[str, str], ...] = (
+    ("a5", "DIN A5 (148 × 210 mm)"),
+    ("jahrbuch", "Jahrbuch (170 × 240 mm)"),
+    ("taschenbuch", "Taschenbuch (135 × 215 mm)"),
+    ("a4", "DIN A4 (210 × 297 mm)"),
+)
+
+_NOTES_MODE_CHOICES: tuple[tuple[str, str], ...] = (
+    ("footnotes", "Fußnoten (unten auf der Seite)"),
+    ("end_before_refs", "Endnoten (vor Literaturverzeichnis)"),
+    ("end_after_refs", "Endnoten (nach Literaturverzeichnis)"),
+    ("chapter", "Endnoten (jeweils am Kapitelende)"),
 )
 
 
@@ -41,9 +71,10 @@ class SettingsDialog(QDialog):
         self.installed_dicts = list_installed_dicts()
         self._tool_edits: dict[str, QLineEdit] = {}
         self._tool_status: dict[str, QLabel] = {}
+        self._loading = True
 
         self.setWindowTitle(tr("settings.title"))
-        self.resize(620, 440)
+        self.resize(660, 480)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 14, 14, 14)
@@ -54,7 +85,9 @@ class SettingsDialog(QDialog):
         self.tabs.addTab(self._build_tools_tab(), tr("settings.tab.tools"))
         self.tabs.addTab(self._build_dicts_tab(), tr("settings.tab.dicts"))
         self.tabs.addTab(self._build_page_tab(), tr("settings.tab.page"))
+        self.tabs.addTab(self._build_export_tab(), tr("settings.tab.export"))
         root.addWidget(self.tabs, stretch=1)
+        self._loading = False
 
         # Speichern / Abbrechen
         btn_row = QHBoxLayout()
@@ -288,6 +321,152 @@ class SettingsDialog(QDialog):
         return tab
 
     # ------------------------------------------------------------------
+    # Tab 5: Export-Standardwerte (Einzeldateien & Fallback)
+    # ------------------------------------------------------------------
+    def _build_export_tab(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(14, 16, 14, 14)
+        layout.setSpacing(10)
+
+        intro = QLabel(tr("settings.export_intro"))
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        exp = normalize_export_defaults(getattr(self.settings, "export_defaults", None), partial=False)
+
+        form = QFormLayout()
+        form.setSpacing(8)
+
+        self.exp_format_combo = QComboBox()
+        for key, label in _EXPORT_FORMAT_CHOICES:
+            self.exp_format_combo.addItem(label, userData=key)
+        idx = self.exp_format_combo.findData(exp["format_key"])
+        if idx >= 0:
+            self.exp_format_combo.setCurrentIndex(idx)
+        form.addRow("Standard-Format:", self.exp_format_combo)
+
+        self.exp_template_combo = QComboBox()
+        self.exp_template_combo.addItem("— Automatisch (je nach Format) —", userData="")
+        for tpl in list_available_typst_templates():
+            self.exp_template_combo.addItem(tpl.name, userData=tpl.name)
+        tpl_val = str(exp.get("template_name") or "")
+        tpl_idx = self.exp_template_combo.findData(tpl_val)
+        if tpl_idx < 0 and tpl_val:
+            self.exp_template_combo.addItem(tpl_val, userData=tpl_val)
+            tpl_idx = self.exp_template_combo.count() - 1
+        self.exp_template_combo.setCurrentIndex(tpl_idx if tpl_idx >= 0 else 0)
+        form.addRow("Typst-Vorlage:", self.exp_template_combo)
+
+        self.exp_paper_combo = QComboBox()
+        for key, label in _PAPER_CHOICES:
+            self.exp_paper_combo.addItem(label, userData=key)
+        p_idx = self.exp_paper_combo.findData(exp["paper"])
+        if p_idx >= 0:
+            self.exp_paper_combo.setCurrentIndex(p_idx)
+        form.addRow("Seitengröße:", self.exp_paper_combo)
+
+        row_cols = QHBoxLayout()
+        self.exp_columns_spin = QSpinBox()
+        self.exp_columns_spin.setRange(1, 2)
+        self.exp_columns_spin.setValue(int(exp["columns"]))
+        self.exp_font_size_spin = QDoubleSpinBox()
+        self.exp_font_size_spin.setRange(8.0, 16.0)
+        self.exp_font_size_spin.setSingleStep(0.5)
+        self.exp_font_size_spin.setSuffix(" pt")
+        self.exp_font_size_spin.setValue(float(exp["font_size"]))
+        row_cols.addWidget(self.exp_columns_spin)
+        row_cols.addWidget(QLabel("  Schriftgröße:"))
+        row_cols.addWidget(self.exp_font_size_spin)
+        row_cols.addStretch()
+        form.addRow("Spalten:", row_cols)
+
+        row_margins = QHBoxLayout()
+        self.exp_margin_in_spin = QDoubleSpinBox()
+        self.exp_margin_in_spin.setRange(8.0, 45.0)
+        self.exp_margin_in_spin.setSuffix(" mm")
+        self.exp_margin_in_spin.setValue(float(exp["margin_inside"]))
+        self.exp_margin_out_spin = QDoubleSpinBox()
+        self.exp_margin_out_spin.setRange(8.0, 45.0)
+        self.exp_margin_out_spin.setSuffix(" mm")
+        self.exp_margin_out_spin.setValue(float(exp["margin_outside"]))
+        row_margins.addWidget(QLabel("Innen:"))
+        row_margins.addWidget(self.exp_margin_in_spin)
+        row_margins.addWidget(QLabel("  Außen:"))
+        row_margins.addWidget(self.exp_margin_out_spin)
+        row_margins.addStretch()
+        form.addRow("Seitenränder:", row_margins)
+
+        self.exp_notes_combo = QComboBox()
+        for key, label in _NOTES_MODE_CHOICES:
+            self.exp_notes_combo.addItem(label, userData=key)
+        n_idx = self.exp_notes_combo.findData(exp["notes_mode"])
+        if n_idx >= 0:
+            self.exp_notes_combo.setCurrentIndex(n_idx)
+        form.addRow("Anmerkungen:", self.exp_notes_combo)
+
+        self.exp_csl_combo = QComboBox()
+        self.exp_csl_combo.addItem("— Automatisch (Standard) —", userData="")
+        self.exp_csl_combo.addItem("Pandoc-Standard (ohne CSL)", userData="__none__")
+        for label, csl_path in list_available_csl_files(None):
+            self.exp_csl_combo.addItem(label, userData=csl_path.name)
+        csl_val = str(exp.get("csl_style") or "")
+        c_idx = self.exp_csl_combo.findData(csl_val)
+        if c_idx < 0 and csl_val:
+            self.exp_csl_combo.addItem(csl_val, userData=csl_val)
+            c_idx = self.exp_csl_combo.count() - 1
+        self.exp_csl_combo.setCurrentIndex(c_idx if c_idx >= 0 else 0)
+        form.addRow("Zitierstil (CSL):", self.exp_csl_combo)
+
+        self.exp_frontmatter_chk = QCheckBox("Mit Vorspann / Titelei (Titelblatt, Impressum)")
+        self.exp_frontmatter_chk.setChecked(bool(exp.get("include_frontmatter", False)))
+        form.addRow("", self.exp_frontmatter_chk)
+
+        toc_row = QHBoxLayout()
+        self.exp_toc_chk = QCheckBox("Inhaltsverzeichnis einfügen")
+        self.exp_toc_chk.setChecked(bool(exp["include_toc"]))
+        self.exp_toc_depth_combo = QComboBox()
+        for lvl in range(1, 7):
+            self.exp_toc_depth_combo.addItem(f"bis Ebene {lvl}", userData=lvl)
+        td_idx = self.exp_toc_depth_combo.findData(int(exp["toc_depth"]))
+        self.exp_toc_depth_combo.setCurrentIndex(td_idx if td_idx >= 0 else 1)
+        self.exp_toc_depth_combo.setEnabled(self.exp_toc_chk.isChecked())
+        self.exp_toc_chk.toggled.connect(self._on_exp_toc_toggled)
+        toc_row.addWidget(self.exp_toc_chk)
+        toc_row.addWidget(self.exp_toc_depth_combo)
+        toc_row.addStretch()
+        form.addRow("", toc_row)
+
+        out_row = QHBoxLayout()
+        self.exp_output_dir_edit = QLineEdit(str(exp.get("output_dir") or ""))
+        self.exp_output_dir_edit.setPlaceholderText("Leer = automatisch (Dateiordner bzw. Projekt/export)")
+        btn_out_dir = QPushButton(tr("settings.browse"))
+        btn_out_dir.clicked.connect(self._browse_export_output_dir)
+        out_row.addWidget(self.exp_output_dir_edit, stretch=1)
+        out_row.addWidget(btn_out_dir)
+        form.addRow("Standard-Zielordner:", out_row)
+
+        layout.addLayout(form)
+        layout.addStretch()
+        scroll.setWidget(tab)
+        return scroll
+
+    def _on_exp_toc_toggled(self, checked: bool) -> None:
+        if self._loading:
+            return
+        self.exp_toc_depth_combo.setEnabled(checked)
+
+    def _browse_export_output_dir(self) -> None:
+        current = self.exp_output_dir_edit.text().strip()
+        folder = QFileDialog.getExistingDirectory(self, "Standard-Exportordner wählen", current)
+        if folder:
+            self.exp_output_dir_edit.setText(folder)
+
+    # ------------------------------------------------------------------
     # Übernehmen & Speichern
     # ------------------------------------------------------------------
     def _on_save(self) -> None:
@@ -321,6 +500,25 @@ class SettingsDialog(QDialog):
             "letter_first_page_chars": self.spin_letter_first.value(),
             "letter_follow_page_chars": self.spin_letter_follow.value(),
         }
+
+        self.settings.export_defaults = normalize_export_defaults(
+            {
+                "format_key": str(self.exp_format_combo.currentData() or "pdf_book"),
+                "template_name": str(self.exp_template_combo.currentData() or ""),
+                "paper": str(self.exp_paper_combo.currentData() or "a5"),
+                "columns": self.exp_columns_spin.value(),
+                "font_size": self.exp_font_size_spin.value(),
+                "margin_inside": self.exp_margin_in_spin.value(),
+                "margin_outside": self.exp_margin_out_spin.value(),
+                "notes_mode": str(self.exp_notes_combo.currentData() or "footnotes"),
+                "csl_style": str(self.exp_csl_combo.currentData() or ""),
+                "include_frontmatter": self.exp_frontmatter_chk.isChecked(),
+                "include_toc": self.exp_toc_chk.isChecked(),
+                "toc_depth": int(self.exp_toc_depth_combo.currentData() or 2),
+                "output_dir": self.exp_output_dir_edit.text().strip(),
+            },
+            partial=False,
+        )
 
         self.settings.save()
         self.accept()

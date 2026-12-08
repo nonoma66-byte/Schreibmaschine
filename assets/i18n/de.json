@@ -14,6 +14,7 @@
   "settings.tab.tools": "Externe Programme",
   "settings.tab.dicts": "Wörterbücher",
   "settings.tab.page": "Normseite & Brief",
+  "settings.tab.export": "Export-Standardwerte",
   "settings.ui_language": "Sprache der Oberfläche:",
   "settings.ui_language_hint": "Änderungen an der Oberflächensprache werden nach einem Neustart vollständig aktiv.",
   "settings.default_project_lang": "Standard-Projektsprache:",
@@ -33,6 +34,7 @@
   "settings.page.normseite": "Zeichen pro Normseite (Standard: 1800):",
   "settings.page.letter_first": "Brief DIN 5008 – Seite 1 (Zeichen):",
   "settings.page.letter_follow": "Brief DIN 5008 – Folgeseiten (Zeichen):",
+  "settings.export_intro": "Globale Export-Vorgaben für Einzeldateien sowie als Fallback, wenn ein Buchprojekt keine eigenen Vorgaben definiert.",
   "common.save": "Speichern",
   "common.cancel": "Abbrechen"
 }

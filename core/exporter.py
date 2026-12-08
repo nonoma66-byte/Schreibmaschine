@@ -308,6 +308,35 @@ end
 """
 
 
+# Typst-Hilfsmodule, die nicht als eigenständige Hauptvorlage angeboten werden sollen
+TYPST_HELPER_EXACT = frozenset({
+    "table_style.typ",
+    "feinsatz.typ",
+    "jahrbuch_bausteine.typ",
+    "val_bausteine.typ",
+})
+TYPST_HELPER_SUFFIXES = ("_style.typ", "_bausteine.typ", "_helper.typ", "_lib.typ")
+
+
+def is_helper_typst_file(filename: str) -> bool:
+    """Prüft, ob eine .typ-Datei ein internes Hilfsmodul statt einer Hauptvorlage ist."""
+    low = (filename or "").lower()
+    if low in TYPST_HELPER_EXACT:
+        return True
+    return any(low.endswith(suf) for suf in TYPST_HELPER_SUFFIXES)
+
+
+def list_available_typst_templates(prefix: str = "") -> list[Path]:
+    """Listet alle nutzbaren Typst-Hauptvorlagen aus assets/templates/ (ohne Hilfsmodule)."""
+    if not TEMPLATES_DIR.exists():
+        return []
+    files = [f for f in sorted(TEMPLATES_DIR.glob("*.typ")) if not is_helper_typst_file(f.name)]
+    if prefix:
+        filtered = [f for f in files if f.name.lower().startswith(prefix.lower())]
+        return filtered or files
+    return files
+
+
 def list_available_csl_files(project_root: Path | None = None) -> list[tuple[str, Path]]:
     """Listet verfügbare .csl-Dateien auf (Projektordner vor assets/csl vor assets/templates)."""
     found: list[tuple[str, Path]] = []

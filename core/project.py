@@ -10,6 +10,11 @@ from typing import Any
 import yaml
 
 from core.document import DjotDocument
+from core.settings import (
+    DEFAULT_EXPORT_DEFAULTS,
+    AppSettings,
+    normalize_export_defaults,
+)
 
 DJPR_SUFFIX = ".djpr"
 DJPR_FORMAT = "schreibmaschine-project"
@@ -88,6 +93,8 @@ class BookProject:
     typography_profile: str = "deutsch"
     autosave_seconds: int = 30
     max_snapshots: int = 3  # Rotierender Puffer (2–10)
+    theme: str = ""         # Leer = globales Standard-Theme nutzen
+    export_defaults: dict[str, Any] = field(default_factory=dict)  # Nur gesetzte Überschreibungen
     chapters: list[str] = field(default_factory=list)  # Relative Pfade in manuskript/
     notes: list[str] = field(default_factory=list)     # Relative Pfade in notizen/
 
@@ -190,6 +197,16 @@ class BookProject:
             if isinstance(parsed, dict):
                 data = parsed
 
+        raw_export_defaults = normalize_export_defaults(
+            data.get("export_defaults") if isinstance(data.get("export_defaults"), dict) else None,
+            partial=True,
+        )
+        # Rückwärtskompatibilität: ältere projekt.yaml speichern csl_style unter settings.csl_style
+        if "csl_style" not in raw_export_defaults and isinstance(data.get("settings"), dict):
+            legacy_csl = str(data["settings"].get("csl_style") or "").strip()
+            if legacy_csl:
+                raw_export_defaults["csl_style"] = legacy_csl
+
         project = cls(
             root=resolved_root,
             title=str(data.get("titel") or resolved_root.name),
@@ -197,6 +214,8 @@ class BookProject:
             typography_profile=str(data.get("typografie", {}).get("profil", "deutsch")),
             autosave_seconds=int(data.get("autosave_sekunden", 30)),
             max_snapshots=max(2, min(10, int(data.get("max_snapshots", 3)))),
+            theme=str(data.get("theme") or "").strip(),
+            export_defaults=raw_export_defaults,
             chapters=list(data.get("kapitel", [])),
             notes=list(data.get("notizen", [])),
         )
@@ -207,16 +226,31 @@ class BookProject:
         return project
 
     def save_config(self) -> None:
-        """Speichert die projekt.yaml."""
-        data = {
+        """Speichert die projekt.yaml und erhält dabei bestehende Zusatzblöcke (z. B. settings, plugins)."""
+        existing: dict[str, Any] = {}
+        if self.config_path.exists():
+            try:
+                parsed = yaml.safe_load(self.config_path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    existing = dict(parsed)
+            except (OSError, yaml.YAMLError):
+                existing = {}
+
+        data: dict[str, Any] = {
             "titel": self.title,
             "autor": self.author,
             "typografie": {"profil": self.typography_profile},
             "autosave_sekunden": self.autosave_seconds,
             "max_snapshots": self.max_snapshots,
+            "theme": (self.theme or "").strip(),
+            "export_defaults": normalize_export_defaults(self.export_defaults, partial=True),
             "kapitel": self.chapters,
             "notizen": self.notes,
         }
+        for key, val in existing.items():
+            if key not in data:
+                data[key] = val
+
         self.config_path.write_text(
             yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
             encoding="utf-8",
@@ -305,6 +339,24 @@ class BookProject:
             oldest.unlink(missing_ok=True)
 
         return dest
+
+
+def resolve_export_defaults(
+    settings: AppSettings | None,
+    project: BookProject | None = None,
+) -> dict[str, Any]:
+    """
+    Führt die zweistufigen Export-Defaults zusammen:
+    Grundwerte < Globale Defaults (settings.json) < Projekt-Defaults (projekt.yaml).
+    Gibt immer ein vollständiges, validiertes Dictionary zurück.
+    """
+    resolved = dict(DEFAULT_EXPORT_DEFAULTS)
+    if settings is not None:
+        resolved.update(normalize_export_defaults(getattr(settings, "export_defaults", None), partial=False))
+    if project is not None:
+        proj_overrides = normalize_export_defaults(getattr(project, "export_defaults", None), partial=True)
+        resolved.update(proj_overrides)
+    return resolved
 
 
 def _is_zip_excluded(rel_path: Path) -> bool:

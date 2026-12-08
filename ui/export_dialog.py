@@ -32,8 +32,17 @@ from PySide6.QtWidgets import (
 )
 
 from core.document import DjotDocument
-from core.exporter import CSL_DIR, TEMPLATES_DIR, ExportError, Exporter, ExportOptions
-from core.project import BookProject
+from core.exporter import (
+    CSL_DIR,
+    TEMPLATES_DIR,
+    ExportError,
+    Exporter,
+    ExportOptions,
+    is_helper_typst_file,
+    list_available_typst_templates,
+    resolve_csl_path,
+)
+from core.project import BookProject, resolve_export_defaults
 from core.settings import AppSettings, get_default_documents_dir
 
 try:
@@ -104,10 +113,7 @@ FOOTER_PROFILES_PATH = TEMPLATES_DIR.parent / "footer_profiles.json"
 
 
 def _is_helper_typst_file(filename: str) -> bool:
-    low = filename.lower()
-    if low in _TYPST_HELPER_EXACT:
-        return True
-    return any(low.endswith(suf) for suf in _TYPST_HELPER_SUFFIXES)
+    return is_helper_typst_file(filename)
 
 
 class ExportDialog(QDialog):
@@ -133,6 +139,8 @@ class ExportDialog(QDialog):
         self.tools_ok = settings.available_tools()
         self._table_header_color = "#EAE6DC"
         self._syncing_sender = False
+        self._loading = False
+        self._resolved_defaults: dict = {}
 
         self.setWindowTitle("Exportieren (Pandoc & Typst)")
         self.resize(680, 560)
@@ -941,20 +949,18 @@ class ExportDialog(QDialog):
     # ------------------------------------------------------------------
     def _on_book_template_changed(self):
         """Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor."""
-        tpl_name = self.book_template.currentText().strip().lower()
-        if "jahrbuch" in tpl_name or "mitteilungen" in tpl_name:
-            idx = self.book_paper.findData("jahrbuch")
-            if idx >= 0:
-                self.book_paper.setCurrentIndex(idx)
+        if not self._loading:
+            tpl_name = self.book_template.currentText().strip().lower()
+            if "jahrbuch" in tpl_name or "mitteilungen" in tpl_name:
+                idx = self.book_paper.findData("jahrbuch")
+                if idx >= 0:
+                    self.book_paper.setCurrentIndex(idx)
         self._refresh_summary()
 
     def _populate_typst_templates(self, combo: QComboBox, default_name: str, prefix: str = ""):
         combo.clear()
-        if TEMPLATES_DIR.exists():
-            files = [f for f in sorted(TEMPLATES_DIR.glob("*.typ")) if not _is_helper_typst_file(f.name)]
-            filtered = [f for f in files if not prefix or f.name.lower().startswith(prefix)]
-            for typ_file in (filtered or files):
-                combo.addItem(typ_file.name, userData=str(typ_file))
+        for typ_file in list_available_typst_templates(prefix=prefix):
+            combo.addItem(typ_file.name, userData=str(typ_file))
         idx = combo.findText(default_name)
         if idx >= 0:
             combo.setCurrentIndex(idx)
@@ -1144,53 +1150,124 @@ class ExportDialog(QDialog):
     # Vorbelegung & Zurückspeichern der YAML-Metadaten
     # ------------------------------------------------------------------
     def _prefill_defaults(self):
-        title = ""
-        subtitle = ""
-        author = ""
-        imprint = ""
-        if self.project:
-            title = self.project.title
-            author = getattr(self.project, "author", "")
-            proj_root = getattr(self.project, "root_dir", self.project.root)
-            cover = proj_root / "cover.jpg"
-            if cover.exists():
-                self.pandoc_cover.setText(str(cover))
-        if self.current_doc:
-            meta = self.current_doc.metadata or {}
-            title = str(meta.get("titel") or meta.get("title") or title or self.current_doc.path.stem)
-            subtitle = str(meta.get("untertitel") or meta.get("subtitle") or "")
-            author = str(meta.get("autor") or meta.get("author") or author)
-            imprint = str(meta.get("ort_jahr") or meta.get("imprint") or "")
+        self._loading = True
+        try:
+            resolved = resolve_export_defaults(self.settings, self.project)
+            self._resolved_defaults = dict(resolved)
 
-            if meta.get("absender"):
-                self.letter_sender_name.setText(str(meta["absender"]))
-            elif author:
-                self.letter_sender_name.setText(author)
-            if meta.get("anschrift"):
-                self.letter_sender_addr.setText(str(meta["anschrift"]))
-            if meta.get("absender_stadt"):
-                self.letter_sender_city.setText(str(meta["absender_stadt"]))
-            if meta.get("absender_land"):
-                self.letter_sender_country.setText(str(meta["absender_land"]))
-            if meta.get("kontakt"):
-                self.letter_sender_contact.setText(str(meta["kontakt"]))
+            # 1. Zweistufige Export-Defaults anwenden (Projekt > Global > Basis)
+            idx_fmt = self.format_combo.findData(resolved["format_key"])
+            if idx_fmt >= 0:
+                self.format_combo.setCurrentIndex(idx_fmt)
 
-            self.letter_rec_name.setText(str(meta.get("empfaenger_name", meta.get("empfaenger", ""))))
-            self.letter_rec_street.setText(str(meta.get("empfaenger_strasse", "")))
-            self.letter_rec_city.setText(str(meta.get("empfaenger_stadt", "")))
-            self.letter_rec_country.setText(str(meta.get("empfaenger_land", "")))
-            self.letter_subject.setText(str(meta.get("betreff", title)))
-            if meta.get("datum"):
-                self.letter_date.setText(str(meta["datum"]))
-            self.letter_ref.setText(str(meta.get("aktenzeichen", "")))
+            tpl_name = str(resolved.get("template_name") or "").strip()
+            if tpl_name:
+                idx_bt = self.book_template.findText(tpl_name)
+                if idx_bt >= 0:
+                    self.book_template.setCurrentIndex(idx_bt)
+                idx_lt = self.letter_template.findText(tpl_name)
+                if idx_lt >= 0:
+                    self.letter_template.setCurrentIndex(idx_lt)
 
-        self.book_title.setText(title)
-        self.book_subtitle.setText(subtitle)
-        self.book_author.setText(author)
-        self.book_imprint.setText(imprint)
-        self.pandoc_title.setText(title)
-        self.pandoc_subtitle.setText(subtitle)
-        self.pandoc_author.setText(author)
+            idx_paper = self.book_paper.findData(resolved["paper"])
+            if idx_paper >= 0:
+                self.book_paper.setCurrentIndex(idx_paper)
+
+            self.book_columns.setValue(int(resolved["columns"]))
+            self.book_font_size.setValue(float(resolved["font_size"]))
+            self.book_margin_in.setValue(float(resolved["margin_inside"]))
+            self.book_margin_out.setValue(float(resolved["margin_outside"]))
+            self.chk_frontmatter.setChecked(bool(resolved.get("include_frontmatter", False)))
+
+            inc_toc = bool(resolved["include_toc"])
+            self.book_toc.setChecked(inc_toc)
+            self.pandoc_toc.setChecked(inc_toc)
+            toc_depth = int(resolved["toc_depth"])
+            idx_bd = self.book_toc_depth.findData(toc_depth)
+            if idx_bd >= 0:
+                self.book_toc_depth.setCurrentIndex(idx_bd)
+            idx_pd = self.pandoc_toc_depth.findData(toc_depth)
+            if idx_pd >= 0:
+                self.pandoc_toc_depth.setCurrentIndex(idx_pd)
+
+            idx_nm = self.book_notes_mode.findData(resolved["notes_mode"])
+            if idx_nm >= 0:
+                self.book_notes_mode.setCurrentIndex(idx_nm)
+
+            csl_ref = str(resolved.get("csl_style") or "").strip()
+            if csl_ref == "__none__":
+                self.csl_combo.setCurrentIndex(0)
+            elif csl_ref:
+                proj_root = (
+                    getattr(self.project, "root_dir", self.project.root)
+                    if self.project is not None
+                    else None
+                )
+                ref_name = Path(csl_ref).name.lower()
+                matched_idx = -1
+                for i in range(self.csl_combo.count()):
+                    item_data = str(self.csl_combo.itemData(i) or "").strip()
+                    if item_data and (item_data == csl_ref or Path(item_data).name.lower() == ref_name):
+                        matched_idx = i
+                        break
+                if matched_idx < 0:
+                    resolved_csl = resolve_csl_path(csl_ref, proj_root)
+                    if resolved_csl is not None:
+                        self.csl_combo.addItem(resolved_csl.stem, userData=str(resolved_csl))
+                        matched_idx = self.csl_combo.count() - 1
+                if matched_idx >= 0:
+                    self.csl_combo.setCurrentIndex(matched_idx)
+
+            # 2. Dokument- & Projekt-Metadaten (Titel, Autor, Cover, Brief-Felder)
+            title = ""
+            subtitle = ""
+            author = ""
+            imprint = ""
+            if self.project:
+                title = self.project.title
+                author = getattr(self.project, "author", "")
+                proj_root = getattr(self.project, "root_dir", self.project.root)
+                cover = proj_root / "cover.jpg"
+                if cover.exists():
+                    self.pandoc_cover.setText(str(cover))
+            if self.current_doc:
+                meta = self.current_doc.metadata or {}
+                title = str(meta.get("titel") or meta.get("title") or title or self.current_doc.path.stem)
+                subtitle = str(meta.get("untertitel") or meta.get("subtitle") or "")
+                author = str(meta.get("autor") or meta.get("author") or author)
+                imprint = str(meta.get("ort_jahr") or meta.get("imprint") or "")
+
+                if meta.get("absender"):
+                    self.letter_sender_name.setText(str(meta["absender"]))
+                elif author:
+                    self.letter_sender_name.setText(author)
+                if meta.get("anschrift"):
+                    self.letter_sender_addr.setText(str(meta["anschrift"]))
+                if meta.get("absender_stadt"):
+                    self.letter_sender_city.setText(str(meta["absender_stadt"]))
+                if meta.get("absender_land"):
+                    self.letter_sender_country.setText(str(meta["absender_land"]))
+                if meta.get("kontakt"):
+                    self.letter_sender_contact.setText(str(meta["kontakt"]))
+
+                self.letter_rec_name.setText(str(meta.get("empfaenger_name", meta.get("empfaenger", ""))))
+                self.letter_rec_street.setText(str(meta.get("empfaenger_strasse", "")))
+                self.letter_rec_city.setText(str(meta.get("empfaenger_stadt", "")))
+                self.letter_rec_country.setText(str(meta.get("empfaenger_land", "")))
+                self.letter_subject.setText(str(meta.get("betreff", title)))
+                if meta.get("datum"):
+                    self.letter_date.setText(str(meta["datum"]))
+                self.letter_ref.setText(str(meta.get("aktenzeichen", "")))
+
+            self.book_title.setText(title)
+            self.book_subtitle.setText(subtitle)
+            self.book_author.setText(author)
+            self.book_imprint.setText(imprint)
+            self.pandoc_title.setText(title)
+            self.pandoc_subtitle.setText(subtitle)
+            self.pandoc_author.setText(author)
+        finally:
+            self._loading = False
 
     def _save_letter_metadata_to_doc(self):
         if self.current_doc is None or not self.chk_save_letter_yaml.isChecked():
@@ -1233,6 +1310,14 @@ class ExportDialog(QDialog):
         else:
             base_dir = get_default_documents_dir()
             stem = "dokument"
+
+        custom_out = str(getattr(self, "_resolved_defaults", {}).get("output_dir") or "").strip()
+        if custom_out:
+            cand = Path(custom_out).expanduser()
+            if not cand.is_absolute() and self.project is not None:
+                proj_root = getattr(self.project, "root_dir", self.project.root)
+                cand = proj_root / cand
+            base_dir = cand
 
         if fmt_key == "html_site":
             return base_dir / f"{stem}_web"

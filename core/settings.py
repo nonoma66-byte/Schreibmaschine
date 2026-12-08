@@ -11,6 +11,119 @@ from typing import Any
 
 IGNORE_DICT_TOKEN = "__ignore__"
 
+VALID_EXPORT_FORMATS: tuple[str, ...] = (
+    "pdf_book",
+    "pdf_letter",
+    "epub",
+    "html",
+    "html_site",
+    "odt",
+    "latex",
+    "icml",
+    "markdown",
+)
+VALID_PAPER_FORMATS: tuple[str, ...] = ("a5", "jahrbuch", "taschenbuch", "a4")
+VALID_NOTES_MODES: tuple[str, ...] = ("footnotes", "end_before_refs", "end_after_refs", "chapter")
+
+DEFAULT_EXPORT_DEFAULTS: dict[str, Any] = {
+    "format_key": "pdf_book",
+    "template_name": "",
+    "paper": "a5",
+    "columns": 1,
+    "font_size": 10.5,
+    "margin_inside": 20.0,
+    "margin_outside": 16.0,
+    "notes_mode": "footnotes",
+    "csl_style": "",
+    "include_frontmatter": False,
+    "include_toc": False,
+    "toc_depth": 2,
+    "output_dir": "",
+}
+
+
+def normalize_export_defaults(
+    raw: dict[str, Any] | None,
+    *,
+    partial: bool = False,
+) -> dict[str, Any]:
+    """
+    Normalisiert und validiert ein Export-Defaults-Dictionary defensiv gegen fehlende
+    oder ungültige Werte.
+    - partial=False: liefert immer alle Schlüssel mit sicheren Fallbacks (für settings.json).
+    - partial=True: liefert nur explizit gesetzte, gültige Überschreibungen (für projekt.yaml).
+    """
+    src = raw if isinstance(raw, dict) else {}
+    out: dict[str, Any] = {} if partial else dict(DEFAULT_EXPORT_DEFAULTS)
+
+    if "format_key" in src and src["format_key"] is not None:
+        val = str(src["format_key"]).strip()
+        if val in VALID_EXPORT_FORMATS:
+            out["format_key"] = val
+
+    if "template_name" in src and src["template_name"] is not None:
+        val = str(src["template_name"]).strip()
+        if not partial or val:
+            out["template_name"] = val
+
+    if "paper" in src and src["paper"] is not None:
+        val = str(src["paper"]).strip().lower()
+        if val in VALID_PAPER_FORMATS:
+            out["paper"] = val
+
+    if "columns" in src and src["columns"] is not None:
+        try:
+            out["columns"] = max(1, min(2, int(src["columns"])))
+        except (TypeError, ValueError):
+            pass
+
+    if "font_size" in src and src["font_size"] is not None:
+        try:
+            out["font_size"] = round(max(8.0, min(16.0, float(src["font_size"]))), 2)
+        except (TypeError, ValueError):
+            pass
+
+    if "margin_inside" in src and src["margin_inside"] is not None:
+        try:
+            out["margin_inside"] = round(max(8.0, min(45.0, float(src["margin_inside"]))), 2)
+        except (TypeError, ValueError):
+            pass
+
+    if "margin_outside" in src and src["margin_outside"] is not None:
+        try:
+            out["margin_outside"] = round(max(8.0, min(45.0, float(src["margin_outside"]))), 2)
+        except (TypeError, ValueError):
+            pass
+
+    if "notes_mode" in src and src["notes_mode"] is not None:
+        val = str(src["notes_mode"]).strip()
+        if val in VALID_NOTES_MODES:
+            out["notes_mode"] = val
+
+    if "csl_style" in src and src["csl_style"] is not None:
+        val = str(src["csl_style"]).strip()
+        if not partial or val:
+            out["csl_style"] = val
+
+    if "include_frontmatter" in src and src["include_frontmatter"] is not None:
+        out["include_frontmatter"] = bool(src["include_frontmatter"])
+
+    if "include_toc" in src and src["include_toc"] is not None:
+        out["include_toc"] = bool(src["include_toc"])
+
+    if "toc_depth" in src and src["toc_depth"] is not None:
+        try:
+            out["toc_depth"] = max(1, min(6, int(src["toc_depth"])))
+        except (TypeError, ValueError):
+            pass
+
+    if "output_dir" in src and src["output_dir"] is not None:
+        val = str(src["output_dir"]).strip()
+        if not partial or val:
+            out["output_dir"] = val
+
+    return out
+
 
 def get_app_base_dir() -> Path:
     r"""Liefert das Programmverzeichnis – sowohl im Dev-Modus als auch unter Nuitka (--standalone)."""
@@ -247,6 +360,9 @@ class AppSettings:
             "letter_follow_page_chars": 1800,
         }
     )
+    export_defaults: dict[str, Any] = field(
+        default_factory=lambda: dict(DEFAULT_EXPORT_DEFAULTS)
+    )
     recent_glyphs: list[str] = field(
         default_factory=lambda: ["ø", "Ø", "æ", "å", "ð", "þ", "∗", "†", "—", "…"]
     )
@@ -322,6 +438,7 @@ class AppSettings:
             "tool_paths": dict(self.tool_paths),
             "language_dicts": dict(self.language_dicts),
             "normseite": dict(self.normseite),
+            "export_defaults": normalize_export_defaults(self.export_defaults, partial=False),
             "recent_glyphs": list(self.recent_glyphs),
             "recent_files": list(self.recent_files),
             "recent_projects": list(self.recent_projects),
@@ -368,6 +485,10 @@ class AppSettings:
                         for k in ("chars_per_page", "letter_first_page_chars", "letter_follow_page_chars"):
                             if k in raw["normseite"]:
                                 settings.normseite[k] = max(200, int(raw["normseite"][k]))
+                    if isinstance(raw.get("export_defaults"), dict):
+                        settings.export_defaults = normalize_export_defaults(
+                            raw["export_defaults"], partial=False
+                        )
                     if isinstance(raw.get("recent_glyphs"), list):
                         settings.recent_glyphs = [str(g) for g in raw["recent_glyphs"] if str(g)][:24]
                     if isinstance(raw.get("recent_files"), list):

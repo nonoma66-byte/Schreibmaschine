@@ -110,6 +110,7 @@ class MainWindow(QMainWindow):
         self.lexicon_panel = LexiconPanel()
         self.project_settings = ProjectSettingsPanel()
         self.project_settings.set_available_languages(list(self.settings.language_dicts.keys()))
+        self.project_settings.set_available_themes(self.themes)
         self.project_settings.load_from_project(None, self.settings.to_dict())
         self.left_tabs.addTab(self.project_tree, "Projekt")
         self.left_tabs.addTab(self.lexicon_panel, "Lexikon")
@@ -428,6 +429,8 @@ class MainWindow(QMainWindow):
         ps.autosaveIntervalChanged.connect(self._on_autosave_interval_changed)
         ps.snapshotLimitChanged.connect(self._on_snapshot_limit_changed)
         ps.normseiteChanged.connect(self._apply_page_profile)
+        ps.projectThemeChanged.connect(self._on_project_theme_changed)
+        ps.projectExportDefaultsChanged.connect(self._on_project_export_defaults_changed)
 
         # Rechter Tab 1: Schreiben
         tp = self.tools_panel
@@ -813,6 +816,7 @@ class MainWindow(QMainWindow):
         self.project_tree.show_document_metadata(None)
         self.project_settings.load_from_project(None, self.settings.to_dict())
         self._apply_page_profile(self.project_settings.current_values())
+        self._apply_effective_theme()
         self._act_close_project.setEnabled(False)
         self._act_create_djpr.setEnabled(False)
         self._act_export_zip.setEnabled(False)
@@ -836,6 +840,7 @@ class MainWindow(QMainWindow):
             return
         project_root = getattr(self.project, "root_dir", self.project.root)
         self.project_tree.set_project(self.project)
+        self.project_settings.set_available_themes(self.themes)
         self.project_settings.load_from_project(project_root, self.settings.to_dict())
         self._apply_page_profile(self.project_settings.current_values())
         self._set_left_panel_visible(True)
@@ -859,6 +864,7 @@ class MainWindow(QMainWindow):
             first_path = self.project.manuscript_dir / self.project.chapters[0]
             if first_path.exists():
                 self.load_document(first_path)
+        self._apply_effective_theme()
         self._update_window_title()
 
         if hasattr(self, "plugin_manager"):
@@ -910,6 +916,7 @@ class MainWindow(QMainWindow):
         self.status_file_lbl.setText(doc.path.name)
         self._update_word_count()
         self.notes_panel.update_from_text(doc.body)
+        self._apply_effective_theme()
         self._update_window_title()
         self.editor.setFocus()
 
@@ -1059,6 +1066,15 @@ class MainWindow(QMainWindow):
     def _on_snapshot_limit_changed(self, limit: int):
         if self.project and hasattr(self.project, "max_snapshots"):
             self.project.max_snapshots = limit
+
+    def _on_project_theme_changed(self, theme_key: str):
+        if self.project is not None:
+            self.project.theme = (theme_key or "").strip()
+        self._apply_effective_theme()
+
+    def _on_project_export_defaults_changed(self, export_defaults: dict):
+        if self.project is not None:
+            self.project.export_defaults = dict(export_defaults or {})
 
     def _apply_page_profile(self, vals: dict):
         g_norm = self.settings.normseite
@@ -1312,9 +1328,12 @@ class MainWindow(QMainWindow):
                 self.editor.spellchecker.set_language_map(self.settings.language_dicts)
             self.editor.highlighter.rehighlight()
             self.project_settings.set_available_languages(list(self.settings.language_dicts.keys()))
+            proj_root = getattr(self.project, "root_dir", self.project.root) if self.project else None
+            self.project_settings.load_from_project(proj_root, self.settings.to_dict())
             if hasattr(self.tools_panel, "set_language_tags"):
                 self.tools_panel.set_language_tags(list(self.settings.language_dicts.keys()))
             self._apply_page_profile(self.project_settings.current_values())
+            self._apply_effective_theme()
             self._rebuild_recent_menus()
 
     def open_plugin_manager(self):
@@ -1508,6 +1527,41 @@ class MainWindow(QMainWindow):
             self.settings.show_menubar = visible
             self.settings.save()
 
+    def _is_path_in_project(self, path: Path | None) -> bool:
+        """Prüft, ob eine geöffnete Datei innerhalb des aktuellen Projektordners liegt."""
+        if self.project is None or path is None:
+            return False
+        try:
+            proj_root = getattr(self.project, "root_dir", self.project.root).resolve()
+            return path.resolve().is_relative_to(proj_root)
+        except OSError:
+            return False
+
+    def _is_project_theme_active(self) -> bool:
+        """True, wenn ein Projekt mit gültigem Projekt-Theme für die aktuelle Ansicht aktiv ist."""
+        if self.project is None:
+            return False
+        proj_key = (getattr(self.project, "theme", "") or "").strip()
+        if not proj_key or proj_key not in self.themes:
+            return False
+        if self.current_doc is not None and not self._is_path_in_project(self.current_doc.path):
+            return False
+        return True
+
+    def _effective_theme_key(self) -> str:
+        """Bestimmt das effektive Theme: Projekt-Theme (falls aktiv) > globales Theme."""
+        if self._is_project_theme_active() and self.project is not None:
+            return self.project.theme.strip()
+        return self.settings.theme
+
+    def _apply_effective_theme(self):
+        """Wendet das effektive Theme an, ohne das globale Standard-Theme zu überschreiben."""
+        desired_key = self._effective_theme_key()
+        target = self.themes.get(desired_key) or self.themes.get("papier") or BUILTIN_THEMES["papier"]
+        if self.theme.key != target.key:
+            self.apply_theme(target)
+        self._populate_theme_combo()
+
     def refresh_themes(self, reload_disk: bool = True):
         """Lädt Kern-, Benutzer- und Plugin-Themes neu und aktualisiert die Auswahl."""
         merged = load_all_themes() if reload_disk else dict(self.themes)
@@ -1515,19 +1569,20 @@ class MainWindow(QMainWindow):
             merged.update(self.plugin_manager.plugin_themes)
         self.themes = merged
 
-        desired_key = self.settings.theme
-        if self.theme.key not in self.themes:
-            fallback = self.themes.get(desired_key) or self.themes.get("papier") or BUILTIN_THEMES["papier"]
-            self.apply_theme(fallback)
-        elif desired_key in self.themes and self.theme.key != desired_key:
-            self.apply_theme(self.themes[desired_key])
-
-        self._populate_theme_combo()
+        if hasattr(self, "project_settings"):
+            self.project_settings.set_available_themes(self.themes)
+        self._apply_effective_theme()
 
     def _on_theme_combo_changed(self):
         key = str(self.view_panel.theme_combo.currentData() or "papier")
         theme = self.themes.get(key, BUILTIN_THEMES["papier"])
         self.apply_theme(theme)
+        if self._is_project_theme_active():
+            self.statusBar().showMessage(
+                f"Theme temporär auf „{theme.name}“ umgestellt (Projekt-Theme bleibt in den Projekt-Einstellungen).",
+                3500,
+            )
+            return
         self.settings.theme = key
         self.settings.save()
 

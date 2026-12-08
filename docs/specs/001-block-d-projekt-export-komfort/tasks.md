@@ -15,12 +15,12 @@ Jede Etappe ist in sich abgeschlossen, direkt über `uv run python main.py` test
 ---
 
 ## Etappe 2 — D2 & B5: Zweistufige Export- & Theme-Vorgaben
-- [ ] **T2.1** `core/settings.py`: `export_defaults`-Block in `AppSettings` mit sicheren Fallbacks ergänzen.
-- [ ] **T2.2** `core/project.py`: `theme` und `export_defaults` in `BookProject` (`projekt.yaml`) sowie `resolve_export_defaults(settings, project)` ergänzen.
-- [ ] **T2.3** `ui/settings_dialog.py`: Abschnitt *Export-Standardwerte* (für Einzeldateien & Fallback) einbauen (`_loading`-Flag beachten).
-- [ ] **T2.4** `ui/project_settings_panel.py` & `ui/main_window.py`: Projekt-Theme und Projekt-Export-Defaults im Projekt-Einstellungen-Tab einbauen; automatisches Umschalten zwischen Projekt-Theme und globalem Theme beim Öffnen/Schließen verdrahten.
-- [ ] **T2.5** `ui/export_dialog.py`: `_prefill_defaults()` auf `resolve_export_defaults(...)` umstellen (spontane Änderungen im Dialog überschreiben gespeicherte Defaults nicht).
-- [ ] **Test 2:** Globales Theme `buero` + Default `A4` setzen; im Projekt Theme `historiker` + `A5` setzen → Projekt öffnen/schließen und Export-Dialog jeweils für Projekt und Einzeldatei prüfen.
+- [x] **T2.1** `core/settings.py`: `export_defaults`-Block in `AppSettings` mit sicheren Fallbacks ergänzen.
+- [x] **T2.2** `core/project.py`: `theme` und `export_defaults` in `BookProject` (`projekt.yaml`) sowie `resolve_export_defaults(settings, project)` ergänzen.
+- [x] **T2.3** `ui/settings_dialog.py`: Abschnitt *Export-Standardwerte* (für Einzeldateien & Fallback) einbauen (`_loading`-Flag beachten).
+- [x] **T2.4** `ui/project_settings_panel.py` & `ui/main_window.py`: Projekt-Theme und Projekt-Export-Defaults im Projekt-Einstellungen-Tab einbauen; automatisches Umschalten zwischen Projekt-Theme und globalem Theme beim Öffnen/Schließen verdrahten.
+- [x] **T2.5** `ui/export_dialog.py`: `_prefill_defaults()` auf `resolve_export_defaults(...)` umstellen (spontane Änderungen im Dialog überschreiben gespeicherte Defaults nicht).
+- [x] **Test 2:** Globales Theme `buero` + Default `A4` setzen; im Projekt Theme `historiker` + `A5` setzen → Projekt öffnen/schließen und Export-Dialog jeweils für Projekt und Einzeldatei prüfen (`tests/test_defaults_d2.py`).
 
 ---
 

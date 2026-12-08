@@ -14,6 +14,7 @@
   "settings.tab.tools": "External Tools",
   "settings.tab.dicts": "Dictionaries",
   "settings.tab.page": "Standard Page & Letter",
+  "settings.tab.export": "Export Defaults",
   "settings.ui_language": "Interface language:",
   "settings.ui_language_hint": "Interface language changes take full effect after restarting the app.",
   "settings.default_project_lang": "Default project language:",
@@ -33,6 +34,7 @@
   "settings.page.normseite": "Characters per standard page (default: 1800):",
   "settings.page.letter_first": "Letter – Page 1 (characters):",
   "settings.page.letter_follow": "Letter – Following pages (characters):",
+  "settings.export_intro": "Global export defaults for single files and as fallback when a book project defines no overrides.",
   "common.save": "Save",
   "common.cancel": "Cancel"
 }
