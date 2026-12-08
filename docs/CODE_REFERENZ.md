@@ -1,6 +1,6 @@
 # Code-Referenz: SchreibmaschinePY
 
-- **Version:** `v4.5.0.0` (`4.5.0.0`) | **Stand:** `2026-12-08 16:33`
+- **Version:** `v4.5.0.0` (`4.5.0.0`) | **Stand:** `2026-12-08 17:10`
 > Automatisch aus den Python-Docstrings generiert.
 
 ## Inhaltsverzeichnis
@@ -35,6 +35,7 @@
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy)
 - [`plugins/handbuch.py`](#pluginshandbuchpy)
 - [`plugins/jahrbuch.py`](#pluginsjahrbuchpy)
+- [`plugins/komma_lektorat.py`](#pluginskomma-lektoratpy)
 - [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy)
 - [`plugins/openthesaurus.py`](#pluginsopenthesauruspy)
 - [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy)
@@ -1398,6 +1399,11 @@ Bereitet Text für Typst-Markup-Blöcke [...] vor.
 
 #### `_is_typst_book_export(options: Any) -> bool`
 
+#### `_is_jahrbuch_template(options: Any) -> bool`
+
+True, wenn explizit eine Jahrbuch- oder Mitteilungen-Typst-Vorlage gewählt ist.
+
+
 #### `_parse_kv_lines(body: str) -> dict[str, str]`
 
 #### `_convert_beitrag_typst(match: re.Match) -> str`
@@ -1427,6 +1433,66 @@ Trennt Bildunterschrift und {\scriptsize Quelle: ...} aus LaTeX-Captions.
 #### `_clean_tex_path(p: str) -> str`
 
 #### `_import_jahrbuch_latex(ctx) -> None`
+
+#### `register(ctx) -> None`
+
+---
+
+## `plugins/komma_lektorat.py`
+
+### Klassen
+
+#### `class CommaHint`
+
+Ein einzelner Lektorats-Hinweis (⚠) mit exakten Zeichen-Offsets.
+
+- **`fingerprint(self) -> tuple[str, int, str]`**
+  > Schlüssel zum Ignorieren eines Hinweises innerhalb der aktuellen Sitzung.
+
+#### `class KommaLektoratDialog`
+
+Nicht-modaler Lektorats-Dialog für 80/20-Komma- & Satzanfang-Hinweise (⚠).
+
+- **`__init__(self, ctx, parent)`**
+- **`_build_ui(self) -> None`**
+- **`_load_cfg_to_ui(self) -> None`**
+- **`_on_rules_changed(self) -> None`**
+- **`_reset_ignored(self) -> None`**
+- **`run_analysis(self) -> None`**
+- **`_show_hit_detail(self, hit: CommaHint) -> None`**
+- **`_update_highlights(self) -> None`**
+- **`_current_hit(self) -> CommaHint | None`**
+- **`_jump_to_item(self, item: QListWidgetItem) -> None`**
+- **`_apply_selected(self, _item) -> None`**
+- **`_ignore_selected(self) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+#### `mask_protected_ranges(text: str) -> str`
+
+Ersetzt geschützte Djot-Bereiche längentreu durch \x00 (Zeilenumbrüche bleiben erhalten).
+
+
+#### `_line_number_at(text: str, pos: int) -> int`
+
+#### `_extract_context(text: str, start: int, end: int, radius: int) -> str`
+
+#### `_find_conjunction_commas(text: str, masked: str) -> list[CommaHint]`
+
+#### `_find_infinitive_commas(text: str, masked: str) -> list[CommaHint]`
+
+#### `_word_before_dot(masked: str, dot_pos: int) -> str`
+
+#### `_find_sentence_start_caps(text: str, masked: str) -> list[CommaHint]`
+
+#### `analyze_text(text: str, config: dict[str, Any] | None) -> list[CommaHint]`
+
+Prüft Djot-Text rein offline auf 80/20-Komma- und Satzanfang-Hinweise.
+Geschützte Djot-Bereiche bleiben vollständig unangetastet.
+
+
+#### `_get_raw_editor_text(ctx) -> str`
 
 #### `register(ctx) -> None`
 
