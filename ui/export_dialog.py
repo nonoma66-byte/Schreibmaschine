@@ -44,6 +44,7 @@ from core.exporter import (
 )
 from core.project import BookProject, resolve_export_defaults
 from core.settings import AppSettings, get_default_documents_dir
+from core.typst_params import TypstParam, group_typst_params, parse_typst_params
 
 try:
     from core.settings import get_user_data_dir
@@ -141,11 +142,19 @@ class ExportDialog(QDialog):
         self._syncing_sender = False
         self._loading = False
         self._resolved_defaults: dict = {}
+        self._dynamic_param_widgets: dict[str, dict[str, tuple[TypstParam, QWidget]]] = {
+            "pdf_book": {},
+            "pdf_letter": {},
+        }
+        self._dynamic_param_boxes: dict[str, QGroupBox] = {}
+        self._dynamic_param_layouts: dict[str, QVBoxLayout] = {}
 
         self.setWindowTitle("Exportieren (Pandoc & Typst)")
         self.resize(680, 560)
         self._build_ui()
         self._prefill_defaults()
+        self._rebuild_dynamic_params("pdf_book")
+        self._rebuild_dynamic_params("pdf_letter")
         self._apply_table_preset("booktabs")
         self._load_export_profiles()
         self._on_format_changed()
@@ -239,7 +248,7 @@ class ExportDialog(QDialog):
 
         self.letter_template = QComboBox()
         self._populate_typst_templates(self.letter_template, default_name="brief_geschaeftlich.typ", prefix="brief")
-        self.letter_template.currentIndexChanged.connect(self._refresh_summary)
+        self.letter_template.currentIndexChanged.connect(self._on_letter_template_changed)
 
         self.tpl_label = QLabel("Vorlage:")
         self.tpl_stack = QStackedWidget()
@@ -307,9 +316,17 @@ class ExportDialog(QDialog):
         return tab
 
     def _build_book_page(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+
         page = QWidget()
-        form = QFormLayout(page)
-        form.setContentsMargins(6, 8, 6, 6)
+        vbox = QVBoxLayout(page)
+        vbox.setContentsMargins(6, 8, 10, 6)
+        vbox.setSpacing(10)
+
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
         form.setSpacing(8)
 
         self.book_title = QLineEdit()
@@ -380,7 +397,13 @@ class ExportDialog(QDialog):
         toc_row.addStretch()
         form.addRow("", toc_row)
 
-        return page
+        vbox.addLayout(form)
+        self.book_tpl_params_group = self._create_dynamic_params_group("pdf_book")
+        vbox.addWidget(self.book_tpl_params_group)
+        vbox.addStretch()
+
+        scroll.setWidget(page)
+        return scroll
 
     def _build_letter_page(self) -> QWidget:
         scroll = QScrollArea()
@@ -511,6 +534,9 @@ class ExportDialog(QDialog):
         self.chk_save_letter_yaml = QCheckBox("Empfänger, Betreff, Datum & Zeichen in Datei-Metadaten (YAML) sichern")
         self.chk_save_letter_yaml.setChecked(True)
         form.addRow("", self.chk_save_letter_yaml)
+
+        self.letter_tpl_params_group = self._create_dynamic_params_group("pdf_letter")
+        form.addRow(self.letter_tpl_params_group)
 
         self._load_sender_profiles()
         self._load_footer_profiles()
@@ -826,6 +852,9 @@ class ExportDialog(QDialog):
             "sender_profile": str(self.sender_profile_combo.currentData() or ""),
             "footer_profile": str(self.footer_profile_combo.currentData() or ""),
             "fold_marks": self.letter_fold_marks.isChecked(),
+            "template_params": self._collect_dynamic_typst_inputs(
+                str(self.format_combo.currentData() or "pdf_book")
+            ),
         }
 
     def _on_export_profile_selected(self):
@@ -916,6 +945,11 @@ class ExportDialog(QDialog):
                 self.footer_profile_combo.setCurrentIndex(idx_f)
         self.letter_fold_marks.setChecked(bool(prof.get("fold_marks", True)))
 
+        tpl_params = prof.get("template_params")
+        if isinstance(tpl_params, dict):
+            fmt_key = str(self.format_combo.currentData() or "pdf_book")
+            self._apply_dynamic_typst_inputs(fmt_key, tpl_params)
+
         self._refresh_summary()
 
     def _save_export_profile(self):
@@ -945,6 +979,194 @@ class ExportDialog(QDialog):
             self._load_export_profiles()
 
     # ------------------------------------------------------------------
+    # Dynamische Typst-Vorlagen-Optionen (@param-Rückkanal, D3a)
+    # ------------------------------------------------------------------
+    def _create_dynamic_params_group(self, scope: str) -> QGroupBox:
+        box = QGroupBox("Vorlagen-Optionen")
+        vbox = QVBoxLayout(box)
+        vbox.setContentsMargins(10, 8, 10, 8)
+        vbox.setSpacing(6)
+        box.setVisible(False)
+        self._dynamic_param_boxes[scope] = box
+        self._dynamic_param_layouts[scope] = vbox
+        return box
+
+    def _clear_layout(self, layout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            child_layout = item.layout()
+            if widget is not None:
+                widget.deleteLater()
+            elif child_layout is not None:
+                self._clear_layout(child_layout)
+
+    def _collect_template_metadata(self) -> dict[str, str]:
+        meta: dict[str, str] = {}
+        if self.project is not None:
+            if self.project.title:
+                meta["titel"] = self.project.title
+                meta["title"] = self.project.title
+            author = str(getattr(self.project, "author", "") or "").strip()
+            if author:
+                meta["autor"] = author
+                meta["author"] = author
+        if self.current_doc is not None and isinstance(self.current_doc.metadata, dict):
+            for k, v in self.current_doc.metadata.items():
+                if v is None:
+                    continue
+                val = str(v).strip()
+                if val:
+                    meta[str(k)] = val
+                    meta[str(k).lower()] = val
+        if hasattr(self, "book_title") and self.book_title.text().strip():
+            meta.setdefault("titel", self.book_title.text().strip())
+            meta.setdefault("title", self.book_title.text().strip())
+        if hasattr(self, "book_author") and self.book_author.text().strip():
+            meta.setdefault("autor", self.book_author.text().strip())
+            meta.setdefault("author", self.book_author.text().strip())
+        return meta
+
+    def _create_param_widget(self, param: TypstParam, initial_val: str) -> QWidget:
+        if param.param_type == "bool":
+            w = QCheckBox(param.label)
+            w.setChecked(param.format_typst_input(initial_val) == "true")
+            w.toggled.connect(self._refresh_summary)
+        elif param.param_type == "int":
+            w = QSpinBox()
+            lo = int(param.min_value) if param.min_value is not None else -999999
+            hi = int(param.max_value) if param.max_value is not None else 999999
+            w.setRange(lo, hi)
+            try:
+                val = int(float(initial_val)) if initial_val.strip() else param.default_as_int()
+            except ValueError:
+                val = param.default_as_int()
+            w.setValue(max(lo, min(hi, val)))
+            w.valueChanged.connect(self._refresh_summary)
+        elif param.param_type == "float":
+            w = QDoubleSpinBox()
+            lo = float(param.min_value) if param.min_value is not None else -999999.0
+            hi = float(param.max_value) if param.max_value is not None else 999999.0
+            w.setRange(lo, hi)
+            w.setDecimals(2)
+            w.setSingleStep(0.5)
+            try:
+                val = float(initial_val) if initial_val.strip() else param.default_as_float()
+            except ValueError:
+                val = param.default_as_float()
+            w.setValue(max(lo, min(hi, val)))
+            w.valueChanged.connect(self._refresh_summary)
+        elif param.param_type == "choice":
+            w = QComboBox()
+            for ch in param.choices:
+                w.addItem(ch, userData=ch)
+            idx = w.findData(initial_val)
+            w.setCurrentIndex(idx if idx >= 0 else 0)
+            w.currentIndexChanged.connect(self._refresh_summary)
+        else:
+            w = QLineEdit(initial_val)
+            w.textChanged.connect(self._refresh_summary)
+
+        if param.hint:
+            w.setToolTip(param.hint)
+        return w
+
+    def _rebuild_dynamic_params(self, scope: str) -> None:
+        box = self._dynamic_param_boxes.get(scope)
+        vbox = self._dynamic_param_layouts.get(scope)
+        if box is None or vbox is None:
+            return
+
+        self._clear_layout(vbox)
+        self._dynamic_param_widgets[scope] = {}
+
+        combo = self.book_template if scope == "pdf_book" else self.letter_template
+        tpl_str = str(combo.currentData() or "").strip()
+        if not tpl_str:
+            box.setVisible(False)
+            return
+
+        params = parse_typst_params(tpl_str)
+        if not params:
+            box.setVisible(False)
+            return
+
+        meta = self._collect_template_metadata()
+        box.setTitle(f"Vorlagen-Optionen ({Path(tpl_str).name})")
+
+        grouped = group_typst_params(params, default_group="")
+        show_group_headers = len(grouped) > 1 or any(grp for grp, _ in grouped)
+
+        for grp_name, grp_params in grouped:
+            if show_group_headers and grp_name:
+                grp_lbl = QLabel(grp_name)
+                grp_lbl.setStyleSheet("font-weight: bold; font-size: 11px; margin-top: 4px;")
+                vbox.addWidget(grp_lbl)
+
+            form = QFormLayout()
+            form.setContentsMargins(0, 0, 0, 0)
+            form.setSpacing(6)
+            for param in grp_params:
+                initial_val = param.resolve_initial_value(meta)
+                widget = self._create_param_widget(param, initial_val)
+                if param.param_type == "bool":
+                    form.addRow("", widget)
+                else:
+                    form.addRow(f"{param.label}:", widget)
+                self._dynamic_param_widgets[scope][param.key] = (param, widget)
+            vbox.addLayout(form)
+
+        box.setVisible(True)
+
+    @staticmethod
+    def _read_param_widget_value(param: TypstParam, widget: QWidget) -> str:
+        if isinstance(widget, QCheckBox):
+            return param.format_typst_input(widget.isChecked())
+        if isinstance(widget, QSpinBox):
+            return param.format_typst_input(widget.value())
+        if isinstance(widget, QDoubleSpinBox):
+            return param.format_typst_input(widget.value())
+        if isinstance(widget, QComboBox):
+            return param.format_typst_input(widget.currentData() or widget.currentText())
+        if isinstance(widget, QLineEdit):
+            return param.format_typst_input(widget.text().strip())
+        return param.default
+
+    def _collect_dynamic_typst_inputs(self, scope: str) -> dict[str, str]:
+        widgets = self._dynamic_param_widgets.get(scope, {})
+        return {
+            key: self._read_param_widget_value(param, widget)
+            for key, (param, widget) in widgets.items()
+        }
+
+    def _apply_dynamic_typst_inputs(self, scope: str, values: dict) -> None:
+        widgets = self._dynamic_param_widgets.get(scope, {})
+        for key, raw_val in values.items():
+            entry = widgets.get(str(key))
+            if entry is None:
+                continue
+            param, widget = entry
+            val_str = str(raw_val)
+            if isinstance(widget, QCheckBox):
+                widget.setChecked(param.format_typst_input(val_str) == "true")
+            elif isinstance(widget, QSpinBox):
+                try:
+                    widget.setValue(int(float(val_str)))
+                except ValueError:
+                    pass
+            elif isinstance(widget, QDoubleSpinBox):
+                try:
+                    widget.setValue(float(val_str))
+                except ValueError:
+                    pass
+            elif isinstance(widget, QComboBox):
+                idx = widget.findData(val_str)
+                if idx >= 0:
+                    widget.setCurrentIndex(idx)
+            elif isinstance(widget, QLineEdit):
+                widget.setText(val_str)
+
+    # ------------------------------------------------------------------
     # Vorlagen & Profile (Absender + Fußzeile)
     # ------------------------------------------------------------------
     def _on_book_template_changed(self):
@@ -955,6 +1177,12 @@ class ExportDialog(QDialog):
                 idx = self.book_paper.findData("jahrbuch")
                 if idx >= 0:
                     self.book_paper.setCurrentIndex(idx)
+            self._rebuild_dynamic_params("pdf_book")
+        self._refresh_summary()
+
+    def _on_letter_template_changed(self):
+        if not self._loading:
+            self._rebuild_dynamic_params("pdf_letter")
         self._refresh_summary()
 
     def _populate_typst_templates(self, combo: QComboBox, default_name: str, prefix: str = ""):
@@ -1352,6 +1580,9 @@ class ExportDialog(QDialog):
             parts.append(f"CSL: {csl_txt}")
         if self.chk_bibliography.isChecked():
             parts.append("Lit.-Verz.")
+        dyn_count = len(self._dynamic_param_widgets.get(fmt_key, {}))
+        if dyn_count:
+            parts.append(f"{dyn_count} Vorlagen-Optionen")
 
         self.summary_label.setText("Aktiv in Tab 2 & 3:  " + "  ·  ".join(parts))
 
@@ -1531,6 +1762,8 @@ class ExportDialog(QDialog):
             "endnotes_links": "true" if self.book_notes_links.isChecked() else "false",
             "endnotes_title": self.book_endnotes_title.text().strip(),
         }
+        if fmt_key in ("pdf_book", "pdf_letter"):
+            typst_extra.update(self._collect_dynamic_typst_inputs(fmt_key))
 
         toc_depth = int(
             (self.book_toc_depth if fmt_key == "pdf_book" else self.pandoc_toc_depth).currentData() or 2

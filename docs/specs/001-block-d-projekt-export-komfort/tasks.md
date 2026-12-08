@@ -25,11 +25,11 @@ Jede Etappe ist in sich abgeschlossen, direkt über `uv run python main.py` test
 ---
 
 ## Etappe 3 — D3a: Typst-Rückkanal (`@param`-Header)
-- [ ] **T3.1** `core/typst_params.py` neu anlegen: Parser für `// @param ...` (`str`, `int`, `float`, `bool`, `choice`, `default`, `meta`, `group`, `hint`) inkl. Fehlertoleranz & kurzem Selbsttest (`__main__`).
-- [ ] **T3.2** `core/exporter.py`: Sicherstellen, dass `opt.typst_extra_inputs` in `_export_typst_pdf()` sowohl im Buch- als auch im Brief-Zweig an `--input` übergeben wird.
-- [ ] **T3.3** `assets/templates/buch_artikel_a4.typ`: `@param`-Header für die vorhandenen Artikel-Stellschrauben ergänzen.
-- [ ] **T3.4** `ui/export_dialog.py`: Dynamischen Abschnitt „Vorlagen-Optionen“ einbauen, der beim Vorlagenwechsel automatisch Widgets erzeugt, aus Dokument-/Projekt-Metadaten vorbelegt und die Werte an `typst_extra_inputs` übergibt.
-- [ ] **Test 3:** Export mit `buch_artikel_a4.typ` (geänderte Kopfzeile, Blocksatz aus, Schriftfamilie `sans`) sowie mit einer Vorlage *ohne* `@param`-Header (keine leere Sektion, kein Fehler).
+- [x] **T3.1** `core/typst_params.py` neu anlegen: Parser für `// @param ...` (`str`, `int`, `float`, `bool`, `choice`, `default`, `meta`, `group`, `hint`) inkl. Fehlertoleranz & kurzem Selbsttest (`__main__`).
+- [x] **T3.2** `core/exporter.py`: Sicherstellen, dass `opt.typst_extra_inputs` in `_export_typst_pdf()` sowohl im Buch- als auch im Brief-Zweig an `--input` übergeben wird.
+- [x] **T3.3** `assets/templates/buch_artikel_a4.typ`: `@param`-Header für die vorhandenen Artikel-Stellschrauben ergänzen.
+- [x] **T3.4** `ui/export_dialog.py`: Dynamischen Abschnitt „Vorlagen-Optionen“ einbauen, der beim Vorlagenwechsel automatisch Widgets erzeugt, aus Dokument-/Projekt-Metadaten vorbelegt und die Werte an `typst_extra_inputs` übergibt.
+- [x] **Test 3:** Export mit `buch_artikel_a4.typ` (geänderte Kopfzeile, Blocksatz aus, Schriftfamilie `sans`) sowie mit einer Vorlage *ohne* `@param`-Header (keine leere Sektion, kein Fehler) (`tests/test_typst_params_d3a.py`).
 
 ---
 

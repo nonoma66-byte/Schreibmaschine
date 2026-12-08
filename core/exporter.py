@@ -869,7 +869,10 @@ class Exporter:
                 )
 
             if opt.typst_extra_inputs:
-                inputs.update({k: str(v) for k, v in opt.typst_extra_inputs.items()})
+                for raw_key, raw_val in opt.typst_extra_inputs.items():
+                    key = str(raw_key).strip()
+                    if key and raw_val is not None:
+                        inputs[key] = str(raw_val)
 
             # Expliziter Vorspann-Schalter aus dem Export-Dialog hat immer Vorrang
             if not is_letter and opt.include_frontmatter is not None:

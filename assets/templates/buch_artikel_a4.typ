@@ -4,38 +4,48 @@
 //
 // Ohne Titelei-Ballast und ohne erzwungene Seitenumbrüche vor Überschriften.
 // Ideal für Aufsätze, Handbücher, Protokolle, Gutachten und Alltagstexte.
-// Alle Optionen lassen sich direkt über --input (Export-Dialog / künftig D3)
+// Alle Optionen lassen sich direkt über --input (Export-Dialog / D3-Rückkanal)
 // oder bequem hier im Kopfbereich anpassen.
 //
-// Optionale Parameter (Standardwerte direkt darunter):
-//   paper:             "a4" | "a5" | "taschenbuch" | "jahrbuch"
-//   font_family:       "serif" | "sans" | "cmr"
-//   heading_font:      "match" | "sans" | "serif"
-//   par_style:         "halfskip" (Absatzabstand, kein Einzug) | "indent" (Buchsatz)
-//   justify:           "true" (Blocksatz) | "false" (Flattersatz)
-//   heading_numbering: "none" | "1.1"
-//   header_mode:       "none" | "title" | "section" | "custom"
-//   header_text:       "" (bei header_mode = "custom")
-//   header_rule:       "true" | "false"
-//   page_num_pos:      "bottom-center" | "bottom-right" | "top-right" | "none"
-//   page_num_style:    "1" | "of" (z. B. "Seite 1 von 5")
-//   page_num_first:    "true" | "false" (Seitenzahl auf Seite 1 anzeigen?)
+// @param font_family       | choice(serif,sans,cmr) | Schriftfamilie | default=serif | group=Typografie
+// @param heading_font      | choice(match,sans,serif) | Überschriften-Schrift | default=match | group=Typografie
+// @param par_style         | choice(halfskip,indent) | Absatzstil | default=halfskip | group=Typografie
+// @param justify           | bool | Blocksatz | default=true | group=Typografie
+// @param heading_numbering | choice(none,1.1) | Kapitelnummerierung | default=none | group=Struktur
+// @param header_mode       | choice(none,title,section,custom) | Kopfzeile | default=none | group=Kopf- & Fußzeile
+// @param header_text       | str | Eigener Kopfzeilentext | default= | meta=titel,title | group=Kopf- & Fußzeile | hint=Wird angezeigt, wenn Kopfzeile auf „custom“ steht.
+// @param header_rule       | bool | Trennlinie unter Kopfzeile | default=true | group=Kopf- & Fußzeile
+// @param page_num_pos      | choice(bottom-center,bottom-right,top-right,none) | Seitenzahl-Position | default=bottom-center | group=Kopf- & Fußzeile
+// @param page_num_style    | choice(1,of) | Seitenzahl-Stil | default=1 | group=Kopf- & Fußzeile
+// @param page_num_first    | bool | Seitenzahl auf Seite 1 | default=true | group=Kopf- & Fußzeile
+// @param start_page        | int(1..9999) | Startseitenzahl | default=1 | group=Kopf- & Fußzeile | hint=Erste Seitenzahl des Artikels (z. B. für Sammelband-Beiträge).
+// @param margin_top        | float(8..45) | Rand oben (mm) | default=25 | group=Seitenränder
+// @param margin_bottom     | float(8..45) | Rand unten (mm) | default=25 | group=Seitenränder
 // =============================================================================
 
 #import "table_style.typ": apply-table-style
 #show: apply-table-style
 
-// --- 1. Basis-Parameter (Export-Dialog + Artikel-Defaults) ---
+// --- 1. Basis-Parameter (Export-Dialog + Artikel-Defaults, defensiv geparst) ---
+#let _in_int(key, fallback) = {
+  let raw = sys.inputs.at(key, default: "").trim()
+  if raw == "" { fallback } else { int(raw) }
+}
+#let _in_float(key, fallback) = {
+  let raw = sys.inputs.at(key, default: "").trim()
+  if raw == "" { fallback } else { float(raw) }
+}
+
 #let paper_key = sys.inputs.at("paper", default: "a4")
-#let col_count = int(sys.inputs.at("columns", default: "1"))
-#let font_size = float(sys.inputs.at("font_size", default: "11")) * 1pt
+#let col_count = calc.max(1, _in_int("columns", 1))
+#let font_size = _in_float("font_size", 11.0) * 1pt
 #let doc_lang = sys.inputs.at("lang", default: "de")
 
 // Seitenränder (Standard: klassische 25 mm rundum auf DIN A4)
-#let margin_inside = float(sys.inputs.at("margin_inside", default: "25")) * 1mm
-#let margin_outside = float(sys.inputs.at("margin_outside", default: "25")) * 1mm
-#let margin_top = float(sys.inputs.at("margin_top", default: "25")) * 1mm
-#let margin_bottom = float(sys.inputs.at("margin_bottom", default: "25")) * 1mm
+#let margin_inside = _in_float("margin_inside", 25.0) * 1mm
+#let margin_outside = _in_float("margin_outside", 25.0) * 1mm
+#let margin_top = _in_float("margin_top", 25.0) * 1mm
+#let margin_bottom = _in_float("margin_bottom", 25.0) * 1mm
 
 // Dokument-Metadaten (optionaler kompakter Kopfbereich oben auf Seite 1)
 #let doc_title = sys.inputs.at("title", default: "")
@@ -44,7 +54,7 @@
 #let doc_imprint = sys.inputs.at("imprint", default: "")
 #let show_header_block = sys.inputs.at("frontmatter", default: "false") == "true"
 #let show_toc = sys.inputs.at("toc", default: "false") == "true"
-#let toc_depth = int(sys.inputs.at("toc_depth", default: "2"))
+#let toc_depth = calc.max(1, calc.min(6, _in_int("toc_depth", 2)))
 
 // Typografie- & Layout-Stellschrauben (Artikel-Stil)
 #let font_family = sys.inputs.at("font_family", default: "serif")
@@ -60,6 +70,7 @@
 #let page_num_pos = sys.inputs.at("page_num_pos", default: "bottom-center")
 #let page_num_style = sys.inputs.at("page_num_style", default: "1")
 #let page_num_first = sys.inputs.at("page_num_first", default: "true") == "true"
+#let start_page = calc.max(1, _in_int("start_page", 1))
 
 // Anmerkungs-Modus: "footnotes" | "end_before_refs" | "end_after_refs" | "chapter"
 #let notes_mode = sys.inputs.at("notes_mode", default: "footnotes")
@@ -117,11 +128,12 @@
   header-ascent: 35%,
   footer-descent: 35%,
   header: context {
+    let phys_p = here().page()
     let p = counter(page).get().first()
     let total = counter(page).final().first()
-    let show_pnum = page_num_pos == "top-right" and (p > 1 or page_num_first)
+    let show_pnum = page_num_pos == "top-right" and (phys_p > 1 or page_num_first)
 
-    let left_txt = if p == 1 or header_mode == "none" {
+    let left_txt = if phys_p == 1 or header_mode == "none" {
       ""
     } else if header_mode == "custom" {
       header_text
@@ -149,9 +161,10 @@
     }
   },
   footer: context {
+    let phys_p = here().page()
     let p = counter(page).get().first()
     let total = counter(page).final().first()
-    if p == 1 and not page_num_first {
+    if phys_p == 1 and not page_num_first {
       none
     } else if page_num_pos == "bottom-center" {
       align(center, text(size: 9.5pt, fill: luma(70), _format_pnum(p, total)))
@@ -162,6 +175,10 @@
     }
   },
 )
+
+#if start_page > 1 {
+  counter(page).update(start_page)
+}
 
 // --- 4. Grundtypografie & Absatzstil ---
 #set text(
