@@ -70,6 +70,15 @@ def _is_typst_book_export(options: Any) -> bool:
     return fmt in ("", "pdf_book")
 
 
+def _is_jahrbuch_template(options: Any) -> bool:
+    """True, wenn explizit eine Jahrbuch- oder Mitteilungen-Typst-Vorlage gewählt ist."""
+    tpl = getattr(options, "template_path", None)
+    if not tpl:
+        return False
+    name = Path(str(tpl)).name.lower()
+    return "jahrbuch" in name or "mitteilungen" in name
+
+
 # -----------------------------------------------------------------------------
 # 1. Export-Preprocessor: ::: beitrag, ::: bildreihe, ::: korrespondenz
 #    Typst-Premiumpfad für pdf_book + sauberer Djot-Fallback für ePub/HTML/ODT
@@ -633,6 +642,10 @@ def register(ctx) -> None:
         # Modulare Bausteine automatisch in content.typ importierbar machen (Etappe 1)
         if hasattr(options, "typst_imports") and "jahrbuch_bausteine.typ" not in options.typst_imports:
             options.typst_imports.append("jahrbuch_bausteine.typ")
+
+        # Jahrbuch-Spezial-Styling & Reihen-Metadaten nur bei gewählter Jahrbuch-/Mitteilungen-Vorlage anwenden
+        if not _is_jahrbuch_template(options):
+            return
 
         # Projektbezogene Reihen- & Band-Daten aus projekt.yaml durchreichen
         cfg = ctx.load_project_config() or {}
