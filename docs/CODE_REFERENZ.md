@@ -1,6 +1,6 @@
 # Code-Referenz: SchreibmaschinePY
 
-- **Version:** `v4.4.0.0` (`4.4.0.0`) | **Stand:** `2026-12-06 20:00`
+- **Version:** `v4.5.0.0` (`4.5.0.0`) | **Stand:** `2026-12-08 16:33`
 > Automatisch aus den Python-Docstrings generiert.
 
 ## Inhaltsverzeichnis
@@ -15,12 +15,14 @@
 - [`core/pagination.py`](#corepaginationpy)
 - [`core/plugins.py`](#corepluginspy)
 - [`core/project.py`](#coreprojectpy)
+- [`core/regex_store.py`](#coreregex-storepy)
 - [`core/settings.py`](#coresettingspy)
 - [`core/sound.py`](#coresoundpy)
 - [`core/spellchecker.py`](#corespellcheckerpy)
 - [`core/themes.py`](#corethemespy)
 - [`core/timeline.py`](#coretimelinepy)
 - [`core/typography.py`](#coretypographypy)
+- [`core/typst_params.py`](#coretypst-paramspy)
 - [`core/typst_runner.py`](#coretypst-runnerpy)
 - [`generate_theme_sounds.py`](#generate-theme-soundspy)
 - [`main.py`](#mainpy)
@@ -195,6 +197,16 @@ Zentrale Export- und Import-Engine für Pandoc & Typst.
 
 ### Funktionen
 
+#### `is_helper_typst_file(filename: str) -> bool`
+
+Prüft, ob eine .typ-Datei ein internes Hilfsmodul statt einer Hauptvorlage ist.
+
+
+#### `list_available_typst_templates(prefix: str) -> list[Path]`
+
+Listet alle nutzbaren Typst-Hauptvorlagen aus assets/templates/ (ohne Hilfsmodule).
+
+
 #### `list_available_csl_files(project_root: Path | None) -> list[tuple[str, Path]]`
 
 Listet verfügbare .csl-Dateien auf (Projektordner vor assets/csl vor assets/templates).
@@ -350,6 +362,8 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`lexicon(self)`**
 - **`timeline(self)`**
   > Liefert die ProjectTimeline (zeitschiene.yaml) des aktuellen Projekts, falls offen.
+- **`regex_store(self)`**
+  > Liefert den gemeinsamen Regex-Verlauf & Favoriten-Speicher (regex_patterns.json).
 - **`add_command(self, title: str, callback: Callable[[], Any], shortcut: str, keywords: str, menu_label: str | None, category: str | None) -> None`**
   > Registriert einen Befehl für Plugins-Menü, Befehlspalette (Strg+P) und optional Shortcut.
 - **`get_all_commands(self) -> list[dict[str, str]]`**
@@ -490,7 +504,7 @@ Verwaltet einen Buchprojekt-Ordner inkl. projekt.yaml, .djpr-Manifest, Reihenfol
 - **`load(cls, root: Path | str) -> BookProject`**
   > Öffnet ein bestehendes Buchprojekt (Ordner oder .djpr-Datei) und gleicht Dateien ab.
 - **`save_config(self) -> None`**
-  > Speichert die projekt.yaml.
+  > Speichert die projekt.yaml und erhält dabei bestehende Zusatzblöcke (z. B. settings, plugins).
 - **`sync_files(self) -> None`**
   > Entfernt gelöschte Dateien aus der Liste und nimmt neue .dj-Dateien automatisch auf.
 - **`add_file(self, filename: str, is_note: bool, title: str | None) -> Path`**
@@ -516,6 +530,13 @@ Löst einen Projektordner, eine .djpr-Manifestdatei oder eine projekt.yaml
 zu `(project_root, config_path)` auf.
 
 
+#### `resolve_export_defaults(settings: AppSettings | None, project: BookProject | None) -> dict[str, Any]`
+
+Führt die zweistufigen Export-Defaults zusammen:
+Grundwerte < Globale Defaults (settings.json) < Projekt-Defaults (projekt.yaml).
+Gibt immer ein vollständiges, validiertes Dictionary zurück.
+
+
 #### `_is_zip_excluded(rel_path: Path) -> bool`
 
 Prüft, ob ein relativer Projektpfad beim ZIP-Export ausgelassen werden soll.
@@ -536,6 +557,67 @@ Validiert einen ZIP-Eintrag streng gegen Zip-Slip, absolute Pfade und Symlinks.
 
 Entpackt ein exportiertes Projekt-ZIP sicher in `target_dir` (mit Zip-Slip- und Konfliktprüfung)
 und liefert den aufgelösten Projekt-Hauptordner zurück.
+
+
+---
+
+## `core/regex_store.py`
+
+Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
+
+Schlankes Standardbibliothek-Modul für persistente Such-/Ersetzungsmuster
+(inkl. $1/$2-Gruppen), direkt wiederverwendbar in SchreibmaschinePY,
+Kochmaschine, TaxoLang-Editor und Screenmaschine.
+
+Standard-Ablage:
+    get_user_data_dir() / "regex_patterns.json" (automatisch Portable-sicher)
+
+### Klassen
+
+#### `class RegexHistoryEntry`
+
+Ein automatisch gemerkter Such-/Ersetzungs-Eintrag im Verlauf.
+
+- **`to_dict(self) -> dict[str, Any]`**
+- **`from_dict(cls, raw: Any) -> RegexHistoryEntry | None`**
+
+#### `class RegexFavorite`
+
+Ein benannter, dauerhaft gespeicherter Such-/Ersetzungs-Favorit.
+
+- **`to_dict(self) -> dict[str, Any]`**
+- **`from_dict(cls, raw: Any) -> RegexFavorite | None`**
+
+#### `class RegexPatternStore`
+
+Verwaltet Suchverlauf (max. 20) und benannte Regex-Favoriten als JSON.
+
+- **`__init__(self, path: Path | str | None, *, max_history: int) -> None`**
+- **`load(self) -> RegexPatternStore`**
+  > Lädt Verlauf und Favoriten fehlertolerant von der Platte.
+- **`save(self) -> Path`**
+  > Schreibt den aktuellen Stand als menschenlesbares UTF-8-JSON.
+- **`list_history(self) -> list[RegexHistoryEntry]`**
+- **`add_history(self, find: str, replace: str, *, regex: bool, case_sensitive: bool) -> RegexHistoryEntry | None`**
+  > Merkt ein Muster ganz oben im Verlauf (dublettenfrei, max. `max_history`).
+- **`clear_history(self) -> None`**
+- **`list_favorites(self) -> list[RegexFavorite]`**
+- **`get_favorite(self, name: str) -> RegexFavorite | None`**
+- **`upsert_favorite(self, name: str, find: str, replace: str, *, description: str, regex: bool, case_sensitive: bool) -> RegexFavorite`**
+  > Legt einen benannten Favoriten an oder aktualisiert einen bestehenden (Name case-insensitive).
+- **`delete_favorite(self, name: str) -> bool`**
+  > Löscht einen benannten Favoriten und gibt True zurück, falls er existierte.
+
+### Funktionen
+
+#### `translate_dollar_replacement(replacement: str) -> str`
+
+Erlaubt $1, $2 ... (wie in VS Code / JS) zusätzlich zu Pythons \1.
+
+
+#### `default_regex_store_path() -> Path`
+
+Liefert den Portable-sicheren Standardpfad für regex_patterns.json.
 
 
 ---
@@ -566,6 +648,14 @@ Globale Programmeinstellungen (gespeichert in settings.json).
 - **`save(self, path: Path | None) -> None`**
 
 ### Funktionen
+
+#### `normalize_export_defaults(raw: dict[str, Any] | None, *, partial: bool) -> dict[str, Any]`
+
+Normalisiert und validiert ein Export-Defaults-Dictionary defensiv gegen fehlende
+oder ungültige Werte.
+- partial=False: liefert immer alle Schlüssel mit sicheren Fallbacks (für settings.json).
+- partial=True: liefert nur explizit gesetzte, gültige Überschreibungen (für projekt.yaml).
+
 
 #### `get_app_base_dir() -> Path`
 
@@ -778,6 +868,64 @@ Prüft beim Tippen, ob ein Zeichen typografisch ersetzt werden soll.
 - **`process(self, typed_char: str, text_before: str) -> tuple[int, str] | None`**
   > Gibt (anzahl_zu_loeschender_zeichen, ersatztext) zurück
   > oder None, wenn das Zeichen normal getippt werden soll.
+
+---
+
+## `core/typst_params.py`
+
+Deklarativer Typst-Rückkanal-Parser (// @param ...).
+
+Reines Standardbibliothek-Modul ohne GUI- oder App-Abhängigkeiten — direkt
+wiederverwendbar in SchreibmaschinePY, Kochmaschine, TaxoLang-Editor und Screenmaschine.
+
+Unterstützte Header-Syntax in .typ-Vorlagen:
+    // @param <key> | <type[(args)]> | <label> [| default=<val>] [| meta=<meta_key>] [| group=<name>] [| hint=<text>]
+
+Unterstützte Typen:
+    - str
+    - bool
+    - int  oder int(min..max)
+    - float oder float(min..max)
+    - choice(a,b,c)
+
+### Klassen
+
+#### `class TypstParam`
+
+Ein aus einer .typ-Vorlage deklarativ gelesener sys.inputs-Parameter.
+
+- **`default_as_bool(self) -> bool`**
+- **`default_as_int(self, fallback: int) -> int`**
+- **`default_as_float(self, fallback: float) -> float`**
+- **`resolve_initial_value(self, metadata: Mapping[str, Any] | None) -> str`**
+  > Bestimmt den Startwert für die UI: prüft zuerst eine optionale Metadaten-Zuordnung
+  > (auch kommagetrennte Fallback-Schlüssel wie 'titel,title') und fällt auf `default` zurück.
+- **`format_typst_input(self, value: Any) -> str`**
+  > Konvertiert einen UI-/Python-Wert in das erwartete Typst-sys.inputs-Stringformat.
+
+### Funktionen
+
+#### `_parse_type_spec(type_spec: str, *, source: str, line_no: int) -> tuple[str, tuple[str, ...], float | None, float | None] | None`
+
+#### `_normalize_default(ptype: str, raw_default: str, choices: tuple[str, ...], min_val: float | None, max_val: float | None, *, source: str, line_no: int) -> str`
+
+#### `parse_typst_params_from_text(text: str, *, source: str) -> list[TypstParam]`
+
+Parst alle gültigen `// @param ...`-Deklarationen aus einem Typst-Quelltext.
+Fehlerhafte Zeilen werden protokolliert und sicher übersprungen.
+
+
+#### `parse_typst_params(template_path: Path | str) -> list[TypstParam]`
+
+Liest und parst alle `// @param`-Deklarationen einer `.typ`-Vorlagendatei fehlertolerant.
+
+
+#### `group_typst_params(params: Iterable[TypstParam], default_group: str) -> list[tuple[str, list[TypstParam]]]`
+
+Gruppiert Parameter stabil in ihrer Deklarationsreihenfolge nach `group`.
+
+
+#### `_self_test() -> None`
 
 ---
 
@@ -1690,7 +1838,7 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`insert_div_block(self, class_name: str)`**
   > Umschließt die Auswahl (oder fügt einen neuen) Djot-Div-Container ::: ein.
 - **`insert_code_block(self, language: str)`**
-  > Umschließt die Auswahl mit einem Djot-Codeblock ```` ``` ````.
+  > Umschließt die Auswahl mit einem Djot-Codeblock ```.
 - **`toggle_blockquote(self)`**
   > Setzt oder entfernt '>' am Zeilenanfang der markierten Zeilen.
 - **`insert_scene_break(self)`**
@@ -1726,8 +1874,17 @@ Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Q
 - **`_on_export_profile_selected(self)`**
 - **`_save_export_profile(self)`**
 - **`_delete_export_profile(self)`**
+- **`_create_dynamic_params_group(self, scope: str) -> QGroupBox`**
+- **`_clear_layout(self, layout) -> None`**
+- **`_collect_template_metadata(self) -> dict[str, str]`**
+- **`_create_param_widget(self, param: TypstParam, initial_val: str) -> QWidget`**
+- **`_rebuild_dynamic_params(self, scope: str) -> None`**
+- **`_read_param_widget_value(param: TypstParam, widget: QWidget) -> str`**
+- **`_collect_dynamic_typst_inputs(self, scope: str) -> dict[str, str]`**
+- **`_apply_dynamic_typst_inputs(self, scope: str, values: dict) -> None`**
 - **`_on_book_template_changed(self)`**
   > Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor.
+- **`_on_letter_template_changed(self)`**
 - **`_populate_typst_templates(self, combo: QComboBox, default_name: str, prefix: str)`**
 - **`_populate_csl_styles(self)`**
 - **`_read_json_profiles(path: Path) -> dict[str, dict]`**
@@ -1815,7 +1972,7 @@ Kompakte Djot-Syntax- und Shortcut-Referenz (F1).
 
 Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
 - Minimiert Djot-Marker (#, *, _, ^, ~, {=}, {+}, {-}, {%}, Spans), Div-Rahmen (:::)
-  und rohe Export-Einsprengsel (```` ``` ````=typst ... ```` ``` ````) in inaktiven Zeilen.
+  und rohe Export-Einsprengsel (```=typst ... ```) in inaktiven Zeilen.
 - Expandiert die aktive Cursor-Zeile (und den aktiven Roh-Block) automatisch auf volle Größe.
 - Stellt Inline-Fußnoten ([^1]) und Zitate ([@key]) in inaktiven Zeilen dezent hochgestellt dar.
 - Zeigt Feinsatz-Klassen (.sperren, .versalien, .kapitaelchen, .eng) direkt visuell an.
@@ -1830,7 +1987,7 @@ Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
   > Erlaubt explizites Nachführen der aktiven Zeile (falls kein Editor-Parent existiert).
 - **`_on_editor_cursor_moved(self)`**
 - **`_find_raw_block_range(self, block_num: int) -> tuple[int, int] | None`**
-  > Ermittelt Anfangs- und Endzeile eines ```` ``` ````=typst ... ```` ``` ````-Blocks, falls block_num darin liegt.
+  > Ermittelt Anfangs- und Endzeile eines ```=typst ... ```-Blocks, falls block_num darin liegt.
 - **`_update_active_block(self, new_block_num: int)`**
 - **`_is_current_block_active(self) -> bool`**
 - **`set_theme(self, theme: Theme)`**
@@ -1967,6 +2124,8 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 - **`_on_typography_changed(self, key: str)`**
 - **`_on_autosave_interval_changed(self, seconds: int)`**
 - **`_on_snapshot_limit_changed(self, limit: int)`**
+- **`_on_project_theme_changed(self, theme_key: str)`**
+- **`_on_project_export_defaults_changed(self, export_defaults: dict)`**
 - **`_apply_page_profile(self, vals: dict)`**
 - **`_update_word_count(self)`**
 - **`_update_window_title(self)`**
@@ -2005,6 +2164,14 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 - **`open_notes_tab(self)`**
 - **`toggle_menubar(self)`**
 - **`_set_menubar_visible(self, visible: bool, persist: bool)`**
+- **`_is_path_in_project(self, path: Path | None) -> bool`**
+  > Prüft, ob eine geöffnete Datei innerhalb des aktuellen Projektordners liegt.
+- **`_is_project_theme_active(self) -> bool`**
+  > True, wenn ein Projekt mit gültigem Projekt-Theme für die aktuelle Ansicht aktiv ist.
+- **`_effective_theme_key(self) -> str`**
+  > Bestimmt das effektive Theme: Projekt-Theme (falls aktiv) > globales Theme.
+- **`_apply_effective_theme(self)`**
+  > Wendet das effektive Theme an, ohne das globale Standard-Theme zu überschreiben.
 - **`refresh_themes(self, reload_disk: bool)`**
   > Lädt Kern-, Benutzer- und Plugin-Themes neu und aktualisiert die Auswahl.
 - **`_on_theme_combo_changed(self)`**
@@ -2058,15 +2225,22 @@ Aktiviert, deaktiviert und pinnt installierte Plugins nach Kategorien.
 
 #### `class ProjectSettingsPanel`
 
-Linker Tab für alle projektbezogenen Einstellungen (Sprache, Typografie, Autosave, CSL, Normseite).
+Linker Tab für alle projektbezogenen Einstellungen (Sprache, Typografie, Theme, Export-Defaults, CSL, Normseite).
 
 - **`__init__(self, parent)`**
 - **`_build_ui(self)`**
+- **`_populate_theme_combo(self)`**
+- **`set_available_themes(self, themes: dict[str, Theme])`**
+  > Aktualisiert die wählbaren Projekt-Themes (inkl. Benutzer- und Plugin-Themes).
+- **`_populate_template_combo(self)`**
 - **`_populate_csl_combo(self, project_root: Path | None)`**
 - **`_toggle_custom_page_fields(self, custom: bool)`**
+- **`_toggle_custom_export_fields(self, *_args)`**
 - **`set_available_languages(self, tags: list[str])`**
 - **`load_from_project(self, project_root: Path | None, global_defaults: dict[str, Any])`**
   > Lädt Einstellungen aus projekt.yaml (oder greift auf globale Defaults zurück).
+- **`current_export_defaults(self) -> dict[str, Any]`**
+  > Liefert die projektspezifischen Export-Überschreibungen (leer, wenn global geerbt wird).
 - **`current_values(self) -> dict[str, Any]`**
 - **`_on_changed(self, *_args)`**
 - **`_save_to_project_yaml(self, vals: dict[str, Any])`**
@@ -2112,16 +2286,38 @@ Versteckbare Projekt-Seitenleiste mit Kapitelbaum, Tag-Filter und YAML-Metadaten
 
 ### Klassen
 
+#### `class _FavoriteSaveDialog`
+
+Kleiner Dialog zum Speichern/Bearbeiten eines benannten Regex-Favoriten.
+
+- **`__init__(self, *, find: str, replace: str, regex: bool, case_sensitive: bool, name: str, description: str, parent)`**
+- **`_validate_and_accept(self)`**
+- **`result_values(self) -> tuple[str, str]`**
+
 #### `class SearchReplaceDialog`
 
-Nicht-blockierender Dialog für lokales und projektweites Suchen & Ersetzen (inkl. Regex).
+Nicht-blockierender Dialog für lokales und projektweites Suchen & Ersetzen (inkl. Regex, Verlauf & Favoriten).
 
-- **`__init__(self, editor, get_project_fn, save_current_fn, parent)`**
+- **`__init__(self, editor, get_project_fn, save_current_fn, parent, regex_store: RegexPatternStore | None)`**
 - **`_build_ui(self)`**
+- **`_build_pattern_bar(self) -> QWidget`**
 - **`_build_local_tab(self) -> QWidget`**
 - **`_build_project_tab(self) -> QWidget`**
 - **`_apply_styles(self)`**
 - **`open_tab(self, project_mode: bool, prefill: str)`**
+- **`_active_fields(self) -> tuple[QLineEdit, QLineEdit, QCheckBox, QCheckBox]`**
+- **`_apply_pattern_to_active_tab(self, find: str, replace: str, *, regex: bool, case_sensitive: bool) -> None`**
+- **`_refresh_favorites_combo(self, select_name: str) -> None`**
+- **`_update_favorite_meta_ui(self) -> None`**
+- **`_on_favorite_selected(self) -> None`**
+- **`apply_favorite_by_name(self, name: str) -> bool`**
+  > Wählt einen gespeicherten Favoriten per Namen aus und übernimmt ihn in den aktiven Tab.
+- **`_save_current_favorite(self) -> None`**
+- **`_delete_selected_favorite(self) -> None`**
+- **`_refresh_history_combo(self) -> None`**
+- **`_on_history_selected(self) -> None`**
+- **`_clear_history(self) -> None`**
+- **`_record_history(self, find: str, replace: str, *, regex: bool, case_sensitive: bool) -> None`**
 - **`_compile_pattern(query: str, case_sensitive: bool, use_regex: bool, status_label: QLabel) -> re.Pattern | None`**
 - **`_build_replacer(replacement: str, use_regex: bool)`**
 - **`find_next_local(self) -> bool`**
@@ -2158,6 +2354,9 @@ Globale Programmeinstellungen (Sprache, Tool-Pfade, Wörterbücher, Normseite).
 - **`_add_dict_row(self, tag: str, dict_name: str) -> None`**
 - **`_remove_selected_dict_row(self) -> None`**
 - **`_build_page_tab(self) -> QWidget`**
+- **`_build_export_tab(self) -> QWidget`**
+- **`_on_exp_toc_toggled(self, checked: bool) -> None`**
+- **`_browse_export_output_dir(self) -> None`**
 - **`_on_save(self) -> None`**
 
 ---

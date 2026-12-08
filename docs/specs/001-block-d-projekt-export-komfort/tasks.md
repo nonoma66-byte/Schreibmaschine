@@ -34,14 +34,14 @@ Jede Etappe ist in sich abgeschlossen, direkt über `uv run python main.py` test
 ---
 
 ## Etappe 4 — D3b: Gemeinsamer Regex-Verlauf & Favoriten-Speicher
-- [ ] **T4.1** `core/regex_store.py` neu anlegen: JSON-Persistenz in `get_user_data_dir() / "regex_patterns.json"` (History max. 20 + benannte Favoriten CRUD).
-- [ ] **T4.2** `core/plugins.py`: `regex_store`-Zugriff an `AppContext` verfügbar machen (für `mikrotypografie.py` / künftige Lektorats-Plugins).
-- [ ] **T4.3** `ui/search_dialog.py`: Verlauf-Auswahl und Favoriten-Leiste (Speichern, Laden, Löschen inkl. Name & Beschreibung) einbauen.
-- [ ] **Test 4:** Favorit mit `$1`-Ersetzung anlegen → App neu starten → Favorit im Suchdialog laden und auf Testtext anwenden (inkl. `portable.flag`-Prüfung).
+- [x] **T4.1** `core/regex_store.py` neu anlegen: JSON-Persistenz in `get_user_data_dir() / "regex_patterns.json"` (History max. 20 + benannte Favoriten CRUD).
+- [x] **T4.2** `core/plugins.py`: `regex_store`-Zugriff an `AppContext` verfügbar machen (für `mikrotypografie.py` / künftige Lektorats-Plugins).
+- [x] **T4.3** `ui/search_dialog.py`: Verlauf-Auswahl und Favoriten-Leiste (Speichern, Laden, Löschen inkl. Name & Beschreibung) einbauen.
+- [x] **Test 4:** Favorit mit `$1`-Ersetzung anlegen → App neu starten → Favorit im Suchdialog laden und auf Testtext anwenden (inkl. `portable.flag`-Prüfung) (`tests/test_regex_store_d3b.py`).
 
 ---
 
 ## Abschluss-Check (Release v4.5.0)
-- [ ] `02_CHANGELOG.md` und `snap_config.ini` aktualisieren.
+- [x] `02_CHANGELOG.md` und `snap_config.ini` aktualisieren.
 - [ ] Kurzer Nuitka-Testlauf (`.\build.ps1`) + Prüfung, dass alle Pfade im Portable- und `%APPDATA%`-Modus sauber funktionieren.
 - [ ] GitHub-Issue #8 mit Link auf `docs/specs/001-block-d-projekt-export-komfort/` aktualisieren / schließen.

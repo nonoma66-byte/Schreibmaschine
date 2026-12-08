@@ -28,6 +28,7 @@ from core.project import (
     export_project_zip,
     import_project_zip,
 )
+from core.regex_store import RegexPatternStore
 from core.settings import AppSettings, get_default_documents_dir
 from core.themes import BUILTIN_THEMES, Theme, load_all_themes
 from core.typography import PROFILES
@@ -78,6 +79,7 @@ class MainWindow(QMainWindow):
         self.resize(1380, 860)
 
         self.settings = settings if settings is not None else AppSettings.load()
+        self.regex_store = RegexPatternStore()
         self.themes: dict[str, Theme] = dict(themes) if themes is not None else load_all_themes()
         self.theme: Theme = self.themes.get(self.settings.theme, BUILTIN_THEMES["papier"])
 
@@ -1364,6 +1366,7 @@ class MainWindow(QMainWindow):
                 if self._is_dirty and self.current_doc
                 else None,
                 parent=self,
+                regex_store=self.regex_store,
             )
             self.search_dialog.jumpRequested.connect(self._jump_to_match)
             self.search_dialog.projectReplaced.connect(self._reload_after_project_replace)

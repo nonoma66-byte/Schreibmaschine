@@ -1,6 +1,6 @@
 # GEMINI.md — Arbeitsanweisung für SchreibmaschinePY
 
-Dieses Repository enthält **SchreibmaschinePY** (aktueller Stand: v4.4.0, Plugin-API v2.1), einen ablenkungsarmen **Djot-Editor** und eine modulare Buch-, Schreib- und Briefwerkstatt auf Basis von Python, PySide6, Pandoc und Typst.
+Dieses Repository enthält **SchreibmaschinePY** (aktueller Stand: v4.5.0, Plugin-API v2.1), einen ablenkungsarmen **Djot-Editor** und eine modulare Buch-, Schreib- und Briefwerkstatt auf Basis von Python, PySide6, Pandoc und Typst.
 
 > **Wichtig:** Lies vor jeder Architektur- oder Code-Änderung die Projekt-Verfassung in `.specify/memory/constitution.md`. Sie hat Vorrang vor Ad-hoc-Lösungen.
 
@@ -58,7 +58,7 @@ Plugins liegen in `plugins/` oder `%APPDATA%\SchreibmaschinePY\plugins\` und wer
 * **Pflichtstruktur:** Optionales `PLUGIN_META`-Dict (`name`, `version`, `description`, `category`, `admin_only`, `modes`) + `register(ctx: AppContext)`.
 * **Kategorien:** *Lektorat*, *Quellen & Medien*, *Optik & UI*, *Werkzeuge*, *Audio & Sprache*, *Büro & Post*, *KI* (Fallback: *Sonstiges*).
 * **Zentrale `ctx`-Schnittstellen:**
-  * Status & Daten: `window`, `editor`, `project`, `current_doc`, `theme`, `bib_path`, `lexicon`, `timeline`, `is_admin`, `app_mode`, `data_dir`
+  * Status & Daten: `window`, `editor`, `project`, `current_doc`, `theme`, `bib_path`, `lexicon`, `timeline`, `regex_store`, `is_admin`, `app_mode`, `data_dir`
   * Editor: `get_text()`, `get_selection()`, `insert_text()`, `replace_selection()`, `set_highlights()`, `clear_highlights()`, `add_completer_words()`
   * UI & Menüs: `add_command()`, `get_all_commands()`, `add_context_menu_hook()`, `add_panel_tab()`, `add_panel_button()`, `add_status_widget()`, `register_view_mode()`, `switch_view_mode()`, `show_status()`
   * Optik & Interaktion: `register_theme()`, `register_typebar_renderer()`, `register_element_handler()`, `register_hover_provider()`
@@ -89,5 +89,5 @@ SchreibmaschinePY teilt Architektur-Bausteine und die **Plugin-API v2.1** mit zw
 
 **Verbindliche Rücksichtnahmen in SchreibmaschinePY:**
 * **Plugin-API v2.1 stabil halten:** Keine stillen Breaking Changes an `AppContext` (`emit`, `register_service`, `get_service`, `render_typst`, `register_export_preprocessor`, `register_element_handler`, `register_hover_provider`), damit Plugins ohne Umbau in SchreibmaschinePY und Kochmaschine laufen.
-* **Wiederverwendbare Kernmodule:** `core/typst_runner.py`, `core/plugins.py` und künftige Helfer (`core/typst_params.py`, `core/regex_store.py`) schlank und sauber entkoppelt halten.
+* **Wiederverwendbare Kernmodule:** `core/typst_runner.py`, `core/typst_params.py`, `core/regex_store.py` und `core/plugins.py` schlank und sauber entkoppelt halten.
 * **Export-Erweiterbarkeit:** Zusammenspiel aus `@param`-Vorlagen-Inputs, `extra_typst_files`, `typst_imports` und Plugin-Hooks (`on_export_options`, `register_export_preprocessor`) stets intakt halten.

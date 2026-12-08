@@ -187,6 +187,20 @@ class AppContext:
             traceback.print_exc()
             return None
 
+    @property
+    def regex_store(self):
+        """Liefert den gemeinsamen Regex-Verlauf & Favoriten-Speicher (regex_patterns.json)."""
+        existing = getattr(self._manager.window, "regex_store", None)
+        if existing is not None:
+            return existing
+        store = getattr(self._manager, "_regex_store", None)
+        if store is None:
+            from core.regex_store import RegexPatternStore
+
+            store = RegexPatternStore()
+            self._manager._regex_store = store
+        return store
+
     # --- Befehle, Menüs, Events & Services ---
     def add_command(
         self,

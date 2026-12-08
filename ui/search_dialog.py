@@ -8,7 +8,9 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QDialog,
+    QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -24,47 +26,168 @@ from PySide6.QtWidgets import (
 
 from core.document import DjotDocument
 from core.project import BookProject
-
-# Übersetzt $0, $1, $2 ... (und $$ -> $) in Pythons \g<...>-Syntax
-_DOLLAR_GROUP_RE = re.compile(r"\$(\$|\d+)")
+from core.regex_store import (
+    RegexFavorite,
+    RegexHistoryEntry,
+    RegexPatternStore,
+    translate_dollar_replacement,
+)
 
 
 def _translate_regex_replacement(replacement: str) -> str:
     """Erlaubt $1, $2 ... (wie in VS Code / JS) zusätzlich zu Pythons \\1."""
-    def _repl(match: re.Match) -> str:
-        token = match.group(1)
-        if token == "$":
-            return "$"
-        return rf"\g<{token}>"
+    return translate_dollar_replacement(replacement)
 
-    return _DOLLAR_GROUP_RE.sub(_repl, replacement)
+
+class _FavoriteSaveDialog(QDialog):
+    """Kleiner Dialog zum Speichern/Bearbeiten eines benannten Regex-Favoriten."""
+
+    def __init__(
+        self,
+        *,
+        find: str,
+        replace: str,
+        regex: bool,
+        case_sensitive: bool,
+        name: str = "",
+        description: str = "",
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.setWindowTitle("Suchmuster als Favorit speichern")
+        self.resize(420, 175)
+
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        form.setSpacing(8)
+
+        self.name_edit = QLineEdit(name)
+        self.name_edit.setPlaceholderText("z. B. Doppelte Leerzeichen")
+        self.desc_edit = QLineEdit(description)
+        self.desc_edit.setPlaceholderText("Optionale Beschreibung")
+
+        flags = []
+        if regex:
+            flags.append("Regex")
+        if case_sensitive:
+            flags.append("Groß/Klein")
+        flag_str = f" [{', '.join(flags)}]" if flags else ""
+        preview = QLabel(f"„{find}“  →  „{replace}“{flag_str}")
+        preview.setWordWrap(True)
+        preview.setStyleSheet("font-size: 11px; opacity: 0.8;")
+
+        form.addRow("Name:", self.name_edit)
+        form.addRow("Beschreibung:", self.desc_edit)
+        form.addRow("Muster:", preview)
+        layout.addLayout(form)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self._validate_and_accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.name_edit.setFocus()
+
+    def _validate_and_accept(self):
+        if not self.name_edit.text().strip():
+            QMessageBox.warning(self, "Favorit speichern", "Bitte gib einen Namen für den Favoriten an.")
+            self.name_edit.setFocus()
+            return
+        self.accept()
+
+    def result_values(self) -> tuple[str, str]:
+        return self.name_edit.text().strip(), self.desc_edit.text().strip()
 
 
 class SearchReplaceDialog(QDialog):
-    """Nicht-blockierender Dialog für lokales und projektweites Suchen & Ersetzen (inkl. Regex)."""
+    """Nicht-blockierender Dialog für lokales und projektweites Suchen & Ersetzen (inkl. Regex, Verlauf & Favoriten)."""
 
     jumpRequested = Signal(Path, int, int)  # (dateipfad, start_offset, laenge)
     projectReplaced = Signal()
 
-    def __init__(self, editor, get_project_fn, save_current_fn, parent=None):
+    def __init__(
+        self,
+        editor,
+        get_project_fn,
+        save_current_fn,
+        parent=None,
+        regex_store: RegexPatternStore | None = None,
+    ):
         super().__init__(parent)
         self.editor = editor
         self._get_project = get_project_fn
         self._save_current = save_current_fn
+        self.regex_store: RegexPatternStore = regex_store if regex_store is not None else RegexPatternStore()
+        self._loading_preset = False
 
         self.setWindowTitle("Suchen & Ersetzen")
-        self.resize(540, 400)
+        self.resize(580, 460)
         self._build_ui()
-        #self._apply_styles()
+        self._refresh_favorites_combo()
+        self._refresh_history_combo()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+
+        layout.addWidget(self._build_pattern_bar())
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_local_tab(), "Aktuelle Datei")
         self.tabs.addTab(self._build_project_tab(), "Ganzes Projekt")
-        layout.addWidget(self.tabs)
+        layout.addWidget(self.tabs, stretch=1)
+
+    def _build_pattern_bar(self) -> QWidget:
+        bar = QWidget()
+        vbox = QVBoxLayout(bar)
+        vbox.setContentsMargins(0, 0, 0, 0)
+        vbox.setSpacing(4)
+
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setSpacing(6)
+
+        # Favoriten-Leiste
+        fav_row = QHBoxLayout()
+        fav_row.setSpacing(4)
+        self.fav_combo = QComboBox()
+        self.fav_combo.currentIndexChanged.connect(self._on_favorite_selected)
+        self.btn_fav_save = QPushButton("Speichern…")
+        self.btn_fav_save.setToolTip("Aktuelles Such-/Ersetzungsmuster dauerhaft als Favorit speichern")
+        self.btn_fav_save.clicked.connect(self._save_current_favorite)
+        self.btn_fav_del = QPushButton("✕")
+        self.btn_fav_del.setFixedWidth(28)
+        self.btn_fav_del.setToolTip("Ausgewählten Favoriten löschen")
+        self.btn_fav_del.setEnabled(False)
+        self.btn_fav_del.clicked.connect(self._delete_selected_favorite)
+        fav_row.addWidget(self.fav_combo, stretch=1)
+        fav_row.addWidget(self.btn_fav_save)
+        fav_row.addWidget(self.btn_fav_del)
+        form.addRow("Favorit:", fav_row)
+
+        # Verlauf-Leiste (max. 20)
+        hist_row = QHBoxLayout()
+        hist_row.setSpacing(4)
+        self.history_combo = QComboBox()
+        self.history_combo.currentIndexChanged.connect(self._on_history_selected)
+        self.btn_hist_clear = QPushButton("Leeren")
+        self.btn_hist_clear.setToolTip("Suchverlauf leeren")
+        self.btn_hist_clear.clicked.connect(self._clear_history)
+        hist_row.addWidget(self.history_combo, stretch=1)
+        hist_row.addWidget(self.btn_hist_clear)
+        form.addRow("Verlauf:", hist_row)
+
+        vbox.addLayout(form)
+
+        self.fav_desc_lbl = QLabel("")
+        self.fav_desc_lbl.setWordWrap(True)
+        self.fav_desc_lbl.setStyleSheet("font-size: 11px; color: #6B665C;")
+        self.fav_desc_lbl.hide()
+        vbox.addWidget(self.fav_desc_lbl)
+
+        return bar
 
     def _build_local_tab(self) -> QWidget:
         tab = QWidget()
@@ -174,6 +297,10 @@ class SearchReplaceDialog(QDialog):
         """)
 
     def open_tab(self, project_mode: bool = False, prefill: str = ""):
+        self.regex_store.load()
+        self._refresh_favorites_combo()
+        self._refresh_history_combo()
+
         self.tabs.setCurrentIndex(1 if project_mode else 0)
         target = self.proj_find if project_mode else self.local_find
         if prefill:
@@ -183,6 +310,194 @@ class SearchReplaceDialog(QDialog):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    # ------------------------------------------------------------------
+    # Verlauf & Favoriten (RegexPatternStore)
+    # ------------------------------------------------------------------
+    def _active_fields(self) -> tuple[QLineEdit, QLineEdit, QCheckBox, QCheckBox]:
+        if self.tabs.currentIndex() == 1:
+            return self.proj_find, self.proj_replace, self.proj_regex, self.proj_case
+        return self.local_find, self.local_replace, self.local_regex, self.local_case
+
+    def _apply_pattern_to_active_tab(
+        self,
+        find: str,
+        replace: str,
+        *,
+        regex: bool,
+        case_sensitive: bool,
+    ) -> None:
+        find_ed, rep_ed, chk_regex, chk_case = self._active_fields()
+        find_ed.setText(find)
+        rep_ed.setText(replace)
+        chk_regex.setChecked(bool(regex))
+        chk_case.setChecked(bool(case_sensitive))
+
+    def _refresh_favorites_combo(self, select_name: str = "") -> None:
+        self._loading_preset = True
+        try:
+            current = select_name or str(self.fav_combo.currentData() or "")
+            self.fav_combo.blockSignals(True)
+            self.fav_combo.clear()
+            self.fav_combo.addItem("— Favorit wählen —", userData="")
+            for fav in self.regex_store.list_favorites():
+                tag = "[Regex] " if fav.regex else ""
+                label = f"{tag}{fav.name}"
+                self.fav_combo.addItem(label, userData=fav.name)
+                idx = self.fav_combo.count() - 1
+                tip_parts = [f"Suchen: {fav.find}", f"Ersetzen: {fav.replace}"]
+                if fav.description:
+                    tip_parts.insert(0, fav.description)
+                self.fav_combo.setItemData(idx, "\n".join(tip_parts), Qt.ItemDataRole.ToolTipRole)
+            if current:
+                idx = self.fav_combo.findData(current)
+                if idx >= 0:
+                    self.fav_combo.setCurrentIndex(idx)
+            self.fav_combo.blockSignals(False)
+            self._update_favorite_meta_ui()
+        finally:
+            self._loading_preset = False
+
+    def _update_favorite_meta_ui(self) -> None:
+        name = str(self.fav_combo.currentData() or "")
+        fav = self.regex_store.get_favorite(name) if name else None
+        self.btn_fav_del.setEnabled(fav is not None)
+        if fav and fav.description:
+            self.fav_desc_lbl.setText(f"Hinweis: {fav.description}")
+            self.fav_desc_lbl.show()
+        else:
+            self.fav_desc_lbl.hide()
+
+    def _on_favorite_selected(self) -> None:
+        if self._loading_preset:
+            return
+        name = str(self.fav_combo.currentData() or "")
+        self._update_favorite_meta_ui()
+        if not name:
+            return
+        fav = self.regex_store.get_favorite(name)
+        if fav is None:
+            return
+        self._apply_pattern_to_active_tab(
+            fav.find,
+            fav.replace,
+            regex=fav.regex,
+            case_sensitive=fav.case_sensitive,
+        )
+
+    def apply_favorite_by_name(self, name: str) -> bool:
+        """Wählt einen gespeicherten Favoriten per Namen aus und übernimmt ihn in den aktiven Tab."""
+        idx = self.fav_combo.findData(name)
+        if idx < 0:
+            fav = self.regex_store.get_favorite(name)
+            if fav is None:
+                return False
+            self._refresh_favorites_combo(select_name=fav.name)
+            idx = self.fav_combo.findData(fav.name)
+            if idx < 0:
+                return False
+        self.fav_combo.setCurrentIndex(idx)
+        self._on_favorite_selected()
+        return True
+
+    def _save_current_favorite(self) -> None:
+        find_ed, rep_ed, chk_regex, chk_case = self._active_fields()
+        find_text = find_ed.text()
+        if not find_text:
+            QMessageBox.information(
+                self,
+                "Favorit speichern",
+                "Bitte gib zuerst ein Suchmuster ein, bevor du einen Favoriten speicherst.",
+            )
+            find_ed.setFocus()
+            return
+
+        current_name = str(self.fav_combo.currentData() or "")
+        existing = self.regex_store.get_favorite(current_name) if current_name else None
+        dlg = _FavoriteSaveDialog(
+            find=find_text,
+            replace=rep_ed.text(),
+            regex=chk_regex.isChecked(),
+            case_sensitive=chk_case.isChecked(),
+            name=existing.name if existing else "",
+            description=existing.description if existing else "",
+            parent=self,
+        )
+        if not dlg.exec():
+            return
+        fav_name, fav_desc = dlg.result_values()
+        saved = self.regex_store.upsert_favorite(
+            name=fav_name,
+            find=find_text,
+            replace=rep_ed.text(),
+            description=fav_desc,
+            regex=chk_regex.isChecked(),
+            case_sensitive=chk_case.isChecked(),
+        )
+        self._refresh_favorites_combo(select_name=saved.name)
+
+    def _delete_selected_favorite(self) -> None:
+        name = str(self.fav_combo.currentData() or "")
+        if not name:
+            return
+        if self.regex_store.delete_favorite(name):
+            self._refresh_favorites_combo()
+
+    def _refresh_history_combo(self) -> None:
+        self._loading_preset = True
+        try:
+            self.history_combo.blockSignals(True)
+            self.history_combo.clear()
+            self.history_combo.addItem("— Letzte Suchen (max. 20) —", userData=None)
+            entries = self.regex_store.list_history()
+            for entry in entries:
+                prefix = "[Regex] " if entry.regex else ""
+                summary = f"{prefix}{entry.find}"
+                if entry.replace:
+                    summary += f"  →  {entry.replace}"
+                if len(summary) > 72:
+                    summary = summary[:69] + "…"
+                self.history_combo.addItem(summary, userData=entry)
+            self.history_combo.setCurrentIndex(0)
+            self.history_combo.blockSignals(False)
+            self.btn_hist_clear.setEnabled(bool(entries))
+        finally:
+            self._loading_preset = False
+
+    def _on_history_selected(self) -> None:
+        if self._loading_preset:
+            return
+        entry = self.history_combo.currentData()
+        if not isinstance(entry, RegexHistoryEntry):
+            return
+        self._apply_pattern_to_active_tab(
+            entry.find,
+            entry.replace,
+            regex=entry.regex,
+            case_sensitive=entry.case_sensitive,
+        )
+
+    def _clear_history(self) -> None:
+        self.regex_store.clear_history()
+        self._refresh_history_combo()
+
+    def _record_history(
+        self,
+        find: str,
+        replace: str,
+        *,
+        regex: bool,
+        case_sensitive: bool,
+    ) -> None:
+        if not find:
+            return
+        self.regex_store.add_history(
+            find=find,
+            replace=replace,
+            regex=regex,
+            case_sensitive=case_sensitive,
+        )
+        self._refresh_history_combo()
 
     # ------------------------------------------------------------------
     # Hilfsfunktionen für Muster & Ersetzung (Text & Regex)
@@ -226,6 +541,13 @@ class SearchReplaceDialog(QDialog):
         if pattern is None:
             return False
 
+        self._record_history(
+            query,
+            self.local_replace.text(),
+            regex=self.local_regex.isChecked(),
+            case_sensitive=self.local_case.isChecked(),
+        )
+
         text = self.editor.toPlainText()
         cursor = self.editor.textCursor()
         start_pos = cursor.selectionEnd()
@@ -261,6 +583,13 @@ class SearchReplaceDialog(QDialog):
         )
         if pattern is None:
             return
+
+        self._record_history(
+            query,
+            self.local_replace.text(),
+            regex=use_regex,
+            case_sensitive=self.local_case.isChecked(),
+        )
 
         cursor = self.editor.textCursor()
         selected = cursor.selectedText().replace("\u2029", "\n")
@@ -299,6 +628,13 @@ class SearchReplaceDialog(QDialog):
         )
         if pattern is None:
             return
+
+        self._record_history(
+            query,
+            self.local_replace.text(),
+            regex=use_regex,
+            case_sensitive=self.local_case.isChecked(),
+        )
 
         text = self.editor.toPlainText()
         repl = self._build_replacer(self.local_replace.text(), use_regex)
@@ -340,6 +676,13 @@ class SearchReplaceDialog(QDialog):
         )
         if pattern is None:
             return
+
+        self._record_history(
+            query,
+            self.proj_replace.text(),
+            regex=self.proj_regex.isChecked(),
+            case_sensitive=self.proj_case.isChecked(),
+        )
 
         self._save_current()
         total_hits = 0
@@ -406,6 +749,12 @@ class SearchReplaceDialog(QDialog):
             return
 
         self._save_current()
+        self._record_history(
+            query,
+            replacement,
+            regex=use_regex,
+            case_sensitive=self.proj_case.isChecked(),
+        )
         repl = self._build_replacer(replacement, use_regex)
         total_replaced = 0
         files_changed = 0
