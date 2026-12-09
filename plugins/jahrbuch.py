@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 PLUGIN_META = {
     "name": "Jahrbuch & Sammelband",
-    "version": "1.1",
+    "version": "1.2",
     "category": "Werkzeuge",
     "modes": ["publication"],
     "description": (
@@ -98,7 +98,26 @@ _RE_KORRESP = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
-_RE_IMG_LINE = re.compile(r"^!\[(.*?)\]\(([^)]+)\)\s*$")
+_RE_IMPRESSUM = re.compile(
+    r"^:::\s*impressum\s*\n(.*?)\n:::\s*$",
+    re.MULTILINE | re.DOTALL,
+)
+
+_RE_NACH_AUTOREN = re.compile(
+    r"^:::\s*nach_autoren\s*\n(.*?)\n:::\s*$",
+    re.MULTILINE | re.DOTALL,
+)
+
+_RE_UMFLUSS = re.compile(
+    r"^:::\s*umfluss(?:\s*\{([^}]*)\})?\s*\n(.*?)\n:::\s*$",
+    re.MULTILINE | re.DOTALL,
+)
+
+_RE_VFILL = re.compile(r"^[ \t]*\\vfill[ \t]*$", re.MULTILINE)
+_RE_HFILL = re.compile(r"\\hfill(?![A-Za-z])")
+_RE_DOTFILL = re.compile(r"\\dotfill(?![A-Za-z])")
+
+_RE_IMG_LINE = re.compile(r"^!\[(.*?)\]\(([^)]+)\)(?:\s*\{[^}]*\})?\s*$")
 
 
 def _parse_kv_lines(body: str) -> dict[str, str]:
@@ -110,28 +129,56 @@ def _parse_kv_lines(body: str) -> dict[str, str]:
     return data
 
 
+def _parse_autor_sort_lines(body: str) -> tuple[bool, list[str]]:
+    """Liest alle autor_sort-Zeilen aus einem ::: beitrag-Block."""
+    has_key = False
+    entries: list[str] = []
+    for line in body.splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            if k.strip().lower() == "autor_sort":
+                has_key = True
+                for part in v.split(";"):
+                    val = part.strip()
+                    if val:
+                        entries.append(val)
+    return has_key, entries
+
+
 def _convert_beitrag_typst(match: re.Match) -> str:
-    data = _parse_kv_lines(match.group(1))
+    body = match.group(1)
+    data = _parse_kv_lines(body)
+    has_sort_key, sort_entries = _parse_autor_sort_lines(body)
+
     rubrik = _typst_str(data.get("rubrik", "Aufsätze"))
     autor = _typst_str(data.get("autor", ""))
-    autor_sort = _typst_str(data.get("autor_sort", autor))
     ort = _typst_str(data.get("ort", ""))
     titel = _typst_str(data.get("titel", ""))
     untertitel = _typst_str(data.get("untertitel", ""))
+
+    if has_sort_key:
+        if sort_entries:
+            items = ", ".join(f'"{_typst_str(s)}"' for s in sort_entries)
+            autor_sort_typst = f"({items},)"
+        else:
+            autor_sort_typst = "()"
+    elif autor:
+        autor_sort_typst = f'("{autor}",)'
+    else:
+        autor_sort_typst = "()"
 
     return (
         "```=typst\n"
         "#beitrag(\n"
         f'  rubrik: "{rubrik}",\n'
         f'  autor: "{autor}",\n'
-        f'  autor_sort: "{autor_sort}",\n'
+        f"  autor_sort: {autor_sort_typst},\n"
         f'  ort: "{ort}",\n'
         f'  titel: "{titel}",\n'
         f'  untertitel: "{untertitel}",\n'
         ")\n"
         "```"
     )
-
 
 def _convert_beitrag_fallback(match: re.Match) -> str:
     data = _parse_kv_lines(match.group(1))
@@ -233,6 +280,92 @@ def _convert_korresp_fallback(match: re.Match) -> str:
     if not lines:
         return ""
     return "*Korrespondenzanschrift:*\\\n" + "\\\n".join(lines)
+    
+def _convert_impressum_typst(match: re.Match) -> str:
+    body = match.group(1).strip()
+    if not body:
+        return ""
+    return (
+        "```=typst\n"
+        "#metadata[\n"
+        "```\n\n"
+        f"{body}\n\n"
+        "```=typst\n"
+        "] <jb-impressum>\n"
+        "```"
+    )
+
+def _convert_nach_autoren_typst(match: re.Match) -> str:
+    body = match.group(1).strip()
+    if not body:
+        return ""
+    return (
+        "```=typst\n"
+        "#metadata[\n"
+        "```\n\n"
+        f"{body}\n\n"
+        "```=typst\n"
+        "] <jb-nach-autoren>\n"
+        "```"
+    )
+    
+def _parse_umfluss(match: re.Match):
+    attrs_raw = match.group(1) or ""
+    body = match.group(2)
+
+    breite = "3.8cm"
+    seite = "left"
+    rahmen = "true"
+    versatz = "0.22em"
+
+    m_v = re.search(r"versatz\s*=\s*(-?[0-9.]+(?:em|pt|mm|cm))", attrs_raw)
+    if m_v:
+        versatz = m_v.group(1)
+    m_b = re.search(r"breite\s*=\s*([0-9.]+(?:cm|mm|pt|%))", attrs_raw)
+    if m_b:
+        breite = m_b.group(1)
+    if re.search(r"seite\s*=\s*(?:rechts|right)", attrs_raw, re.IGNORECASE):
+        seite = "right"
+    if re.search(r"rahmen\s*=\s*false", attrs_raw, re.IGNORECASE):
+        rahmen = "false"
+
+    img_path = ""
+    img_alt = ""
+    rest_lines: list[str] = []
+    for line in body.splitlines():
+        if not img_path:
+            m_img = _RE_IMG_LINE.match(line.strip())
+            if m_img:
+                img_alt = m_img.group(1).strip()
+                img_path = m_img.group(2).strip()
+                continue
+        rest_lines.append(line)
+
+    text_body = "\n".join(rest_lines).strip()
+    return img_path, img_alt, text_body, breite, seite, rahmen, versatz
+
+
+def _convert_umfluss_typst(match: re.Match) -> str:
+    img_path, _alt, text_body, breite, seite, rahmen, versatz = _parse_umfluss(match)
+    if not img_path:
+        return match.group(0)
+    return (
+        "\n\n```=typst\n"
+        f'#umfluss("{_typst_str(img_path)}", breite: {breite}, seite: {seite}, rahmen: {rahmen}, versatz: {versatz})[\n'
+        "```\n\n"
+        f"{text_body}\n\n"
+        "```=typst\n"
+        "]\n"
+        "```\n\n"
+    )
+
+
+def _convert_umfluss_fallback(match: re.Match) -> str:
+    img_path, img_alt, text_body, breite, seite, _rahmen, _versatz = _parse_umfluss(match)
+    if not img_path:
+        return match.group(0)
+    cls = ".rechts" if seite == "right" else ".links"
+    return f"![{img_alt}]({img_path}){{{cls} width={breite}}}\n\n{text_body}"
 
 
 def preprocess_jahrbuch_djot(djot_text: str, options: Any = None) -> str:
@@ -241,10 +374,20 @@ def preprocess_jahrbuch_djot(djot_text: str, options: Any = None) -> str:
         text = _RE_BEITRAG.sub(_convert_beitrag_typst, djot_text)
         text = _RE_BILDREIHE.sub(_convert_bildreihe_typst, text)
         text = _RE_KORRESP.sub(_convert_korresp_typst, text)
+        text = _RE_IMPRESSUM.sub(_convert_impressum_typst, text)
+        text = _RE_NACH_AUTOREN.sub(_convert_nach_autoren_typst, text)
+        text = _RE_UMFLUSS.sub(_convert_umfluss_typst, text)
+        text = _RE_VFILL.sub("\n\n```=typst\n#v(1fr)\n```\n\n", text)
+        text = _RE_HFILL.sub("`#h(1fr)`{=typst}", text)
+        text = _RE_DOTFILL.sub("`#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)`{=typst}", text)
         return text
     text = _RE_BEITRAG.sub(_convert_beitrag_fallback, djot_text)
     text = _RE_BILDREIHE.sub(_convert_bildreihe_fallback, text)
     text = _RE_KORRESP.sub(_convert_korresp_fallback, text)
+    text = _RE_UMFLUSS.sub(_convert_umfluss_fallback, text)
+    text = _RE_VFILL.sub("", text)
+    text = _RE_HFILL.sub(" — ", text)
+    text = _RE_DOTFILL.sub(" … ", text)
     return text
 
 
@@ -731,6 +874,75 @@ def register(ctx) -> None:
         )
         ctx.insert_text(snippet)
         ctx.show_status("Bildreihe eingefügt.")
+        
+    def _insert_umfluss():
+        proj_root = None
+        if ctx.project is not None:
+            proj_root = Path(getattr(ctx.project, "root_dir", getattr(ctx.project, "root", "")))
+
+        start_dir = ""
+        if proj_root:
+            bilder_dir = proj_root / "bilder"
+            start_dir = str(bilder_dir if bilder_dir.exists() else proj_root)
+
+        path, _ = QFileDialog.getOpenFileName(
+            ctx.window,
+            "Bild für Textumfluss wählen",
+            start_dir,
+            "Bilder (*.png *.jpg *.jpeg *.svg);;Alle Dateien (*)",
+        )
+        if path:
+            p = Path(path)
+            if proj_root:
+                try:
+                    p = p.relative_to(proj_root)
+                except ValueError:
+                    pass
+            img_ref = str(p).replace("\\", "/")
+        else:
+            img_ref = "bilder/bild.jpg"
+
+        sel = (ctx.get_selection() or "").strip()
+        body = sel if sel else "Hier den Text einfügen, der das Bild umfließen soll."
+
+        snippet = (
+            "::: umfluss {breite=3.8cm}\n"
+            f"![]({img_ref})\n\n"
+            f"{body}\n"
+            ":::\n"
+        )
+        if sel:
+            ctx.replace_selection(snippet)
+        else:
+            ctx.insert_text(snippet)
+        ctx.show_status("Umflossenes Bild eingefügt.")
+        
+    def _insert_impressum():
+        sel = (ctx.get_selection() or "").strip()
+        body = sel if sel else (
+            "Herausgegeben von …\\\n"
+            "Kontakt: …\n\n"
+            "\\vfill\n\n"
+            "Redaktion: …\\\n"
+            "ISSN …\\\n"
+            "ISBN …"
+        )
+        snippet = f"::: impressum\n{body}\n:::\n"
+        if sel:
+            ctx.replace_selection(snippet)
+        else:
+            ctx.insert_text(snippet)
+        ctx.show_status("Impressum-Block eingefügt.")
+
+    def _insert_nach_autoren():
+        sel = (ctx.get_selection() or "").strip()
+        body = sel if sel else "*Zur Information*\\\nHier den Hinweistext einfügen."
+        snippet = f"::: nach_autoren\n{body}\n:::\n"
+        if sel:
+            ctx.replace_selection(snippet)
+        else:
+            ctx.insert_text(snippet)
+        ctx.show_status("Infoblock nach Autorenverzeichnis eingefügt.")
 
     ctx.add_command(
         title="Jahrbuch: Reihen- & Band-Einstellungen…",
@@ -751,4 +963,19 @@ def register(ctx) -> None:
         title="Jahrbuch: LaTeX-Beitrag (.tex) importieren…",
         callback=lambda: _import_jahrbuch_latex(ctx),
         keywords="jahrbuch latex tex import",
+    )
+    ctx.add_command(
+        title="Jahrbuch: Umflossenes Bild einfügen…",
+        callback=_insert_umfluss,
+        keywords="jahrbuch buch bild umfluss wrap rezension cover links rechts",
+    )
+    ctx.add_command(
+        title="Jahrbuch: Impressum-Block einfügen",
+        callback=_insert_impressum,
+        keywords="jahrbuch impressum titelei seite 4 logo",
+    )
+    ctx.add_command(
+        title="Jahrbuch: Infoblock nach Autorenverzeichnis einfügen",
+        callback=_insert_nach_autoren,
+        keywords="jahrbuch info hinweis box nach autorenverzeichnis",
     )
