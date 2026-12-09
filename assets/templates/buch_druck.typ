@@ -179,8 +179,6 @@
 }
 
 // Überschriften sauber gliedern (sticky am Folgeabsatz; bei kapitelweisen Endnoten erst Kapitel abschließen)
-#show heading: set block(sticky: true)
-
 #show heading: set align(left)
 #show heading: set text(weight: "bold")
 #show heading: set par(first-line-indent: 0pt, justify: false)
@@ -223,27 +221,29 @@
   it
 }
 
+// Hilfsfunktion für manuelle Zeilenumbrüche per "\" (z. B. "Köthen\2026" oder lange Titel)
+#let _zeilen(txt) = txt.split("\\").map(s => s.trim()).join(linebreak())
+
 // Optionales Titelblatt (gesteuert über "Mit Vorspann / Titelei" im Export-Dialog)
 #if show_frontmatter and book_title != "" {
   set page(numbering: none)
+  set par(first-line-indent: 0pt, justify: false)
   v(24%)
   align(center)[
     #if book_author != "" [
-      #text(size: 1.15em, tracking: 0.08em, book_author)
+      #text(size: 1.15em, tracking: 0.08em)[#_zeilen(book_author)]
       #v(0.9em)
     ]
-    #text(size: 2.0em, weight: "bold", book_title)
+    #text(size: 2.0em, weight: "bold")[#_zeilen(book_title)]
     #if book_subtitle != "" [
       #v(0.55em)
-      #text(size: 1.2em, style: "italic", fill: luma(60), book_subtitle)
+      #text(size: 1.2em, style: "italic", fill: luma(60))[#_zeilen(book_subtitle)]
     ]
   ]
   if book_imprint != "" {
     v(1fr)
     align(center)[
-      #text(size: 1.0em, tracking: 0.04em)[
-        #book_imprint.split("\\").map(s => s.trim()).join(linebreak())
-      ]
+      #text(size: 1.0em, tracking: 0.04em)[#_zeilen(book_imprint)]
     ]
     v(6mm)
   }
