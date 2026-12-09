@@ -180,17 +180,17 @@
 #show heading: set block(sticky: true)
 
 #show heading.where(level: 1): set text(size: 14pt)
-#show heading.where(level: 1): set block(above: 1.6em, below: 0.95em)
+#show heading.where(level: 1): set block(above: 1.6em, below: 1.05em)
 #show heading.where(level: 1): it => {
   start_rechts()
   it
 }
 
 #show heading.where(level: 2): set text(size: 12pt)
-#show heading.where(level: 2): set block(above: 1.4em, below: 0.75em)
+#show heading.where(level: 2): set block(above: 1.4em, below: 0.85em)
 
 #show heading.where(level: 3): set text(size: 10pt)
-#show heading.where(level: 3): set block(above: 1.1em, below: 0.55em)
+#show heading.where(level: 3): set block(above: 1.4em, below: 0.85em)
 
 // -----------------------------------------------------------------------------
 // 4. Abbildungen & Tabellen (0.4pt-Rahmen, kursive Abb.-Unterschrift)
@@ -238,29 +238,73 @@
       for el in items.filter(x => x.value.rubrik == r) {
         let m = el.value
         let p = counter(page).at(el.location()).first()
-        block(breakable: false, below: 0.65em)[
-          #set par(first-line-indent: 0pt, justify: false)
-          #if m.autor != "" [#text(size: 9.5pt, m.autor) \ ]
-          *#m.titel*#if m.untertitel != "" [ #m.untertitel]#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#p
+        block(breakable: false, below: 0.9em)[
+          #set text(size: 8.5pt)
+          #set par(first-line-indent: 0pt, justify: false, leading: 0.55em)
+          #if m.autor != "" [#emph(m.autor) \ ]
+          #jb_einzeilig(m.titel)#if m.untertitel != "" [#text(weight: "bold", size: 9.5pt)[ · ] #jb_einzeilig(m.untertitel)]#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#p
         ]
       }
       v(0.4cm)
     }
 
-    let autoren = items
-      .filter(x => x.value.autor != "")
-      .sorted(key: x => x.value.autor_sort)
+    let autoren_roh = ()
+    let gesehen = (:)
+
+    for el in items {
+      let m = el.value
+      let liste = if type(m.autor_sort) == array {
+        m.autor_sort
+      } else if type(m.autor_sort) == str and m.autor_sort != "" {
+        (m.autor_sort,)
+      } else {
+        ()
+      }
+
+      for eintrag in liste {
+        let teile = eintrag.split("|")
+        let name = teile.at(0).trim()
+        let ort = if teile.len() > 1 { teile.at(1).trim() } else { m.ort }
+        let key = lower(name)
+        if name != "" and not (key in gesehen) {
+          gesehen.insert(key, true)
+          autoren_roh.push((name: name, ort: ort))
+        }
+      }
+    }
+
+    let autoren = autoren_roh.sorted(key: x => lower(x.name))
 
     if autoren.len() > 0 {
       v(0.5cm)
       align(center, text(size: 12pt, weight: "bold")[Autorenverzeichnis])
       v(0.3cm)
-      for el in autoren {
-        block(breakable: false, below: 0.35em)[
-          #set par(first-line-indent: 0pt, justify: false)
-          #el.value.autor_sort#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#el.value.ort
+      align(center)[
+        #block(width: 80%)[
+          #set align(left)
+          #set text(size: 8.5pt)
+          #for a in autoren {
+            block(breakable: false, below: 0.35em)[
+              #set par(first-line-indent: 0pt, justify: false)
+              #a.name#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#a.ort
+            ]
+          }
         ]
-      }
+      ]
+    }
+	let info_blocks = query(<jb-nach-autoren>)
+    for el in info_blocks {
+      v(0.7cm)
+      block(
+        width: 100%,
+        stroke: 0.45pt + cmyk_black,
+        inset: (x: 8pt, y: 7pt),
+        breakable: false,
+      )[
+        #set text(size: 8.5pt, fill: cmyk_black)
+        #set par(first-line-indent: 0pt, justify: true, leading: 0.55em, spacing: 0.45em)
+        #el.value
+      ]
     }
   } else if show_toc {
     outline(indent: auto, title: if doc_lang == "de" { "Inhaltsverzeichnis" } else { "Contents" })
@@ -275,7 +319,7 @@
   v(30%)
   align(center)[
     #set par(first-line-indent: 0pt, justify: false)
-    #text(size: 14pt, weight: "bold", series_title)
+    #text(size: 14pt, weight: "bold")[#jb_zeilen(series_title)]
   ]
   pagebreak()
 
@@ -292,10 +336,10 @@
     ] else [
       #v(3.2cm)
     ]
-    #text(size: 16pt, weight: "bold", series_title)
+    #text(size: 16pt, weight: "bold")[#jb_zeilen(series_title)]
     #if book_subtitle != "" [
       #v(0.45cm)
-      #text(size: 11.5pt, book_subtitle)
+      #text(size: 11.5pt)[#jb_zeilen(book_subtitle)]
     ]
     #if band_nr != "" or band_jahr != "" [
       #v(0.8cm)
@@ -305,26 +349,37 @@
         #if band_jahr != "" [#band_jahr]
       ]
     ]
-    #if book_editor != "" [
-      #v(2.2cm)
-      #book_editor
-    ]
     #v(1fr)
-    #if book_imprint != "" [#book_imprint] else if band_jahr != "" [#band_jahr]
+    #if book_editor != "" [
+      #jb_zeilen(book_editor)
+      #v(0.5cm)
+      #line(length: 60%, stroke: 0.4pt + cmyk_black)
+      #v(0.5cm)
+    ]
+    #if book_imprint != "" [#jb_zeilen(book_imprint)] else if band_jahr != "" [#band_jahr]
   ]
   pagebreak()
 
-  // S. 4: Impressum
-  {
+  // S. 4: Impressum (bevorzugt ::: impressum aus dem Manuskript, sonst projekt.yaml)
+  context {
+    let imp_blocks = query(<jb-impressum>)
     set text(size: 9pt)
-    set par(first-line-indent: 0pt, justify: false, leading: 0.6em)
-    v(1fr)
-    if publisher_info != "" [
-      #publisher_info.replace("\\n", "\n")
-      #v(0.8em)
-    ]
-    if band_issn != "" [ISSN #band_issn \ ]
-    if band_isbn != "" [ISBN #band_isbn]
+    set par(first-line-indent: 0pt, justify: false, leading: 0.6em, spacing: 0.55em)
+    // Logos im Impressum ohne Abbildungsrahmen & ohne Abb.-Zähler
+    show figure: it => it.body
+    if imp_blocks.len() > 0 {
+      for el in imp_blocks {
+        el.value
+      }
+    } else {
+      v(1fr)
+      if publisher_info != "" [
+        #publisher_info.replace("\\n", "\n")
+        #v(0.8em)
+      ]
+      if band_issn != "" [ISSN #band_issn \ ]
+      if band_isbn != "" [ISBN #band_isbn]
+    }
   }
   pagebreak()
 
