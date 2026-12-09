@@ -728,7 +728,7 @@ def _import_jahrbuch_latex(ctx) -> None:
         lambda m: _FRAC_MAP.get((m.group(1), m.group(2)), f"{m.group(1)}/{m.group(2)}"),
         tex,
     )
-    tex = re.sub(r"\\hypertarget\{[^}]*\}\{%?\s*", "", tex)
+    #tex = re.sub(r"\\hypertarget\{[^}]*\}\{%?\s*", "", tex)
     tex = re.sub(r"\\texorpdfstring\{(?:\\textbf\{)?([^}]*)\}?\}\{[^}]*\}", r"\1", tex)
 
     # 6. Pandoc: LaTeX -> Djot
@@ -746,9 +746,12 @@ def _import_jahrbuch_latex(ctx) -> None:
             capture_output=True,
             text=True,
             encoding="utf-8",
-            check=True,
+            errors="replace",
             creationflags=creationflags,
         )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or f"Exit-Code {proc.returncode}").strip()
+            raise RuntimeError(err)
         djot = proc.stdout
     except Exception as exc:
         QMessageBox.warning(ctx.window, "Pandoc-Fehler", f"Konvertierung fehlgeschlagen:\n{exc}")
