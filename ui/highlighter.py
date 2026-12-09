@@ -10,9 +10,9 @@ from core.themes import BUILTIN_THEMES, Theme
 
 _WORD_RE = re.compile(r"[A-Za-zÄÖÜäöüßÀ-ÖØ-öø-ÿ'-]{2,}")
 _LANG_SPAN_RE = re.compile(r"\[([^\]]+)\]\{[^}]*\blang=([A-Za-z_-]+)[^}]*\}")
-_SKIP_SPAN_RE = re.compile(
-    r"(\{%.*?%\}|`[^`]+`|\[\^[^\]]+\]:?|\[@[^\]]+\]|\]\([^)]+\)|\{[^}]*\})"
-)
+_SKIP_SPAN_RE = re.compile(r"(\{%.*?%\}|`[^`]+`|\[\^[^\]]+\]:?|\[@[^\]]+\]|\]\([^)]+\)|\{[^}]*\}|\\(?:vfill|hfill|dotfill)(?![A-Za-z]))")
+
+
 _RAW_FENCE_START_RE = re.compile(r"^`{3,}\s*=")
 
 # Block-Zustände für mehrzeilige Code- und Roh-Export-Blöcke
@@ -110,6 +110,7 @@ class DjotHighlighter(QSyntaxHighlighter):
         self._re_cite = QRegularExpression(r"(\[)(@[^\]\n]+)(\])")
         self._re_image = QRegularExpression(r"(!\[)([^\]\n]*)(\])(\([^\)\n]+\)(?:\{[^}\n]*\})?)")
         self._re_attr_span = QRegularExpression(r"(?<!!)(\[)(?!\^|@)([^\]\n]+)(\])(\{[^}\n]+\})")
+        self._re_layout_cmd = QRegularExpression(r"\\(?:vfill|hfill|dotfill)(?![A-Za-z])")
 
         self._build_rules()
         self._attach_to_editor(document)
@@ -638,6 +639,16 @@ class DjotHighlighter(QSyntaxHighlighter):
                 self.setFormat(m.capturedStart(2), m.capturedLength(2), self.cite_quiet_fmt)
                 self.setFormat(m.capturedStart(3), m.capturedLength(3), self.quiet_sup_marker_fmt)
 
+        # 8b. Layout-Befehle (\vfill, \hfill, \dotfill) – aktiv fett in Container-Farbe, inaktiv beruhigt
+        it = self._re_layout_cmd.globalMatch(text)
+        while it.hasNext():
+            m = it.next()
+            self.setFormat(
+                m.capturedStart(),
+                m.capturedLength(),
+                self.div_active_fmt if is_active else self.div_quiet_fmt,
+            )
+        
         # 9. Einfache Zusatzregeln (geschützte Leerzeichen)
         for regex, fmt in self.simple_rules:
             it = regex.globalMatch(text)
