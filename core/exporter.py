@@ -598,6 +598,18 @@ def _register_icml_custom_styles(icml_path: Path) -> None:
         icml_path.write_text(xml, encoding="utf-8")
 
 
+_RE_FENCED_CODE = re.compile(r"(^`{3,}.*?^`{3,}\s*$)", re.MULTILINE | re.DOTALL)
+_RE_FOOTNOTE_LABEL = re.compile(r"(?<!\\)\[\^([^\]\n]+)\]")
+
+
+def _prefix_chapter_footnotes(body: str, prefix: str) -> str:
+    """Macht Fußnoten-Labels ([^1], [^1]:) pro Kapitel eindeutig, damit sie beim Projekt-Export nicht kollidieren."""
+    parts = _RE_FENCED_CODE.split(body)
+    for i in range(0, len(parts), 2):
+        parts[i] = _RE_FOOTNOTE_LABEL.sub(rf"[^{prefix}\1]", parts[i])
+    return "".join(parts)
+
+
 class Exporter:
     """Zentrale Export- und Import-Engine für Pandoc & Typst."""
 
@@ -713,7 +725,11 @@ class Exporter:
 
     @staticmethod
     def merge_chapters_djot(chapters: list[tuple[str, str]]) -> str:
-        return "\n\n".join(body for _title, body in chapters if body)
+        merged: list[str] = []
+        for idx, (_title, body) in enumerate(chapters, start=1):
+            if body:
+                merged.append(_prefix_chapter_footnotes(body, f"k{idx}_"))
+        return "\n\n".join(merged)
 
     # ------------------------------------------------------------------
     # Haupt-Export-Dispatcher (inkl. Plugin-API v2.1 Hooks)
