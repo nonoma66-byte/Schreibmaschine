@@ -5,6 +5,12 @@
 // und bietet auch in Standard-Buchvorlagen einen sauberen neutralen Fallback.
 // =============================================================================
 
+#import "@preview/wrap-it:0.1.1": wrap-content
+
+// Wandelt "\" in echte Zeilenumbrüche (für Titelblatt & Beitragskopf) bzw. Leerzeichen (für Verzeichnisse)
+#let jb_zeilen(txt) = txt.split("\\").map(s => s.trim()).join(linebreak())
+#let jb_einzeilig(txt) = txt.split("\\").map(s => s.trim()).filter(s => s != "").join(" ")
+
 #let cmyk_black = cmyk(0%, 0%, 0%, 100%)
 
 // -----------------------------------------------------------------------------
@@ -37,7 +43,7 @@
 #let beitrag(
   rubrik: "Aufsätze",
   autor: "",
-  autor_sort: "",
+  autor_sort: auto,
   ort: "",
   titel: "",
   untertitel: "",
@@ -68,31 +74,43 @@
   counter(figure.where(kind: image)).update(0)
   counter(figure.where(kind: table)).update(0)
 
+  let _autoren_sort = if autor_sort == auto {
+    if autor != "" { (autor,) } else { () }
+  } else if type(autor_sort) == array {
+    autor_sort.filter(s => s != "")
+  } else if type(autor_sort) == str and autor_sort != "" {
+    (autor_sort,)
+  } else {
+    ()
+  }
+
   // Unsichtbare Metadaten für gruppiertes Inhalts- & Autorenverzeichnis
   [#metadata((
     rubrik: rubrik,
     autor: autor,
-    autor_sort: if autor_sort != "" { autor_sort } else { autor },
+    autor_sort: _autoren_sort,
     ort: ort,
     titel: titel,
     untertitel: untertitel,
   )) <jb-beitrag>]
 
   // Laufender Reihenkopf + Trennlinie + Rubrik
-  let kopfzeile = if _reihe != "" {
-    _reihe + if _band != "" { " " + _band } else { "" } + if _jahr != "" { " (" + _jahr + ")" } else { "" }
+  let _reihe_clean = jb_einzeilig(_reihe)
+  let kopfzeile = if _reihe_clean != "" {
+    _reihe_clean + if _band != "" { " " + _band } else { "" } + if _jahr != "" { " (" + _jahr + ")" } else { "" }
   } else {
     ""
   }
 
   if kopfzeile != "" or rubrik != "" {
     align(center)[
+	  #set text(size: 9.5pt)
       #set par(first-line-indent: 0pt, justify: false)
       #if kopfzeile != "" [
         #kopfzeile
-        #v(-0.4em)
+        #v(-0.1em)
         #line(length: 100%, stroke: 0.4pt + cmyk_black)
-        #v(0.2em)
+        #v(-0.1em)
       ]
       #if rubrik != "" [
         #smallcaps(rubrik)
@@ -106,11 +124,11 @@
     #align(center)[
       #set par(first-line-indent: 0pt, justify: false)
       #if titel != "" [
-        #text(size: 14pt, weight: "bold", titel)
+        #text(size: 14pt, weight: "bold", jb_zeilen(titel))
       ]
       #if untertitel != "" [
         #v(0.35em)
-        #text(size: 12pt, weight: "bold", untertitel)
+        #text(size: 12pt, weight: "bold", jb_zeilen(untertitel))
       ]
       #if autor != "" [
         #v(0.55em)
@@ -191,6 +209,36 @@
       }),
     ),
   )
+}
+
+// Textumflossenes Bild (z. B. Buchcover bei Rezensionen, bündig zur Textoberkante)
+#let umfluss(
+  pfad,
+  body,
+  breite: 3.8cm,
+  seite: left,
+  abstand: 4.5mm,
+  rahmen: true,
+  versatz: 0.22em,
+  oben: 0.62em,
+  unten: 0pt,
+) = {
+  let img = image(_clean_path(pfad), width: breite)
+  let framed = if rahmen {
+    box(stroke: 0.4pt + cmyk_black, inset: 0pt, outset: 0pt, img)
+  } else {
+    img
+  }
+  parbreak()
+  block(width: 100%, above: oben, below: 0.62em)[
+    #wrap-content(
+      pad(top: versatz, bottom: unten, framed),
+      body,
+      align: top + seite,
+      column-gutter: abstand,
+      row-gutter: 0.35em,
+    )
+  ]
 }
 
 // -----------------------------------------------------------------------------
