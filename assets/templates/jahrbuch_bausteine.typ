@@ -6,6 +6,7 @@
 // =============================================================================
 
 #import "@preview/wrap-it:0.1.1": wrap-content
+#import "image_style.typ": no-frame, frame-box
 
 // Wandelt "\" in echte Zeilenumbrüche (für Titelblatt & Beitragskopf) bzw. Leerzeichen (für Verzeichnisse)
 #let jb_zeilen(txt) = txt.split("\\").map(s => s.trim()).join(linebreak())
@@ -151,25 +152,30 @@
   ]
 ]
 
-// Einzelbild: #bild("bilder/x.jpg", [Beschreibung], quelle: [Quelle: ...], width: 80%)
+// Einzelbild: #bild("bilder/x.jpg", [Beschreibung], quelle: [Quelle: ...], width: 80%, rahmen: true)
 #let bild(
   pfad,
   beschreibung,
   quelle: none,
   width: 100%,
+  rahmen: true,
   placement: auto,
 ) = {
+  let body_img = image(_clean_path(pfad), width: width)
   figure(
     placement: placement,
     kind: image,
     supplement: [Abb.],
     caption: _cap_mit_quelle(beschreibung, quelle),
-    image(_clean_path(pfad), width: width),
+    if rahmen {
+      body_img
+    } else {
+      [#state("sm-no-frame", false).update(true)#body_img#state("sm-no-frame", false).update(false)]
+    },
   )
 }
 
 // Mehrere Bilder nebeneinander auf gleicher Höhe mit optionalen (a)/(b)/(c)-Untertiteln
-// Aufruf: #bildreihe((("a.jpg", "Text A"), ("b.jpg", "Text B")), [Gesamt], quelle: [...])
 #let bildreihe(
   eintraege,
   beschreibung,
@@ -177,37 +183,39 @@
   hoehe: 4.5cm,
   abstand: 3.5mm,
   buchstaben: true,
+  rahmen: true,
   placement: auto,
 ) = {
   let labels = ("a", "b", "c", "d", "e", "f")
   let cols = range(eintraege.len()).map(_ => 1fr)
+  let body_grid = grid(
+    columns: cols,
+    column-gutter: abstand,
+    align: top + center,
+    ..eintraege.enumerate().map(((i, item)) => {
+      let pfad = if type(item) == array { item.at(0) } else { item }
+      let sub = if type(item) == array and item.len() > 1 { item.at(1) } else { "" }
+      let prefix = if buchstaben and i < labels.len() { "(" + labels.at(i) + ") " } else { "" }
+
+      stack(
+        dir: ttb,
+        spacing: 3pt,
+        align(center, image(_clean_path(pfad), height: hoehe)),
+        if sub != "" or buchstaben [
+          #set text(size: 8pt, style: "italic")
+          #set par(justify: false, first-line-indent: 0pt, leading: 0.45em)
+          #align(center)[#prefix#if type(sub) == str { jb_zeilen(sub) } else { sub }]
+        ],
+      )
+    }),
+  )
 
   figure(
     placement: placement,
     kind: image,
     supplement: [Abb.],
     caption: _cap_mit_quelle(beschreibung, quelle),
-    grid(
-      columns: cols,
-      column-gutter: abstand,
-      align: top + center,
-      ..eintraege.enumerate().map(((i, item)) => {
-        let pfad = if type(item) == array { item.at(0) } else { item }
-        let sub = if type(item) == array and item.len() > 1 { item.at(1) } else { "" }
-        let prefix = if buchstaben and i < labels.len() { "(" + labels.at(i) + ") " } else { "" }
-
-        stack(
-          dir: ttb,
-          spacing: 3pt,
-          image(_clean_path(pfad), height: hoehe),
-          if sub != "" or buchstaben [
-            #set text(size: 8pt, style: "italic")
-            #set par(justify: false, first-line-indent: 0pt, leading: 0.45em)
-            #align(center)[#prefix#sub]
-          ],
-        )
-      }),
-    ),
+    if rahmen { body_grid } else { no-frame(body_grid) },
   )
 }
 
@@ -223,11 +231,11 @@
   oben: 0.62em,
   unten: 0pt,
 ) = {
-  let img = image(_clean_path(pfad), width: breite)
+  let raw_img = no-frame(image(_clean_path(pfad), width: breite))
   let framed = if rahmen {
-    box(stroke: 0.4pt + cmyk_black, inset: 0pt, outset: 0pt, img)
+    frame-box(raw_img, stroke_col: cmyk_black)
   } else {
-    img
+    raw_img
   }
   parbreak()
   block(width: 100%, above: oben, below: 0.62em)[
@@ -240,7 +248,6 @@
     )
   ]
 }
-
 // -----------------------------------------------------------------------------
 // 5. Korrespondenzanschrift am Beitragsende
 // -----------------------------------------------------------------------------

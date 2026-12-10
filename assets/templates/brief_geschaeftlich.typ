@@ -30,6 +30,8 @@
 
 #import "table_style.typ": apply-table-style
 #show: apply-table-style
+#import "image_style.typ": apply-image-style
+#show: doc => apply-image-style(doc, default_frame: true)
 
 #set page(
   paper: "a4",

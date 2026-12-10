@@ -21,10 +21,13 @@
 // @param start_page        | int(1..9999) | Startseitenzahl | default=1 | group=Kopf- & Fußzeile | hint=Erste Seitenzahl des Artikels (z. B. für Sammelband-Beiträge).
 // @param margin_top        | float(8..45) | Rand oben (mm) | default=25 | group=Seitenränder
 // @param margin_bottom     | float(8..45) | Rand unten (mm) | default=25 | group=Seitenränder
+// @param frame_images      | bool | Bilder fein rahmen (0,25 pt) | default=true | group=Typografie
 // =============================================================================
 
 #import "table_style.typ": apply-table-style
 #show: apply-table-style
+#import "image_style.typ": apply-image-style
+#show: doc => apply-image-style(doc, default_frame: true)
 
 // --- 1. Basis-Parameter (Export-Dialog + Artikel-Defaults, defensiv geparst) ---
 #let _in_int(key, fallback) = {
@@ -62,6 +65,7 @@
 #let par_style = sys.inputs.at("par_style", default: "halfskip")
 #let use_justify = sys.inputs.at("justify", default: "true") == "true"
 #let heading_numbering = sys.inputs.at("heading_numbering", default: "none")
+#let frame_images = sys.inputs.at("frame_images", default: "true") == "true"
 
 // Kopfzeile & Seitenzahl
 #let header_mode = sys.inputs.at("header_mode", default: "none")
@@ -355,6 +359,21 @@
   set text(size: 0.88em, fill: luma(70))
   set par(first-line-indent: 0pt, justify: false)
   it
+}
+
+#show figure.where(kind: image): it => {
+  if frame_images {
+    show image: img => context {
+      if state("sm-no-frame", false).get() {
+        img
+      } else {
+        box(stroke: 0.35pt + cmyk(0%, 0%, 0%, 100%), inset: 0pt, outset: 0.125pt, img)
+      }
+    }
+    it
+  } else {
+    it
+  }
 }
 
 // --- 8. Optionaler kompakter Artikel-Kopf (Seite 1, kein eigenes Deckblatt) ---

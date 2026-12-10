@@ -5,6 +5,8 @@
 // =============================================================================
 
 #import "table_style.typ": apply-table-style
+#import "image_style.typ": apply-image-style, no-frame
+#show: doc => apply-image-style(doc, default_frame: true)
 #import "jahrbuch_bausteine.typ": *
 
 // --- Basis- & Reihen-Metadaten (alle neutral vorbelegt) ---
@@ -206,14 +208,6 @@
   pad(x: 4mm, top: 2pt, align(center, it))
 }
 
-#show figure.where(kind: image): it => {
-  if frame_images {
-    show image: img => box(stroke: 0.4pt + cmyk_black, inset: 0pt, outset: 0pt, img)
-    it
-  } else {
-    it
-  }
-}
 
 // -----------------------------------------------------------------------------
 // 5. Hilfsfunktion: Gruppiertes Inhalts- & Autorenverzeichnis (mit Füllpunkten)
@@ -331,7 +325,7 @@
   align(center)[
     #set par(first-line-indent: 0pt, justify: false)
     #if signet_pfad != "" [
-      #image(signet_pfad, width: 32mm)
+      #no-frame[#image(signet_pfad, width: 32mm)]
       #v(1.2cm)
     ] else [
       #v(3.2cm)
@@ -369,7 +363,7 @@
     show figure: it => it.body
     if imp_blocks.len() > 0 {
       for el in imp_blocks {
-        el.value
+        no-frame[#el.value]
       }
     } else {
       v(1fr)
@@ -394,4 +388,13 @@
 // 7. Manuskript-Inhalt aus SchreibmaschinePY (Pandoc -> content.typ)
 //    Module aus ExportOptions.typst_imports werden automatisch vorangestellt.
 // -----------------------------------------------------------------------------
+// Alle Bilder im Manuskript (Einzelbilder, #bild, ::: bildreihe) fein mit 0,25 pt rahmen.
+// Signet (S. 3) und Logos im ::: impressum (S. 4) liegen davor und bleiben rahmenlos.
+#show image: img => context {
+  if frame_images and not state("sm-no-frame", false).get() {
+    box(stroke: 0.35pt + cmyk_black, inset: 0pt, outset: 0.125pt, img)
+  } else {
+    img
+  }
+}
 #include "content.typ"
