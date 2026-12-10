@@ -25,13 +25,13 @@ from PySide6.QtWidgets import (
 
 PLUGIN_META = {
     "name": "Jahrbuch & Sammelband",
-    "version": "1.2",
+    "version": "1.3",
     "category": "Werkzeuge",
     "modes": ["publication"],
     "description": (
-        "Beitragsköpfe (::: beitrag), 2er-/3er-Bildreihen (::: bildreihe), "
-        "Korrespondenzanschrift, Reihen-Einstellungen (projekt.yaml) und "
-        "LaTeX-Import (.tex -> .dj) für Jahrbücher und Sammelbände."
+        "Beitragsköpfe (::: beitrag), Korrespondenzanschrift, Impressum-/Infoblöcke, "
+        "Reihen-Einstellungen (projekt.yaml) und LaTeX-Import (.tex -> .dj) für "
+        "Jahrbücher und Sammelbände. (Bildreihen & Umfluss liegen jetzt in Bilder & Bildlayouts.)"
     ),
 }
 
@@ -80,16 +80,10 @@ def _is_jahrbuch_template(options: Any) -> bool:
 
 
 # -----------------------------------------------------------------------------
-# 1. Export-Preprocessor: ::: beitrag, ::: bildreihe, ::: korrespondenz
-#    Typst-Premiumpfad für pdf_book + sauberer Djot-Fallback für ePub/HTML/ODT
+# 1. Export-Preprocessor: ::: beitrag, ::: korrespondenz, ::: impressum, ::: nach_autoren
 # -----------------------------------------------------------------------------
 _RE_BEITRAG = re.compile(
     r"^:::\s*beitrag\s*\n(.*?)\n:::\s*$",
-    re.MULTILINE | re.DOTALL,
-)
-
-_RE_BILDREIHE = re.compile(
-    r"^:::\s*bildreihe(?:\s*\{([^}]*)\})?\s*\n(.*?)\n:::\s*$",
     re.MULTILINE | re.DOTALL,
 )
 
@@ -108,16 +102,9 @@ _RE_NACH_AUTOREN = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
-_RE_UMFLUSS = re.compile(
-    r"^:::\s*umfluss(?:\s*\{([^}]*)\})?\s*\n(.*?)\n:::\s*$",
-    re.MULTILINE | re.DOTALL,
-)
-
 _RE_VFILL = re.compile(r"^[ \t]*\\vfill[ \t]*$", re.MULTILINE)
 _RE_HFILL = re.compile(r"\\hfill(?![A-Za-z])")
 _RE_DOTFILL = re.compile(r"\\dotfill(?![A-Za-z])")
-
-_RE_IMG_LINE = re.compile(r"^!\[(.*?)\]\(([^)]+)\)(?:\s*\{[^}]*\})?\s*$")
 
 
 def _parse_kv_lines(body: str) -> dict[str, str]:
@@ -180,6 +167,7 @@ def _convert_beitrag_typst(match: re.Match) -> str:
         "```"
     )
 
+
 def _convert_beitrag_fallback(match: re.Match) -> str:
     data = _parse_kv_lines(match.group(1))
     lines: list[str] = []
@@ -195,78 +183,6 @@ def _convert_beitrag_fallback(match: re.Match) -> str:
     return "\n".join(lines).strip()
 
 
-def _parse_bildreihe(match: re.Match):
-    attrs_raw = match.group(1) or ""
-    body = match.group(2)
-
-    hoehe = "4.5cm"
-    buchstaben = "true"
-    m_h = re.search(r"hoehe\s*=\s*([0-9.]+(?:cm|mm|pt))", attrs_raw)
-    if m_h:
-        hoehe = m_h.group(1)
-    if re.search(r"buchstaben\s*=\s*false", attrs_raw, re.IGNORECASE):
-        buchstaben = "false"
-
-    images: list[tuple[str, str]] = []
-    text_lines: list[str] = []
-    quelle_lines: list[str] = []
-
-    for raw_line in body.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        m_img = _RE_IMG_LINE.match(line)
-        if m_img:
-            sub, path = m_img.group(1).strip(), m_img.group(2).strip()
-            images.append((path, sub))
-        elif re.match(r"^(Quellen?|Fotos?|Abbildungsnachweis)\s*:", line, re.IGNORECASE):
-            quelle_lines.append(line)
-        else:
-            text_lines.append(line)
-
-    return images, text_lines, quelle_lines, hoehe, buchstaben
-
-
-def _convert_bildreihe_typst(match: re.Match) -> str:
-    images, text_lines, quelle_lines, hoehe, buchstaben = _parse_bildreihe(match)
-    if not images:
-        return match.group(0)
-
-    eintraege = "\n".join(
-        f'    ("{_typst_str(p)}", "{_typst_str(s)}"),'
-        for p, s in images
-    )
-    cap_txt = _typst_markup("\n".join(text_lines))
-    quelle_txt = _typst_markup("\n".join(quelle_lines))
-    quelle_arg = f"  quelle: [{quelle_txt}],\n" if quelle_txt else ""
-
-    return (
-        "```=typst\n"
-        "#bildreihe(\n"
-        "  (\n"
-        f"{eintraege}\n"
-        "  ),\n"
-        f"  [{cap_txt}],\n"
-        f"{quelle_arg}"
-        f"  hoehe: {hoehe},\n"
-        f"  buchstaben: {buchstaben},\n"
-        ")\n"
-        "```"
-    )
-
-
-def _convert_bildreihe_fallback(match: re.Match) -> str:
-    images, text_lines, quelle_lines, _hoehe, _buchstaben = _parse_bildreihe(match)
-    if not images:
-        return match.group(0)
-    out = [f"![{sub}]({path})" for path, sub in images]
-    if text_lines:
-        out.append("\n_" + " ".join(text_lines) + "_")
-    if quelle_lines:
-        out.append(" ".join(quelle_lines))
-    return "\n\n".join(out)
-
-
 def _convert_korresp_typst(match: re.Match) -> str:
     lines = [ln.strip() for ln in match.group(1).splitlines() if ln.strip()]
     if not lines:
@@ -280,7 +196,8 @@ def _convert_korresp_fallback(match: re.Match) -> str:
     if not lines:
         return ""
     return "*Korrespondenzanschrift:*\\\n" + "\\\n".join(lines)
-    
+
+
 def _convert_impressum_typst(match: re.Match) -> str:
     body = match.group(1).strip()
     if not body:
@@ -295,6 +212,7 @@ def _convert_impressum_typst(match: re.Match) -> str:
         "```"
     )
 
+
 def _convert_nach_autoren_typst(match: re.Match) -> str:
     body = match.group(1).strip()
     if not body:
@@ -308,83 +226,21 @@ def _convert_nach_autoren_typst(match: re.Match) -> str:
         "] <jb-nach-autoren>\n"
         "```"
     )
-    
-def _parse_umfluss(match: re.Match):
-    attrs_raw = match.group(1) or ""
-    body = match.group(2)
-
-    breite = "3.8cm"
-    seite = "left"
-    rahmen = "true"
-    versatz = "0.22em"
-
-    m_v = re.search(r"versatz\s*=\s*(-?[0-9.]+(?:em|pt|mm|cm))", attrs_raw)
-    if m_v:
-        versatz = m_v.group(1)
-    m_b = re.search(r"breite\s*=\s*([0-9.]+(?:cm|mm|pt|%))", attrs_raw)
-    if m_b:
-        breite = m_b.group(1)
-    if re.search(r"seite\s*=\s*(?:rechts|right)", attrs_raw, re.IGNORECASE):
-        seite = "right"
-    if re.search(r"rahmen\s*=\s*false", attrs_raw, re.IGNORECASE):
-        rahmen = "false"
-
-    img_path = ""
-    img_alt = ""
-    rest_lines: list[str] = []
-    for line in body.splitlines():
-        if not img_path:
-            m_img = _RE_IMG_LINE.match(line.strip())
-            if m_img:
-                img_alt = m_img.group(1).strip()
-                img_path = m_img.group(2).strip()
-                continue
-        rest_lines.append(line)
-
-    text_body = "\n".join(rest_lines).strip()
-    return img_path, img_alt, text_body, breite, seite, rahmen, versatz
-
-
-def _convert_umfluss_typst(match: re.Match) -> str:
-    img_path, _alt, text_body, breite, seite, rahmen, versatz = _parse_umfluss(match)
-    if not img_path:
-        return match.group(0)
-    return (
-        "\n\n```=typst\n"
-        f'#umfluss("{_typst_str(img_path)}", breite: {breite}, seite: {seite}, rahmen: {rahmen}, versatz: {versatz})[\n'
-        "```\n\n"
-        f"{text_body}\n\n"
-        "```=typst\n"
-        "]\n"
-        "```\n\n"
-    )
-
-
-def _convert_umfluss_fallback(match: re.Match) -> str:
-    img_path, img_alt, text_body, breite, seite, _rahmen, _versatz = _parse_umfluss(match)
-    if not img_path:
-        return match.group(0)
-    cls = ".rechts" if seite == "right" else ".links"
-    return f"![{img_alt}]({img_path}){{{cls} width={breite}}}\n\n{text_body}"
 
 
 def preprocess_jahrbuch_djot(djot_text: str, options: Any = None) -> str:
     """Wandelt Jahrbuch-Container vor Pandoc in Typst (PDF) oder Standard-Djot (ePub/HTML/ODT) um."""
     if _is_typst_book_export(options):
         text = _RE_BEITRAG.sub(_convert_beitrag_typst, djot_text)
-        text = _RE_BILDREIHE.sub(_convert_bildreihe_typst, text)
         text = _RE_KORRESP.sub(_convert_korresp_typst, text)
         text = _RE_IMPRESSUM.sub(_convert_impressum_typst, text)
         text = _RE_NACH_AUTOREN.sub(_convert_nach_autoren_typst, text)
-        text = _RE_UMFLUSS.sub(_convert_umfluss_typst, text)
         text = _RE_VFILL.sub("\n\n```=typst\n#v(1fr)\n```\n\n", text)
         text = _RE_HFILL.sub("`#h(1fr)`{=typst}", text)
         text = _RE_DOTFILL.sub("`#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)`{=typst}", text)
         return text
     text = _RE_BEITRAG.sub(_convert_beitrag_fallback, djot_text)
-    text = _RE_BILDREIHE.sub(_convert_bildreihe_fallback, text)
     text = _RE_KORRESP.sub(_convert_korresp_fallback, text)
-    text = _RE_UMFLUSS.sub(_convert_umfluss_fallback, text)
     text = _RE_VFILL.sub("", text)
     text = _RE_HFILL.sub(" — ", text)
     text = _RE_DOTFILL.sub(" … ", text)
@@ -695,12 +551,12 @@ def _import_jahrbuch_latex(ctx) -> None:
             width = f"{int(float(m_w.group(1)) * 100)}%"
         elif w_raw.endswith(("cm", "mm")):
             width = w_raw
-        q_arg = f", quelle: [{_typst_markup(quelle)}]" if quelle else ""
-        return _stash(
-            "```=typst\n"
-            f'#bild("{_typst_str(pfad)}", [{_typst_markup(cap)}]{q_arg}, width: {width})\n'
-            "```"
-        )
+        cap_djot = cap.replace("\n", "\\")
+        attrs = [".zentriert", f"width={width}"]
+        if quelle:
+            escaped_q = quelle.replace('"', '\\"')
+            attrs.append(f'quelle="{escaped_q}"')
+        return _stash(f"![{cap_djot}]({pfad}){{{' '.join(attrs)}}}")
 
     tex = re.sub(
         r"\\Bild(?:\[[^\]]*\])?\{([^}]*)\}\{([^}]*)\}\{((?:[^{}]|\{[^{}]*\})*)\}",
@@ -728,7 +584,6 @@ def _import_jahrbuch_latex(ctx) -> None:
         lambda m: _FRAC_MAP.get((m.group(1), m.group(2)), f"{m.group(1)}/{m.group(2)}"),
         tex,
     )
-    #tex = re.sub(r"\\hypertarget\{[^}]*\}\{%?\s*", "", tex)
     tex = re.sub(r"\\texorpdfstring\{(?:\\textbf\{)?([^}]*)\}?\}\{[^}]*\}", r"\1", tex)
 
     # 6. Pandoc: LaTeX -> Djot
@@ -785,15 +640,12 @@ def register(ctx) -> None:
         if not _is_typst_book_export(options):
             return
 
-        # Modulare Bausteine automatisch in content.typ importierbar machen (Etappe 1)
         if hasattr(options, "typst_imports") and "jahrbuch_bausteine.typ" not in options.typst_imports:
             options.typst_imports.append("jahrbuch_bausteine.typ")
 
-        # Jahrbuch-Spezial-Styling & Reihen-Metadaten nur bei gewählter Jahrbuch-/Mitteilungen-Vorlage anwenden
         if not _is_jahrbuch_template(options):
             return
 
-        # Projektbezogene Reihen- & Band-Daten aus projekt.yaml durchreichen
         cfg = ctx.load_project_config() or {}
         if not isinstance(cfg, dict):
             return
@@ -830,7 +682,6 @@ def register(ctx) -> None:
         if "footnote_relax" in cfg:
             extra["footnote_relax"] = "true" if cfg["footnote_relax"] else "false"
 
-        # Optionales Signet/Logo mit in den Typst-Temp-Ordner geben
         signet_raw = str(cfg.get("signet", "") or "").strip()
         if signet_raw:
             signet_path = Path(signet_raw)
@@ -866,60 +717,6 @@ def register(ctx) -> None:
             ctx.insert_text(dlg.build_djot())
             ctx.show_status("Jahrbuch-Beitragskopf eingefügt.")
 
-    def _insert_bildreihe():
-        snippet = (
-            "::: bildreihe {hoehe=4.5cm}\n"
-            "![Bildunterschrift a](bilder/bild1.jpg)\n"
-            "![Bildunterschrift b](bilder/bild2.jpg)\n\n"
-            "Gemeinsame Abbildungsunterschrift\n"
-            "Quelle: Archiv\n"
-            ":::\n"
-        )
-        ctx.insert_text(snippet)
-        ctx.show_status("Bildreihe eingefügt.")
-        
-    def _insert_umfluss():
-        proj_root = None
-        if ctx.project is not None:
-            proj_root = Path(getattr(ctx.project, "root_dir", getattr(ctx.project, "root", "")))
-
-        start_dir = ""
-        if proj_root:
-            bilder_dir = proj_root / "bilder"
-            start_dir = str(bilder_dir if bilder_dir.exists() else proj_root)
-
-        path, _ = QFileDialog.getOpenFileName(
-            ctx.window,
-            "Bild für Textumfluss wählen",
-            start_dir,
-            "Bilder (*.png *.jpg *.jpeg *.svg);;Alle Dateien (*)",
-        )
-        if path:
-            p = Path(path)
-            if proj_root:
-                try:
-                    p = p.relative_to(proj_root)
-                except ValueError:
-                    pass
-            img_ref = str(p).replace("\\", "/")
-        else:
-            img_ref = "bilder/bild.jpg"
-
-        sel = (ctx.get_selection() or "").strip()
-        body = sel if sel else "Hier den Text einfügen, der das Bild umfließen soll."
-
-        snippet = (
-            "::: umfluss {breite=3.8cm}\n"
-            f"![]({img_ref})\n\n"
-            f"{body}\n"
-            ":::\n"
-        )
-        if sel:
-            ctx.replace_selection(snippet)
-        else:
-            ctx.insert_text(snippet)
-        ctx.show_status("Umflossenes Bild eingefügt.")
-        
     def _insert_impressum():
         sel = (ctx.get_selection() or "").strip()
         body = sel if sel else (
@@ -958,19 +755,9 @@ def register(ctx) -> None:
         keywords="jahrbuch sammelband beitrag kopf rubrik",
     )
     ctx.add_command(
-        title="Jahrbuch: Bildreihe (2–3 Bilder) einfügen",
-        callback=_insert_bildreihe,
-        keywords="jahrbuch bildreihe galerie bilder nebeneinander",
-    )
-    ctx.add_command(
         title="Jahrbuch: LaTeX-Beitrag (.tex) importieren…",
         callback=lambda: _import_jahrbuch_latex(ctx),
         keywords="jahrbuch latex tex import",
-    )
-    ctx.add_command(
-        title="Jahrbuch: Umflossenes Bild einfügen…",
-        callback=_insert_umfluss,
-        keywords="jahrbuch buch bild umfluss wrap rezension cover links rechts",
     )
     ctx.add_command(
         title="Jahrbuch: Impressum-Block einfügen",
