@@ -13,7 +13,7 @@ from core.settings import AppSettings, get_app_base_dir, get_user_data_dir
 from core.themes import BUILTIN_THEMES, load_all_themes
 from ui.splash import TypewriterSplash
 
-__version__ = "4.5.1.0"
+__version__ = "4.5.2.0"
 
 
 def _setup_error_logging() -> logging.Logger | None:
@@ -112,7 +112,7 @@ def main():
     theme_key = getattr(settings, "theme", getattr(settings, "theme_key", "papier"))
     active_theme = themes.get(theme_key, BUILTIN_THEMES["papier"])
 
-    splash = TypewriterSplash(theme=active_theme, version=__version__)
+    splash = TypewriterSplash(theme=active_theme, version=__version__, theme_key=theme_key)
     splash.show()
     splash.set_status("Lade Sprache & Einstellungen…", 0.12)
 

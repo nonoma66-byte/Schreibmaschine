@@ -4,20 +4,39 @@ import math
 from dataclasses import replace
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QPushButton
 
-from core.themes import BUILTIN_THEMES
+from core.themes import BUILTIN_THEMES, resolve_theme_asset
 
 PLUGIN_META = {
     "name": "Typenrad / Daisy Wheel",
-    "version": "1.2",
-    "description": "Stilisiertes 2D-Typenrad (80er-Büro & Dunkel-Themes) inkl. Schalter im Ansicht-Panel.",
+    "version": "2.0",
+    "description": "Realistisches rotierendes Typenrad (Hell-/Dunkel-Grafik mit Vektor-Fallback) inkl. 80er-Büro-Theme & Ansicht-Schalter.",
+    "category": "Optik & UI",
 }
 
 STYLE_ID = "daisywheel"
 BTN_OBJ_NAME = "pluginDaisyWheelBtn"
 NUM_SPOKES = 28
+
+_WHEEL_PIXMAP_CACHE: dict[bool, QPixmap | None] = {}
+
+
+def _get_wheel_pixmap(is_dark: bool) -> QPixmap | None:
+    """Lädt und cached das passende freigestellte Typenrad-PNG (hell für dunkle, dunkel für helle Themes)."""
+    if is_dark in _WHEEL_PIXMAP_CACHE:
+        return _WHEEL_PIXMAP_CACHE[is_dark]
+
+    filename = "daisywheel_light.png" if is_dark else "daisywheel_dark.png"
+    path = resolve_theme_asset(filename, subdirs=("", "typebars", "images"))
+    pm: QPixmap | None = None
+    if path is not None:
+        loaded = QPixmap(str(path))
+        if not loaded.isNull():
+            pm = loaded
+    _WHEEL_PIXMAP_CACHE[is_dark] = pm
+    return pm
 
 
 def _draw_daisy_wheel(
@@ -29,7 +48,7 @@ def _draw_daisy_wheel(
     alpha: float,
     overlay,
 ) -> None:
-    """60-FPS-Zeichenroutine für das rotierende 2D-Typenrad unter der Schreiblinie."""
+    """60-FPS-Zeichenroutine für das rotierende Typenrad unter der Schreiblinie."""
     if getattr(overlay, "strikes", None) and strike is not overlay.strikes[-1]:
         return
 
@@ -37,21 +56,22 @@ def _draw_daisy_wheel(
     y_line = float(overlay.editor.fixed_line_y)
     cx = float(strike.target_x)
 
-    radius = 38.0
-    hub_r = 11.0
-    cy = y_line + radius + 12.0
-
-    char_code = ord(strike.char) if strike.char else 65
-    base_angle = ((char_code * 17) % NUM_SPOKES) * (2.0 * math.pi / NUM_SPOKES)
-    spin_offset = (1.0 - extend) * 0.65 if progress < 0.38 else 0.0
-    wheel_angle = base_angle - spin_offset
-
     paper_col = QColor(getattr(theme, "paper_bg", "#F7F4EC"))
     is_dark = paper_col.isValid() and paper_col.lightness() < 128
 
     accent = QColor(getattr(theme, "ribbon_accent", "#1A5FB4"))
     if not accent.isValid():
         accent = QColor("#1A5FB4")
+
+    wheel_pm = _get_wheel_pixmap(is_dark)
+    radius = 44.0 if wheel_pm is not None else 38.0
+    hub_r = 11.0
+    cy = y_line + radius + 10.0
+
+    char_code = ord(strike.char) if strike.char else 65
+    base_angle = ((char_code * 17) % NUM_SPOKES) * (2.0 * math.pi / NUM_SPOKES)
+    spin_offset = (1.0 - extend) * 0.65 if progress < 0.38 else 0.0
+    wheel_angle = base_angle - spin_offset
 
     if is_dark:
         shadow_col = QColor(0, 0, 0, int(90 * alpha))
@@ -72,42 +92,63 @@ def _draw_daisy_wheel(
         slug_bg = QColor(34, 38, 46, int(235 * alpha))
         slug_fg = QColor(245, 245, 248, int(240 * alpha))
 
-    # 1. Dezenter Schatten & äußerer Schutzring
+    # 1. Dezenter Schatten
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QBrush(shadow_col))
-    painter.drawEllipse(QPointF(cx + 2.0, cy + 3.0), radius + 2.0, radius + 2.0)
+    painter.drawEllipse(QPointF(cx + 2.0, cy + 3.0), radius * 0.96, radius * 0.96)
 
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.setPen(QPen(rim_col, 1.0))
-    painter.drawEllipse(QPointF(cx, cy), radius, radius)
+    if wheel_pm is not None:
+        # 2a. Echtes, freigestelltes Typenrad-PNG flüssig rotieren
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.setOpacity(alpha)
+        painter.translate(cx, cy)
+        painter.rotate(math.degrees(wheel_angle))
+        painter.drawPixmap(
+            QRectF(-radius, -radius, radius * 2.0, radius * 2.0),
+            wheel_pm,
+            QRectF(wheel_pm.rect()),
+        )
+        painter.restore()
+    else:
+        # 2b. Vektor-Fallback (falls keine Typenrad-PNG vorhanden ist)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(rim_col, 1.0))
+        painter.drawEllipse(QPointF(cx, cy), radius, radius)
 
-    # 2. Speichenkranz (rotierend)
-    for i in range(NUM_SPOKES):
-        a = wheel_angle + i * (2.0 * math.pi / NUM_SPOKES)
-        cos_a = math.cos(a)
-        sin_a = math.sin(a)
+        for i in range(NUM_SPOKES):
+            a = wheel_angle + i * (2.0 * math.pi / NUM_SPOKES)
+            cos_a = math.cos(a)
+            sin_a = math.sin(a)
 
-        x0 = cx + cos_a * hub_r
-        y0 = cy + sin_a * hub_r
-        x1 = cx + cos_a * radius
-        y1 = cy + sin_a * radius
+            x0 = cx + cos_a * hub_r
+            y0 = cy + sin_a * hub_r
+            x1 = cx + cos_a * radius
+            y1 = cy + sin_a * radius
 
-        painter.setPen(QPen(spoke_col, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(QPointF(x0, y0), QPointF(x1, y1))
+            painter.setPen(QPen(spoke_col, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(x0, y0), QPointF(x1, y1))
 
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(pad_col))
-        painter.drawEllipse(QPointF(x1, y1), 2.2, 2.2)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(pad_col))
+            painter.drawEllipse(QPointF(x1, y1), 2.2, 2.2)
 
-    # 3. Anschlagende oberste Speiche
+    # 3. Anschlagende oberste Type / Hammer-Akzent
     snap_lift = extend * 9.0
     tip_x = cx
     tip_y = (cy - radius) - snap_lift
 
     hi_spoke = QColor(accent)
-    hi_spoke.setAlpha(int(240 * alpha))
-    painter.setPen(QPen(hi_spoke, 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-    painter.drawLine(QPointF(cx, cy - hub_r), QPointF(tip_x, tip_y + 4.0))
+    hi_spoke.setAlpha(int(235 * alpha))
+    if wheel_pm is None:
+        painter.setPen(QPen(hi_spoke, 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(QPointF(cx, cy - hub_r), QPointF(tip_x, tip_y + 4.0))
+    else:
+        # Dezenter Hammer-Steg hinter der anschlagenden Type
+        hammer_col = QColor(accent)
+        hammer_col.setAlpha(int(180 * alpha))
+        painter.setPen(QPen(hammer_col, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(QPointF(cx, cy - radius * 0.72), QPointF(tip_x, tip_y + 6.0))
 
     slug_rect = QRectF(tip_x - 7.0, tip_y - 8.0, 14.0, 15.0)
     painter.setBrush(QBrush(slug_bg))
@@ -118,16 +159,17 @@ def _draw_daisy_wheel(
     painter.setPen(slug_fg)
     painter.drawText(slug_rect, Qt.AlignmentFlag.AlignCenter, strike.char)
 
-    # 4. Nabe in der Mitte
-    painter.setBrush(QBrush(hub_fill))
-    painter.setPen(QPen(hub_ring, 1.6))
-    painter.drawEllipse(QPointF(cx, cy), hub_r, hub_r)
+    # 4. Nabe (nur im Vektor-Fallback; die echte PNG besitzt bereits eine Metallnabe)
+    if wheel_pm is None:
+        painter.setBrush(QBrush(hub_fill))
+        painter.setPen(QPen(hub_ring, 1.6))
+        painter.drawEllipse(QPointF(cx, cy), hub_r, hub_r)
 
-    accent_dot = QColor(accent)
-    accent_dot.setAlpha(int(230 * alpha))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QBrush(accent_dot))
-    painter.drawEllipse(QPointF(cx, cy), 3.4, 3.4)
+        accent_dot = QColor(accent)
+        accent_dot.setAlpha(int(230 * alpha))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(accent_dot))
+        painter.drawEllipse(QPointF(cx, cy), 3.4, 3.4)
 
     # 5. Kurzer Anschlag-Impuls an der Schreibposition
     if impact > 0.0:
@@ -156,6 +198,7 @@ def register(ctx) -> None:
         ribbon_accent="#1E5AA8",
         typebar_style=STYLE_ID,
         chassis_image="none",
+        splash_image="splash_buero80.jpg",
     )
     ctx.register_theme(retro_theme)
 
@@ -220,6 +263,7 @@ def register(ctx) -> None:
 
     def _cleanup() -> None:
         nonlocal panel_btn
+        _WHEEL_PIXMAP_CACHE.clear()
         if theme_combo is not None:
             try:
                 theme_combo.currentIndexChanged.disconnect(_on_theme_changed)

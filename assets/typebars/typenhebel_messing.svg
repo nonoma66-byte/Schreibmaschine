@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="960" viewBox="0 0 80 640">
+  <defs>
+    <!-- Poliertes / patiniertes Messing für den Hebelschaft -->
+    <linearGradient id="brassShaft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3E2B11"/>
+      <stop offset="16%" stop-color="#9A702D"/>
+      <stop offset="36%" stop-color="#F2D791"/>
+      <stop offset="54%" stop-color="#C89B4B"/>
+      <stop offset="78%" stop-color="#7B5620"/>
+      <stop offset="92%" stop-color="#B98D3E"/>
+      <stop offset="100%" stop-color="#35240E"/>
+    </linearGradient>
+
+    <!-- Zier-Nut (Bronze-Patina) -->
+    <linearGradient id="brassGroove" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3B2911"/>
+      <stop offset="50%" stop-color="#6A4B1E"/>
+      <stop offset="85%" stop-color="#A87F38"/>
+      <stop offset="100%" stop-color="#DEC07A"/>
+    </linearGradient>
+
+    <!-- Brünierter Bronze-/Messing-Typenkopf -->
+    <linearGradient id="brassSlug" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8B6429"/>
+      <stop offset="32%" stop-color="#5B4018"/>
+      <stop offset="75%" stop-color="#3A280F"/>
+      <stop offset="100%" stop-color="#241809"/>
+    </linearGradient>
+
+    <!-- Dunkle Gravurfläche für kontrastreiche Buchstaben -->
+    <linearGradient id="brassFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#271B0B"/>
+      <stop offset="50%" stop-color="#392811"/>
+      <stop offset="100%" stop-color="#211608"/>
+    </linearGradient>
+
+    <!-- Kupfer-/Messing-Muffe am Hals -->
+    <linearGradient id="copperCollar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4E2A14"/>
+      <stop offset="28%" stop-color="#C67D4B"/>
+      <stop offset="52%" stop-color="#F1BC8B"/>
+      <stop offset="80%" stop-color="#8D5128"/>
+      <stop offset="100%" stop-color="#3F210F"/>
+    </linearGradient>
+
+    <!-- Fersengelenk -->
+    <linearGradient id="brassHeel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C59848"/>
+      <stop offset="45%" stop-color="#7F5922"/>
+      <stop offset="100%" stop-color="#3B280F"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 1. Fersengelenk mit Steampunk-Zahnrad-Konturansatz -->
+  <path d="M 27 542 L 53 542 L 59 575 C 61 599, 57 623, 42 634 C 31 638, 18 630, 17 616 C 15 603, 21 593, 23 581 Z"
+        fill="url(#brassHeel)" stroke="#2A1C0A" stroke-width="1.6"/>
+  <!-- Lagerauge aus Messing -->
+  <circle cx="38" cy="607" r="10.2" fill="#2A1C0A" stroke="#E5C479" stroke-width="1.8"/>
+  <circle cx="38" cy="607" r="5.5" fill="#171006" opacity="0.78"/>
+  <!-- Messingniete unten -->
+  <circle cx="49" cy="574" r="3.4" fill="#E8C67D" stroke="#4D3413" stroke-width="1.1"/>
+  <circle cx="30" cy="560" r="2.6" fill="#E8C67D" stroke="#4D3413" stroke-width="1.0"/>
+
+  <!-- 2. Geschmiedeter Messing-Hebelschaft -->
+  <path d="M 32 74 L 48 74 L 53 544 L 27 544 Z"
+        fill="url(#brassShaft)" stroke="#33220C" stroke-width="1.4"/>
+
+  <!-- Warme Licht- & Schattenkanten -->
+  <line x1="34.2" y1="78" x2="29.8" y2="540" stroke="#FFF1C2" stroke-width="1.2" opacity="0.68"/>
+  <line x1="46.0" y1="78" x2="50.4" y2="540" stroke="#261909" stroke-width="1.1" opacity="0.58"/>
+
+  <!-- Zier-Nut + gelochte Steampunk-Erleichterungsbohrungen -->
+  <path d="M 37.0 132 L 43.0 132 L 44.8 514 L 35.2 514 Z"
+        fill="url(#brassGroove)" stroke="#3B2911" stroke-width="0.9"/>
+  <circle cx="40" cy="175" r="2.6" fill="#261A0A" stroke="#DFBD72" stroke-width="0.9"/>
+  <circle cx="40" cy="245" r="2.8" fill="#261A0A" stroke="#DFBD72" stroke-width="0.9"/>
+  <circle cx="40" cy="315" r="3.0" fill="#261A0A" stroke="#DFBD72" stroke-width="0.9"/>
+  <circle cx="40" cy="385" r="3.2" fill="#261A0A" stroke="#DFBD72" stroke-width="0.9"/>
+  <circle cx="40" cy="455" r="3.4" fill="#261A0A" stroke="#DFBD72" stroke-width="0.9"/>
+
+  <!-- Oberer Zier-Schlitz -->
+  <rect x="37.2" y="92" width="5.6" height="24" rx="2.8" fill="#2B1D0B" stroke="#E6C57B" stroke-width="0.9"/>
+
+  <!-- 3. Kupfer-/Messing-Muffe mit zwei Nieten -->
+  <path d="M 26.5 54 L 53.5 54 L 49.5 79 L 30.5 79 Z"
+        fill="url(#copperCollar)" stroke="#331B0C" stroke-width="1.3"/>
+  <rect x="29" y="72" width="22" height="5.5" rx="1.6" fill="#8C6327" stroke="#F0D48E" stroke-width="0.9"/>
+  <circle cx="34.5" cy="64" r="2.1" fill="#F4D894" stroke="#4A2F11" stroke-width="0.8"/>
+  <circle cx="45.5" cy="64" r="2.1" fill="#F4D894" stroke="#4A2F11" stroke-width="0.8"/>
+
+  <!-- 4. Typenkopf (gefaster Messingblock mit Zierrahmen) -->
+  <path d="M 23 6 L 57 6 L 61 13 L 61 48 L 55 56 L 25 56 L 19 48 L 19 13 Z"
+        fill="url(#brassSlug)" stroke="#241708" stroke-width="1.6"/>
+  <!-- Goldene Lichtfase -->
+  <path d="M 24 8.5 L 56 8.5 L 59 14 L 59 47 L 54 54 L 26 54 L 21 47 L 21 14 Z"
+        fill="none" stroke="#E7C67A" stroke-width="1.2" opacity="0.85"/>
+  <!-- Gravierte Stempelfläche -->
+  <rect x="24" y="13" width="32" height="36" rx="3.5"
+        fill="url(#brassFace)" stroke="#BA8F42" stroke-width="1.1"/>
+  <!-- Feine Zierlinie -->
+  <line x1="27" y1="45" x2="53" y2="45" stroke="#9A7231" stroke-width="0.9" opacity="0.75"/>
+  <!-- Glanzkante oben -->
+  <line x1="25" y1="10.5" x2="55" y2="10.5" stroke="#FFF2C4" stroke-width="1.3" opacity="0.8"/>
+</svg>

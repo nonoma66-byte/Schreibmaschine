@@ -18,8 +18,9 @@ class TypewriterSplash(QSplashScreen):
     TITLE_TEXT = "Die Schreibmaschine"
     CREDIT_TEXT = "Developed by Gemini and a Human"
 
-    def __init__(self, theme: Theme | None = None, version: str = "4.2"):
+    def __init__(self, theme: Theme | None = None, version: str = "4.2", theme_key: str = ""):
         self.theme: Theme = theme or BUILTIN_THEMES["papier"]
+        self._theme_key: str = (theme_key or "").strip()
         self.version: str = version
         self._has_custom_image: bool = False
         self._status_text: str = "Starte SchreibmaschinePY…"
@@ -30,10 +31,30 @@ class TypewriterSplash(QSplashScreen):
         super().__init__(pixmap, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint)
 
     def _find_splash_image(self) -> Path | None:
+        # 1. Plugin-Theme vor Plugin-Load: expliziter gespeicherter theme_key hat Vorrang vor Fallback-Theme
+        if self._theme_key and self._theme_key != self.theme.key:
+            for key in (self._theme_key, self._theme_key.split("_", 1)[0]):
+                if not key:
+                    continue
+                for ext in (".png", ".jpg", ".jpeg", ".webp"):
+                    p = resolve_theme_asset(f"splash_{key}{ext}", subdirs=("splash", "images", ""))
+                    if p is not None:
+                        return p
+
+        # 2. Explizit im Theme konfiguriertes Startbild
         if self.theme.splash_image:
             p = resolve_theme_asset(self.theme.splash_image, subdirs=("", "images", "splash"))
             if p is not None:
                 return p
+
+        # 3. Konventions-Fallback nach Theme-Schlüssel (assets/splash/splash_<key>.<ext>)
+        for key in (self.theme.key, self.theme.key.split("_", 1)[0]):
+            if not key:
+                continue
+            for ext in (".png", ".jpg", ".jpeg", ".webp"):
+                p = resolve_theme_asset(f"splash_{key}{ext}", subdirs=("splash", "images", ""))
+                if p is not None:
+                    return p
 
         assets_dir = get_app_root() / "assets"
         for name in ("splash.png", "splash.jpg", "splash.jpeg", "splash.webp"):
@@ -48,12 +69,15 @@ class TypewriterSplash(QSplashScreen):
             loaded = QPixmap(str(img_path))
             if not loaded.isNull():
                 self._has_custom_image = True
-                return loaded.scaled(
+                scaled = loaded.scaled(
                     self.WIDTH,
                     self.HEIGHT,
                     Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                     Qt.TransformationMode.SmoothTransformation,
-                ).copy(0, 0, self.WIDTH, self.HEIGHT)
+                )
+                crop_x = max(0, (scaled.width() - self.WIDTH) // 2)
+                crop_y = max(0, (scaled.height() - self.HEIGHT) // 2)
+                return scaled.copy(crop_x, crop_y, self.WIDTH, self.HEIGHT)
 
         self._has_custom_image = False
         return self._build_fallback_poster()

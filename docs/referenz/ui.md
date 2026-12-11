@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v4.5.1.0` | **Module:** 22 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v4.5.2.0` | **Module:** 22 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -9,7 +9,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/__init__.py`](#ui-init-py) (0 Z.)
 - [`ui/bib_dialog.py`](#uibib-dialogpy) (442 Z.)
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
-- [`ui/editor.py`](#uieditorpy) (1653 Z.)
+- [`ui/editor.py`](#uieditorpy) (1666 Z.)
 - [`ui/export_dialog.py`](#uiexport-dialogpy) (1884 Z.)
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
 - [`ui/help_dialogs.py`](#uihelp-dialogspy) (115 Z.)
@@ -23,7 +23,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/project_tree.py`](#uiproject-treepy) (526 Z.)
 - [`ui/search_dialog.py`](#uisearch-dialogpy) (783 Z.)
 - [`ui/settings_dialog.py`](#uisettings-dialogpy) (533 Z.)
-- [`ui/splash.py`](#uisplashpy) (224 Z.)
+- [`ui/splash.py`](#uisplashpy) (248 Z.)
 - [`ui/table_dialog.py`](#uitable-dialogpy) (1237 Z.) — PySide6-Tabelleneditor für SchreibmaschinePY.
 - [`ui/timeline_dialog.py`](#uitimeline-dialogpy) (571 Z.)
 - [`ui/tools_panel.py`](#uitools-panelpy) (213 Z.)
@@ -105,7 +105,7 @@ Fest in der App verankertes Mechanik-Overlay (V4: Caching, Stile & Plugin-Render
 - **`_draw_image_strike(self, painter: QPainter, strike: TypebarStrike, extend: float, impact: float, alpha: float)`**
   > Dreht und skaliert eine senkrechte Typenhebel-Grafik (Kopf oben, Stange unten).
 
-#### `class TypewriterEditor(QTextEdit)` *(Z. 622)*
+#### `class TypewriterEditor(QTextEdit)` *(Z. 635)*
 
 Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik & Normseiten.
 
@@ -513,7 +513,7 @@ Globale Programmeinstellungen (Sprache, Tool-Pfade, Wörterbücher, Normseite).
 
 Start-Poster (Splash Screen) mit Titel 'Die Schreibmaschine', Version, Credits & Status.
 
-- **`__init__(self, theme: Theme | None = None, version: str = '4.2')`**
+- **`__init__(self, theme: Theme | None = None, version: str = '4.2', theme_key: str = '')`**
 - **`_build_fallback_poster(self) -> QPixmap`**
   > Zeichnet ein typografisches Poster im Stil des aktiven Themes.
 - **`set_status(self, message: str, progress: float | None = None)`**

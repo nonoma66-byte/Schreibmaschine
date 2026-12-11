@@ -141,7 +141,9 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ruler_tint="#F0F4F8",
         ribbon_accent="#1A5FB4",
         typebar_style="classic",
+        typebar_image="typenhebel_stahl.svg",
         chassis_image="none",
+        splash_image="splash_buero.jpg",
     ),
     "historiker": Theme(
         key="historiker",
@@ -174,6 +176,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ruler_tint="#EDE6D6",
         ribbon_accent="#7B2428",
         typebar_style="classic",
+        typebar_image="typenhebel_stahl.svg",
     ),
     "steampunk": Theme(
         key="steampunk",
@@ -206,6 +209,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ruler_tint="#2E2B25",
         ribbon_accent="#C89B54",
         typebar_style="brass",
+        typebar_image="typenhebel_messing.svg",
     ),
     "scifi": Theme(
         key="scifi",
@@ -239,6 +243,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ribbon_accent="#FF2A4B",
         typebar_style="laser",
         typebar_color="#FF2A4B",
+        splash_image="splash_scifi.jpg",
     ),
     "krimi": Theme(
         key="krimi",
@@ -271,6 +276,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ruler_tint="#26282D",
         ribbon_accent="#C62828",
         typebar_style="classic",
+        typebar_image="typenhebel_stahl.svg",
     ),
     "papier": Theme(
         key="papier",
@@ -303,6 +309,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ruler_tint="#EFECE2",
         ribbon_accent="#B23B3B",
         typebar_style="classic",
+        typebar_image="typenhebel_stahl.svg",
     ),
     "sepia": Theme(
         key="sepia",
@@ -335,6 +342,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ruler_tint="#E8DCC6",
         ribbon_accent="#9E332B",
         typebar_style="classic",
+        typebar_image="typenhebel_stahl.svg",
     ),
     "nacht": Theme(
         key="nacht",
@@ -367,17 +375,33 @@ BUILTIN_THEMES: dict[str, Theme] = {
         ruler_tint="#2A2D33",
         ribbon_accent="#D99B66",
         typebar_style="classic",
+        typebar_image="typenhebel_stahl.svg",
     ),
 }
 
 
 def _theme_from_dict(key: str, data: dict) -> Theme:
-    """Erstellt ein Theme mit sicheren Fallbacks für fehlende Felder."""
-    base = asdict(BUILTIN_THEMES["papier"])
+    """Erstellt ein Theme mit sicheren Fallbacks für fehlende oder leere Standardfelder."""
+    builtin_ref = BUILTIN_THEMES.get(key)
+    base = asdict(builtin_ref if builtin_ref is not None else BUILTIN_THEMES["papier"])
     valid_keys = set(base.keys())
+    inherit_when_empty = {"typebar_image", "splash_image"}
     for k, v in data.items():
         if k in valid_keys and isinstance(v, str):
+            if k in inherit_when_empty and not v.strip():
+                continue
             base[k] = v
+
+    raw_tb = str(data.get("typebar_image", "")).strip()
+    if not raw_tb:
+        style = str(base.get("typebar_style", "classic")).strip().lower()
+        if style == "brass":
+            base["typebar_image"] = "typenhebel_messing.svg"
+        elif style == "laser":
+            base["typebar_image"] = ""
+        elif not base.get("typebar_image"):
+            base["typebar_image"] = "typenhebel_stahl.svg"
+
     base["key"] = key
     if not base.get("name"):
         base["name"] = key

@@ -1,6 +1,6 @@
 # Code-Referenz: SchreibmaschinePY
 
-- **Version:** `v4.5.1.0`
+- **Version:** `v4.5.2.0`
 - **Generator:** `uv run python tools/generate_docs.py`
 
 > Automatisch und deterministisch aus Python-AST (`ast`) und Typst-Vorlagen generiert.

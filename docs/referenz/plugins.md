@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v4.5.1.0` | **Module:** 14 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v4.5.2.0` | **Module:** 14 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
@@ -12,7 +12,7 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 | `bilder.py` | Bilder & Bildlayouts | `2.0` | Quellen & Medien | `alle` | Einzelbilder, 2er–6er-Bildreihen (::: bildreihe) und textumflossene Bilder (::: umfluss) mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff im Schreiben-Panel – nutzbar in allen Vorlagen (Buch, Artikel, Brief, Jahrbuch, HTML/ePub). |
 | `blindtext.py` | Blindtext-Generator | `1.0.0` | Sonstiges | `alle` | Erzeugt mehrsprachigen Blindtext (Deutsch, Englisch, Pseudo-Latein) inkl. Djot-Format-Mix, export-sicherem Platzhalterbild und BibTeX-Zitaten. |
 | `chassis_picker.py` | Chassis-Auswahl & Tester | `1.1` | Sonstiges | `alle` | Testet und wechselt Typenwerk-Chassis-Bilder live im laufenden Editor. |
-| `daisy_wheel.py` | Typenrad / Daisy Wheel | `1.2` | Sonstiges | `alle` | Stilisiertes 2D-Typenrad (80er-Büro & Dunkel-Themes) inkl. Schalter im Ansicht-Panel. |
+| `daisy_wheel.py` | Typenrad / Daisy Wheel | `2.0` | Optik & UI | `alle` | Realistisches rotierendes Typenrad (Hell-/Dunkel-Grafik mit Vektor-Fallback) inkl. 80er-Büro-Theme & Ansicht-Schalter. |
 | `feinsatz.py` | Feinsatz & Typografie | `1.2` | Lektorat | `alle` | Feintypografie direkt im Schreiben-Panel & per Djot-Syntax: Sperrsatz, Versalien, Kapitälchen, Umbruchschutz, kein Einzug, Ausrichtung (links/zentriert/rechts), Vers-/Gedichtblöcke, Leerzeilen, Seitenumbruch, geschützte Leerzeichen, weiches Trennzeichen und Umschalter für den ruhigen Highlighter. |
 | `fuellwoerter.py` | Stilprüfung (Füllwörter & Wiederholungen) | `1.0` | Sonstiges | `alle` | Findet Füllwörter, nahe Wortwiederholungen und doppelte Satzanfänge. |
 | `handbuch.py` | Programm-Handbuch | `1.0` | Werkzeuge | `alle` | Erzeugt ein immer aktuelles Benutzerhandbuch als Djot-Datei (.dj) oder direkt als druckfertiges DIN-A4-PDF – inklusive Live-Übersicht aller Befehle, Tastenkürzel, aktiven Plugins, Themes, Vorlagen und Wörterbücher. |
@@ -29,7 +29,7 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 - [`plugins/bilder.py`](#pluginsbilderpy) (1189 Z.) — Bilder & Bildlayouts
 - [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
 - [`plugins/chassis_picker.py`](#pluginschassis-pickerpy) (282 Z.) — Chassis-Auswahl & Tester
-- [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (247 Z.) — Typenrad / Daisy Wheel
+- [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (291 Z.) — Typenrad / Daisy Wheel
 - [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1106 Z.) — Feinsatz & Typografie
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
 - [`plugins/handbuch.py`](#pluginshandbuchpy) (968 Z.) — Programm-Handbuch
@@ -151,9 +151,11 @@ Nicht-modaler Live-Tester für Typenwerk-Chassis-Bilder.
 
 ### Funktionen
 
-- **`_draw_daisy_wheel(painter: QPainter, strike, progress: float, extend: float, impact: float, alpha: float, overlay) -> None`** *(Z. 23)*
-  > 60-FPS-Zeichenroutine für das rotierende 2D-Typenrad unter der Schreiblinie.
-- **`register(ctx) -> None`** *(Z. 142)*
+- **`_get_wheel_pixmap(is_dark: bool) -> QPixmap | None`** *(Z. 26)*
+  > Lädt und cached das passende freigestellte Typenrad-PNG (hell für dunkle, dunkel für helle Themes).
+- **`_draw_daisy_wheel(painter: QPainter, strike, progress: float, extend: float, impact: float, alpha: float, overlay) -> None`** *(Z. 42)*
+  > 60-FPS-Zeichenroutine für das rotierende Typenrad unter der Schreiblinie.
+- **`register(ctx) -> None`** *(Z. 184)*
   > Registriert den Daisy-Wheel-Renderer, das 80er-Theme, den Befehl und den Panel-Button.
 
 ---

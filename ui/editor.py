@@ -191,7 +191,7 @@ class FixedTypewriterOverlay(QWidget):
     def _load_typebar_image(self, theme: Theme) -> QPixmap | None:
         """Lädt eine freigestellte Typenhebel-Grafik (PNG oder SVG) einmalig in ein QPixmap."""
         tb_ref = str(getattr(theme, "typebar_image", "") or "").strip()
-        if not tb_ref:
+        if not tb_ref or tb_ref.lower() in ("none", "off"):
             return None
 
         tb_path = resolve_theme_asset(tb_ref, subdirs=("", "typebars", "images"))
@@ -203,10 +203,11 @@ class FixedTypewriterOverlay(QWidget):
             if renderer.isValid():
                 default_sz = renderer.defaultSize()
                 if default_sz.isEmpty():
-                    default_sz = QSize(64, 420)
+                    default_sz = QSize(120, 960)
                 pm = QPixmap(default_sz)
                 pm.fill(Qt.GlobalColor.transparent)
                 p = QPainter(pm)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
                 renderer.render(p)
                 p.end()
                 return pm
@@ -599,23 +600,35 @@ class FixedTypewriterOverlay(QWidget):
 
         angle_deg = math.degrees(math.atan2(dy, dx)) + 90.0
         draw_w = max(14.0, (pm.width() / max(1, pm.height())) * length)
+        head_pad = min(14.0, draw_w * 0.35)
 
         painter.save()
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         painter.setOpacity(alpha)
         painter.translate(strike.start_x, strike.start_y)
         painter.rotate(angle_deg)
-        painter.drawPixmap(QRectF(-draw_w * 0.5, -length, draw_w, length), pm, QRectF(pm.rect()))
+        painter.drawPixmap(
+            QRectF(-draw_w * 0.5, -length - head_pad, draw_w, length + head_pad),
+            pm,
+            QRectF(pm.rect()),
+        )
         painter.restore()
 
-        # Aktuelles Zeichen dezent auf dem Typenkopf einblenden
-        slug_rect = QRectF(tip_x - 6.5, tip_y - 8.0, 13.0, 15.0)
-        painter.setPen(QColor(240, 235, 225, int(215 * alpha)))
+        # Aktuelles Zeichen mittig auf dem Typenkopf einblenden
+        style = str(getattr(self.editor.theme, "typebar_style", "classic") or "classic").strip().lower()
+        slug_rect = QRectF(tip_x - 6.5, tip_y - 7.5, 13.0, 15.0)
+        if style == "brass":
+            painter.setPen(QColor(255, 238, 195, int(230 * alpha)))
+            ring_base = QColor(198, 150, 72, int(115 * impact * self.opacity_factor))
+        else:
+            painter.setPen(QColor(240, 235, 225, int(225 * alpha)))
+            ring_base = QColor(45, 42, 38, int(90 * impact * self.opacity_factor))
         painter.drawText(slug_rect, Qt.AlignmentFlag.AlignCenter, strike.char)
 
         if impact > 0.0:
             ring_r = 4.0 + (1.0 - impact) * 9.0
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(45, 42, 38, int(90 * impact * self.opacity_factor)), 1.5))
+            painter.setPen(QPen(ring_base, 1.5))
             painter.drawEllipse(QPointF(strike.target_x, strike.target_y), ring_r, ring_r)
 
 

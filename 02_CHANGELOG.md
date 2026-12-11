@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.5.2.0 (2026-12-11)
+- **Shortcut-Overlay-Plugin (`shortcut_drawer.py`):** Durchsuchbare Tastenkürzel-Übersicht (`Shift+F1`) mit Live-Filter, Direkt-Ausführung per Klick und halbtransparentem Anpinnen links bis an den Blattrand (ohne das rechte Seitenpanel zu verschieben).
+- **Echte SVG-Typenhebel (`typenhebel_stahl.svg`, `typenhebel_messing.svg`):** Federleichte (< 6 KB), detailreiche Vektor-Typenhebel aus gebürstetem Stahl (klassische & dunkle Themes) und genietetem Messing (`steampunk`) inkl. `SmoothPixmapTransform`, zentriertem Zeichen auf dem Typenkopf und `typebar_image="none"`-Option.
+- **Echtes Typenrad (`daisy_wheel.py` v2.0):** Freigestellte, transparente Typenrad-Grafiken (`daisywheel_dark.png` für helle, `daisywheel_light.png` für dunkle Themes) mit weicher 60-FPS-Rotation, Hammer-Impuls und Vektor-Fallback.
+- **Neue Theme-Splashscreens & Override-Fix (`ui/splash.py`, `core/themes.py`):** Neue kompakte 2×-HiDPI-Startbilder für *Büro* (`splash_buero.jpg`), *80er Büro* (`splash_buero80.jpg`) und *Sci-Fi* (`splash_scifi.jpg`), zentrierter Zuschnitt, Startbild-Erkennung für Plugin-Themes vor Plugin-Load sowie Vererbung neuer Builtin-Assets (`typebar_image`, `splash_image`) in älteren Benutzer-Theme-JSONs.
+
 ## v4.5.1.0 (2026-12-11)
 - **Tabelleneditor & Styling (`core/tables.py`, `ui/table_dialog.py`, `table_style.typ`):** Multicolumn-/Rowspan-Tabellen (`=typst`-Roundtrip), Mehrzeilenköpfe, HTML-Zwischenablage- & `.docx`/`.odt`-Import, Zeilen/Spalten an Cursorposition einfügen, aufklappbare Pro-Tabelle-Stiloptionen (Rahmenart, Strichstärke, Zebra, Dichte, Farben, Breite), Booktabs-Fix unter `rowspan`-Kopfzellen sowie automatischer Export-Fallback für HTML, ePub, ODT, LaTeX, ICML und Markdown.
 - **Bilder & Offline-Textumfluss (`bilder.py` v2.0, `image_style.typ`):** Vereinheitlichter 3-Reiter-Dialog (Einzelbild, Bildreihe 2–6, Textumfluss) mit Schnellzugriff im Schreiben-Panel, einheitlichem Bildrahmen über alle Vorlagen (Briefkopf-Logos rahmenlos, `.ohne-rahmen`/`rahmen=false`) und 100 % offline-sicherem reinem Typst-Umfluss ohne `@preview/wrap-it`.

@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v4.5.1.0` | **Module:** 20 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v4.5.2.0` | **Module:** 20 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
@@ -21,7 +21,7 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/sound.py`](#coresoundpy) (113 Z.)
 - [`core/spellchecker.py`](#corespellcheckerpy) (197 Z.)
 - [`core/tables.py`](#coretablespy) (1966 Z.) — Reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Schicht für Tabellen
-- [`core/themes.py`](#corethemespy) (439 Z.)
+- [`core/themes.py`](#corethemespy) (463 Z.)
 - [`core/timeline.py`](#coretimelinepy) (236 Z.)
 - [`core/typography.py`](#coretypographypy) (96 Z.)
 - [`core/typst_params.py`](#coretypst-paramspy) (377 Z.) — Deklarativer Typst-Rückkanal-Parser (// @param ...).
@@ -801,19 +801,19 @@ Repräsentiert eine Djot- oder erweiterte Typst-Tabelle (inkl. verbundener Zelle
 - **`resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ('',)) -> Path | None`** *(Z. 33)*
   > Löst einen Dateinamen oder relativen Pfad aus einem Theme Nuitka-sicher auf.
   > Suchreihenfolge: absoluter Pfad -> Benutzer-Themes -> Projekt/assets/<subdir> -> Projektordner.
-- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 374)*
-  > Erstellt ein Theme mit sicheren Fallbacks für fehlende Felder.
-- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 387)*
+- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 383)*
+  > Erstellt ein Theme mit sicheren Fallbacks für fehlende oder leere Standardfelder.
+- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 411)*
   > Lädt Themes in der Reihenfolge:
   > 1. Eingebaute Themes
   > 2. Mitgelieferte .json-Themes aus assets/themes/
   > 3. Benutzer-Themes aus %APPDATA%\SchreibmaschinePY\themes\ (dürfen überschreiben)
-- **`sanitize_theme_key(name: str) -> str`** *(Z. 411)*
+- **`sanitize_theme_key(name: str) -> str`** *(Z. 435)*
   > Erzeugt aus einem Theme-Namen einen sicheren Dateinamen (ohne .json).
-- **`save_user_theme(theme: Theme) -> Path`** *(Z. 417)*
+- **`save_user_theme(theme: Theme) -> Path`** *(Z. 441)*
   > Speichert ein Theme als .json im schreibbaren Benutzer-Theme-Ordner.
-- **`is_user_theme(key: str) -> bool`** *(Z. 429)*
-- **`delete_user_theme(key: str) -> bool`** *(Z. 433)*
+- **`is_user_theme(key: str) -> bool`** *(Z. 453)*
+- **`delete_user_theme(key: str) -> bool`** *(Z. 457)*
   > Löscht eine Benutzer-Theme-Datei (eingebaute Themes bleiben erhalten).
 
 ---

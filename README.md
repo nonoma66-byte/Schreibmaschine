@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-4.5.1.0-blue)
+![Version](https://img.shields.io/badge/Version-4.5.2.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,15 +33,14 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v4.5.1.0)
+## ✨ Highlights & Funktionen (Stand v4.5.2.0)
 
 <!-- AUTO:RECENT:START -->
-### 🆕 Neu in v4.5.1.0 (2026-12-11)
-* **Tabelleneditor & Styling (`core/tables.py`, `ui/table_dialog.py`, `table_style.typ`):** Multicolumn-/Rowspan-Tabellen (`=typst`-Roundtrip), Mehrzeilenköpfe, HTML-Zwischenablage- & `.docx`/`.odt`-Import, Zeilen/Spalten an Cursorposition einfügen, aufklappbare Pro-Tabelle-Stiloptionen (Rahmenart, Strichstärke, Zebra, Dichte, Farben, Breite), Booktabs-Fix unter `rowspan`-Kopfzellen sowie automatischer Export-Fallback für HTML, ePub, ODT, LaTeX, ICML und Markdown.
-* **Bilder & Offline-Textumfluss (`bilder.py` v2.0, `image_style.typ`):** Vereinheitlichter 3-Reiter-Dialog (Einzelbild, Bildreihe 2–6, Textumfluss) mit Schnellzugriff im Schreiben-Panel, einheitlichem Bildrahmen über alle Vorlagen (Briefkopf-Logos rahmenlos, `.ohne-rahmen`/`rahmen=false`) und 100 % offline-sicherem reinem Typst-Umfluss ohne `@preview/wrap-it`.
-* **Import-Medien & Typst-Fehler-Sprung:** `.docx`/`.odt`-Import extrahiert eingebettete Bilder automatisch kollisionsfrei nach `bilder/`; externe lokale Bildpfade werden beim Typst-Export automatisch in den Root lokalisiert; bei Typst-Fehlern bietet der Export-Dialog einen direkten Sprung an die Manuskriptzeile bzw. das betroffene Projektkapitel.
-* **Jahrbuch, Lektorat & Feinsatz:** Neues 80/20-Lektorat-Plugin `komma_lektorat.py` (Komma- & Satzanfang-Hinweise), Jahrbuch-Blöcke `::: impressum` / `::: nach_autoren` & Mehrfach-`autor_sort`, kapitelweise eindeutige Fußnoten beim Projekt-Export sowie vollständiges `assets/templates/feinsatz.typ` (`leerzeile`, `halbe_leerzeile`, `vers`, `seitenumbruch`).
-* **Dokumentations-Werkzeug (`tools/generate_docs.py`):** Deterministischer AST- & Typst-Generator für nach Bereichen getrennte Referenzen (`docs/referenz/`) inkl. optionaler README-Synchronisation (`--sync-readme`, `--check`).
+### 🆕 Neu in v4.5.2.0 (2026-12-11)
+* **Shortcut-Overlay-Plugin (`shortcut_drawer.py`):** Durchsuchbare Tastenkürzel-Übersicht (`Shift+F1`) mit Live-Filter, Direkt-Ausführung per Klick und halbtransparentem Anpinnen links bis an den Blattrand (ohne das rechte Seitenpanel zu verschieben).
+* **Echte SVG-Typenhebel (`typenhebel_stahl.svg`, `typenhebel_messing.svg`):** Federleichte (< 6 KB), detailreiche Vektor-Typenhebel aus gebürstetem Stahl (klassische & dunkle Themes) und genietetem Messing (`steampunk`) inkl. `SmoothPixmapTransform`, zentriertem Zeichen auf dem Typenkopf und `typebar_image="none"`-Option.
+* **Echtes Typenrad (`daisy_wheel.py` v2.0):** Freigestellte, transparente Typenrad-Grafiken (`daisywheel_dark.png` für helle, `daisywheel_light.png` für dunkle Themes) mit weicher 60-FPS-Rotation, Hammer-Impuls und Vektor-Fallback.
+* **Neue Theme-Splashscreens & Override-Fix (`ui/splash.py`, `core/themes.py`):** Neue kompakte 2×-HiDPI-Startbilder für *Büro* (`splash_buero.jpg`), *80er Büro* (`splash_buero80.jpg`) und *Sci-Fi* (`splash_scifi.jpg`), zentrierter Zuschnitt, Startbild-Erkennung für Plugin-Themes vor Plugin-Load sowie Vererbung neuer Builtin-Assets (`typebar_image`, `splash_image`) in älteren Benutzer-Theme-JSONs.
 <!-- AUTO:RECENT:END -->
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
@@ -74,9 +73,9 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Bereits enthaltene Plugins:**
 <!-- AUTO:PLUGINS:START -->
   * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
-  * **Optik & UI:** `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay)
+  * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay)
   * **Quellen & Medien:** `bilder.py` (v2.0) — Bilder & Bildlayouts
-  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `chassis_picker.py` (v1.1) — Chassis-Auswahl & Tester, `daisy_wheel.py` (v1.2) — Typenrad / Daisy Wheel, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
+  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `chassis_picker.py` (v1.1) — Chassis-Auswahl & Tester, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
   * **Werkzeuge:** `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
 
