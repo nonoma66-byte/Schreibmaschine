@@ -148,11 +148,16 @@ def _parse_bildreihe(match: re.Match):
 
     hoehe = "4.5cm"
     buchstaben = "true"
+    rahmen = "true"
     m_h = re.search(r"hoehe\s*=\s*([0-9.]+(?:cm|mm|pt))", attrs_raw)
     if m_h:
         hoehe = m_h.group(1)
     if re.search(r"buchstaben\s*=\s*false", attrs_raw, re.IGNORECASE):
         buchstaben = "false"
+    if re.search(r"rahmen\s*=\s*false", attrs_raw, re.IGNORECASE) or re.search(
+        r"\.(?:ohne-rahmen|no-frame)\b", attrs_raw, re.IGNORECASE
+    ):
+        rahmen = "false"
 
     images: list[tuple[str, str]] = []
     text_lines: list[str] = []
@@ -171,11 +176,11 @@ def _parse_bildreihe(match: re.Match):
         else:
             text_lines.append(line)
 
-    return images, text_lines, quelle_lines, hoehe, buchstaben
+    return images, text_lines, quelle_lines, hoehe, buchstaben, rahmen
 
 
 def _convert_bildreihe_typst(match: re.Match) -> str:
-    images, text_lines, quelle_lines, hoehe, buchstaben = _parse_bildreihe(match)
+    images, text_lines, quelle_lines, hoehe, buchstaben, rahmen = _parse_bildreihe(match)
     if not images:
         return match.group(0)
 
@@ -197,13 +202,14 @@ def _convert_bildreihe_typst(match: re.Match) -> str:
         f"{quelle_arg}"
         f"  hoehe: {hoehe},\n"
         f"  buchstaben: {buchstaben},\n"
+        f"  rahmen: {rahmen},\n"
         ")\n"
         "```"
     )
 
 
 def _convert_bildreihe_fallback(match: re.Match) -> str:
-    images, text_lines, quelle_lines, _hoehe, _buchstaben = _parse_bildreihe(match)
+    images, text_lines, quelle_lines, _hoehe, _buchstaben, _rahmen = _parse_bildreihe(match)
     if not images:
         return match.group(0)
     img_blocks = "\n\n".join(f"![{sub}]({path})" for path, sub in images)
@@ -355,10 +361,12 @@ class ImageInsertDialog(QDialog):
             {
                 "default_width": "80%",
                 "default_align": ".zentriert",
+                "single_frame": True,
                 "copy_to_project": True,
                 "last_dir": "",
                 "row_height": "4.5cm",
                 "row_letters": True,
+                "row_frame": True,
                 "wrap_width": "3.8cm",
                 "wrap_side": "links",
                 "wrap_frame": True,
@@ -500,9 +508,15 @@ class ImageInsertDialog(QDialog):
         form.addRow("Breite:", size_align_row)
 
         self.single_id_edit = QLineEdit()
-        self.single_id_edit.setPlaceholderText("optional, z. B. fig-karte oder .rahmen")
+        self.single_id_edit.setPlaceholderText("optional, z. B. fig-karte oder .ohne-rahmen")
         self.single_id_edit.textChanged.connect(self._update_preview_djot)
         form.addRow("ID / Zusatzklasse:", self.single_id_edit)
+
+        self.single_frame_check = QCheckBox("Feiner Rahmen (0,4 pt)")
+        self.single_frame_check.setChecked(bool(self.config.get("single_frame", True)))
+        self.single_frame_check.setToolTip("Deaktivieren setzt .ohne-rahmen für dieses Einzelbild")
+        self.single_frame_check.toggled.connect(self._update_preview_djot)
+        form.addRow("", self.single_frame_check)
 
         layout.addLayout(form)
         layout.addStretch()
@@ -562,13 +576,20 @@ class ImageInsertDialog(QDialog):
         self.row_height_combo.setCurrentText(str(self.config.get("row_height", "4.5cm")))
         self.row_height_combo.currentTextChanged.connect(self._update_preview_djot)
 
-        self.row_letters_check = QCheckBox("Teilbuchstaben (a), (b), (c)… automatisch setzen")
+        self.row_letters_check = QCheckBox("Teilbuchstaben (a), (b), (c)…")
         self.row_letters_check.setChecked(bool(self.config.get("row_letters", True)))
         self.row_letters_check.toggled.connect(self._update_preview_djot)
+
+        self.row_frame_check = QCheckBox("Feiner Rahmen (0,4 pt)")
+        self.row_frame_check.setChecked(bool(self.config.get("row_frame", True)))
+        self.row_frame_check.setToolTip("Deaktivieren setzt rahmen=false für diese Bildreihe")
+        self.row_frame_check.toggled.connect(self._update_preview_djot)
 
         opt_row.addWidget(self.row_height_combo)
         opt_row.addSpacing(10)
         opt_row.addWidget(self.row_letters_check)
+        opt_row.addSpacing(10)
+        opt_row.addWidget(self.row_frame_check)
         opt_row.addStretch()
         form.addRow("Einheitliche Höhe:", opt_row)
 
@@ -885,6 +906,9 @@ class ImageInsertDialog(QDialog):
                     attrs.append(token)
                 else:
                     attrs.append(f"#{token}")
+        if not self.single_frame_check.isChecked():
+            if ".ohne-rahmen" not in attrs and ".no-frame" not in attrs:
+                attrs.append(".ohne-rahmen")
         if width and width.lower() != "originalgröße":
             attrs.append(f"width={width}")
 
@@ -902,6 +926,8 @@ class ImageInsertDialog(QDialog):
         attrs = [f"hoehe={hoehe}"]
         if not self.row_letters_check.isChecked():
             attrs.append("buchstaben=false")
+        if not self.row_frame_check.isChecked():
+            attrs.append("rahmen=false")
 
         lines = [f"::: bildreihe {{{' '.join(attrs)}}}"]
         if entries:
@@ -999,9 +1025,11 @@ class ImageInsertDialog(QDialog):
         # Einstellungen merken
         self.config["default_width"] = self.single_width_combo.currentText().strip() or "80%"
         self.config["default_align"] = str(self.single_align_combo.currentData() or "")
+        self.config["single_frame"] = self.single_frame_check.isChecked()
         self.config["copy_to_project"] = self.copy_check.isChecked()
         self.config["row_height"] = self.row_height_combo.currentText().strip() or "4.5cm"
         self.config["row_letters"] = self.row_letters_check.isChecked()
+        self.config["row_frame"] = self.row_frame_check.isChecked()
         self.config["wrap_width"] = self.wrap_width_combo.currentText().strip() or "3.8cm"
         self.config["wrap_side"] = str(self.wrap_side_combo.currentData() or "links")
         self.config["wrap_frame"] = self.wrap_frame_check.isChecked()

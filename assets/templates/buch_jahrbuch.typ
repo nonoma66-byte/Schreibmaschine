@@ -29,7 +29,6 @@
 #let show_frontmatter = sys.inputs.at("frontmatter", default: "false") == "true"
 #let show_toc = sys.inputs.at("toc", default: "false") == "true"
 #let footnote_relax = sys.inputs.at("footnote_relax", default: "true") == "true"
-#let frame_images = sys.inputs.at("frame_images", default: "true") == "true"
 
 // --- Seitengröße & Satzspiegel (klassisch 170x240, KOMA-DIV oder manuell) ---
 #let page_dims = if paper_key == "a5" {
@@ -387,14 +386,6 @@
 // -----------------------------------------------------------------------------
 // 7. Manuskript-Inhalt aus SchreibmaschinePY (Pandoc -> content.typ)
 //    Module aus ExportOptions.typst_imports werden automatisch vorangestellt.
+//    Bildrahmen werden zentral über image_style.typ gesteuert.
 // -----------------------------------------------------------------------------
-// Alle Bilder im Manuskript (Einzelbilder, #bild, ::: bildreihe) fein mit 0,25 pt rahmen.
-// Signet (S. 3) und Logos im ::: impressum (S. 4) liegen davor und bleiben rahmenlos.
-#show image: img => context {
-  if frame_images and not state("sm-no-frame", false).get() {
-    box(stroke: 0.35pt + cmyk_black, inset: 0pt, outset: 0.125pt, img)
-  } else {
-    img
-  }
-}
 #include "content.typ"

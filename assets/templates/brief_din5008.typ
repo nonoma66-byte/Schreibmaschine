@@ -15,7 +15,7 @@
 
 #import "table_style.typ": apply-table-style
 #show: apply-table-style
-#import "image_style.typ": apply-image-style
+#import "image_style.typ": apply-image-style, no-frame
 #show: doc => apply-image-style(doc, default_frame: true)
 
 #set page(
@@ -63,7 +63,7 @@
       #text(size: 8.5pt, fill: luma(90), sender_address)
     ],
     if logo_file != "" {
-      image(logo_file, height: 18mm, fit: "contain")
+      no-frame(image(logo_file, height: 18mm, fit: "contain"))
     } else [],
   )
 ]

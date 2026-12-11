@@ -72,6 +72,8 @@
 
 #import "table_style.typ": apply-table-style
 #show: apply-table-style
+#import "image_style.typ": apply-image-style
+#show: doc => apply-image-style(doc, default_frame: true)
 
 #let page_setup = if paper_key == "taschenbuch" {
   (width: 135mm, height: 215mm)

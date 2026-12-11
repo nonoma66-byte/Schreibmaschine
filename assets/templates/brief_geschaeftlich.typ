@@ -30,7 +30,7 @@
 
 #import "table_style.typ": apply-table-style
 #show: apply-table-style
-#import "image_style.typ": apply-image-style
+#import "image_style.typ": apply-image-style, no-frame
 #show: doc => apply-image-style(doc, default_frame: true)
 
 #set page(
@@ -62,7 +62,7 @@
         #set par(leading: 0.55em)
         #if page_num == 1 [
           #if logo_file != "" {
-            image(logo_file, width: 38mm, fit: "contain")
+            no-frame(image(logo_file, width: 38mm, fit: "contain"))
             v(6mm)
           }
           #text(size: 10pt, weight: "bold", fill: luma(30), sender_name) \

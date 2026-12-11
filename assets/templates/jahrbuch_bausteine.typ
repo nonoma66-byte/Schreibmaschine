@@ -5,8 +5,7 @@
 // und bietet auch in Standard-Buchvorlagen einen sauberen neutralen Fallback.
 // =============================================================================
 
-#import "@preview/wrap-it:0.1.1": wrap-content
-#import "image_style.typ": no-frame, frame-box
+#import "image_style.typ": no-frame, frame-box, wrap-content
 
 // Wandelt "\" in echte Zeilenumbrüche (für Titelblatt & Beitragskopf) bzw. Leerzeichen (für Verzeichnisse)
 #let jb_zeilen(txt) = txt.split("\\").map(s => s.trim()).join(linebreak())
