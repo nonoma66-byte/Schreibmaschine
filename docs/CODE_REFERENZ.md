@@ -12,7 +12,7 @@
 | **Einstieg & Werkzeuge** (`main.py`, `tools/`, …) | [referenz/root.md](referenz/root.md) | 3 Python-Dateien |
 | **Kernlogik** (`core/`) | [referenz/core.md](referenz/core.md) | 20 Module |
 | **Benutzeroberfläche** (`ui/`) | [referenz/ui.md](referenz/ui.md) | 22 Module |
-| **Plugins** (`plugins/`, API v2.1) | [referenz/plugins.md](referenz/plugins.md) | 13 Plugins |
+| **Plugins** (`plugins/`, API v2.1) | [referenz/plugins.md](referenz/plugins.md) | 14 Plugins |
 | **Assets & Typst-Vorlagen** (`assets/`) | [referenz/assets.md](referenz/assets.md) | 9 `.typ`-Vorlagen |
 
 ## Pflegehinweis
