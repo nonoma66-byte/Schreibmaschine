@@ -9,26 +9,33 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QFont, QKeyEvent
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QAction, QColor, QFont, QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QCheckBox,
+    QColorDialog,
+    QComboBox,
     QDialog,
     QFileDialog,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QVBoxLayout,
+    QWidget,
 )
 
 from core.tables import (
@@ -40,6 +47,7 @@ from core.tables import (
     DjotTableData,
     TableStyleOptions,
     _cell_has_linebreak,
+    convert_typst_tables_for_fallback,
     extract_docx_tables,
     extract_odt_tables,
     find_djot_table_at_cursor,
@@ -51,6 +59,7 @@ from core.tables import (
     parse_html_table,
     parse_typst_table,
     render_djot_table,
+    render_html_table,
     render_typst_table,
     span_crosses_header_boundary,
 )
@@ -67,6 +76,8 @@ __all__ = [
     "parse_djot_table",
     "render_typst_table",
     "render_djot_table",
+    "render_html_table",
+    "convert_typst_tables_for_fallback",
     "parse_typst_table",
     "find_djot_table_at_cursor",
     "parse_html_table",
@@ -76,6 +87,44 @@ __all__ = [
     "TableGridWidget",
     "TableEditorDialog",
 ]
+
+_BORDER_UI_OPTIONS: list[tuple[str, str]] = [
+    ("Dokument-Standard", ""),
+    ("Buchdruck (Booktabs)", "booktabs"),
+    ("Horizontal", "horizontal"),
+    ("Gitter (Grid)", "grid"),
+    ("Ohne Linien", "none"),
+]
+
+_ZEBRA_UI_OPTIONS: list[tuple[str, str]] = [
+    ("Dokument-Standard", ""),
+    ("Ohne", "none"),
+    ("Zeilen", "rows"),
+    ("Spalten", "cols"),
+]
+
+_DENSITY_UI_OPTIONS: list[tuple[str, str]] = [
+    ("Dokument-Standard", ""),
+    ("Kompakt", "compact"),
+    ("Normal", "normal"),
+    ("Luftig", "airy"),
+]
+
+_CAPTION_POS_UI_OPTIONS: list[tuple[str, str]] = [
+    ("Dokument-Standard", ""),
+    ("Oben", "top"),
+    ("Unten", "bottom"),
+]
+
+_FULL_WIDTH_UI_OPTIONS: list[tuple[str, bool | None]] = [
+    ("Dokument-Standard", None),
+    ("Volle Textbreite", True),
+    ("Inhaltsbreite (kompakt)", False),
+]
+
+_STROKE_WIDTH_PRESETS = ["Standard", "0.3pt", "0.4pt", "0.5pt", "0.6pt", "0.8pt", "1.0pt", "1.2pt"]
+_HEADER_BG_PRESETS = ["Standard", "Keine", "#EAE6DC", "#E8EEF5", "#EEF2EA", "#F2ECE6", "#E5E5E5"]
+_ZEBRA_BG_PRESETS = ["Standard", "Keine", "#F5F3EE", "#F4F7FA", "#F5F7F2", "#F7F4F0"]
 
 
 # ----------------------------------------------------------------------
@@ -112,7 +161,7 @@ class TableGridWidget(QTableWidget):
 # Hauptdialog: Tabelleneditor
 # ----------------------------------------------------------------------
 class TableEditorDialog(QDialog):
-    """Tabelleneditor für einfache Djot-Tabellen und erweiterte Typst-Tabellen (colspan/rowspan)."""
+    """Tabelleneditor für einfache Djot-Tabellen und erweiterte Typst-Tabellen (colspan/rowspan & Stil)."""
 
     def __init__(self, initial_data: DjotTableData | None = None, parent=None):
         super().__init__(parent)
@@ -121,30 +170,34 @@ class TableEditorDialog(QDialog):
         self._alignments: list[str] = list(self._data.alignments)
         self._col_widths: list[str] = list(self._data.col_widths)
         self._spans: list[tuple[int, int, int, int]] = list(self._data.spans)
-        self._style: TableStyleOptions = TableStyleOptions(
-            border=self._data.style.border,
-            zebra=self._data.style.zebra,
-            header_bg=self._data.style.header_bg,
-            zebra_bg=self._data.style.zebra_bg,
-            density=self._data.style.density,
-            stroke_width=self._data.style.stroke_width,
-            caption_pos=self._data.style.caption_pos,
-            full_width=self._data.style.full_width,
-        )
+        self._style: TableStyleOptions = self._clone_style(self._data.style)
         self._updating = False
 
         self.setWindowTitle("Tabelle bearbeiten" if self._is_edit_mode else "Tabelle einfügen")
-        self.resize(840, 620)
+        self.resize(880, 680)
 
         self._build_ui()
         self._load_data_into_ui()
 
+    @staticmethod
+    def _clone_style(src: TableStyleOptions) -> TableStyleOptions:
+        return TableStyleOptions(
+            border=src.border,
+            zebra=src.zebra,
+            header_bg=src.header_bg,
+            zebra_bg=src.zebra_bg,
+            density=src.density,
+            stroke_width=src.stroke_width,
+            caption_pos=src.caption_pos,
+            full_width=src.full_width,
+        )
+
     def _build_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 14, 14, 14)
-        root.setSpacing(9)
+        root.setSpacing(8)
 
-        # --- Obere Steuerleiste: Größe + Import ---
+        # --- Obere Steuerleiste: Größe + Einfügen/Löschen + Import ---
         top_row = QHBoxLayout()
         top_row.addWidget(QLabel("Zeilen:"))
         self.spin_rows = QSpinBox()
@@ -158,15 +211,34 @@ class TableEditorDialog(QDialog):
         self.spin_cols.valueChanged.connect(self._on_dimensions_changed)
         top_row.addWidget(self.spin_cols)
 
-        btn_add_row = QPushButton("+ Zeile")
-        btn_add_row.setToolTip("Neue Zeile anhängen (auch per Tab in letzter Zelle oder Strg+Enter)")
-        btn_add_row.clicked.connect(self._append_row)
+        # + Zeile mit Dropdown (darüber / darunter / am Ende)
+        self.btn_add_row = QToolButton()
+        self.btn_add_row.setText("+ Zeile")
+        self.btn_add_row.setToolTip("Neue Zeile unterhalb einfügen (Pfeil für Darüber/Am Ende · Strg+Enter = anhängen)")
+        self.btn_add_row.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.btn_add_row.clicked.connect(self._insert_row_below)
+        row_menu = QMenu(self.btn_add_row)
+        row_menu.addAction("Zeile darüber einfügen", self._insert_row_above)
+        row_menu.addAction("Zeile darunter einfügen", self._insert_row_below)
+        row_menu.addAction("Zeile am Ende anhängen", self._append_row)
+        self.btn_add_row.setMenu(row_menu)
+
         btn_del_row = QPushButton("− Zeile")
         btn_del_row.setToolTip("Aktuelle Zeile entfernen")
         btn_del_row.clicked.connect(self._remove_current_row)
 
-        btn_add_col = QPushButton("+ Spalte")
-        btn_add_col.clicked.connect(self._append_col)
+        # + Spalte mit Dropdown (links / rechts / am Ende)
+        self.btn_add_col = QToolButton()
+        self.btn_add_col.setText("+ Spalte")
+        self.btn_add_col.setToolTip("Neue Spalte rechts einfügen (Pfeil für Links/Am Ende)")
+        self.btn_add_col.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.btn_add_col.clicked.connect(self._insert_col_right)
+        col_menu = QMenu(self.btn_add_col)
+        col_menu.addAction("Spalte links einfügen", self._insert_col_left)
+        col_menu.addAction("Spalte rechts einfügen", self._insert_col_right)
+        col_menu.addAction("Spalte am Ende anhängen", self._append_col)
+        self.btn_add_col.setMenu(col_menu)
+
         btn_del_col = QPushButton("− Spalte")
         btn_del_col.setToolTip("Aktuelle Spalte entfernen")
         btn_del_col.clicked.connect(self._remove_current_col)
@@ -180,9 +252,9 @@ class TableEditorDialog(QDialog):
         btn_office.clicked.connect(self._import_from_office_file)
 
         top_row.addSpacing(6)
-        top_row.addWidget(btn_add_row)
+        top_row.addWidget(self.btn_add_row)
         top_row.addWidget(btn_del_row)
-        top_row.addWidget(btn_add_col)
+        top_row.addWidget(self.btn_add_col)
         top_row.addWidget(btn_del_col)
         top_row.addStretch()
         top_row.addWidget(btn_paste)
@@ -243,12 +315,14 @@ class TableEditorDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().setDefaultSectionSize(28)
         self.table.setAlternatingRowColors(True)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._show_table_context_menu)
         self.table.itemChanged.connect(self._update_preview)
         self.table.currentCellChanged.connect(self._on_current_cell_changed)
         self.table.appendRowRequested.connect(self._append_row)
         root.addWidget(self.table, stretch=3)
 
-        # --- Optionen: Kopfzeilen, Fußzeile, Format ---
+        # --- Optionen: Kopfzeilen, Fußzeile, Format, Stil-Aufklapper ---
         opt_row = QHBoxLayout()
         opt_row.addWidget(QLabel("Kopfzeilen:"))
         self.spin_header_rows = QSpinBox()
@@ -263,10 +337,17 @@ class TableEditorDialog(QDialog):
         opt_row.addWidget(self.chk_footer)
 
         opt_row.addSpacing(10)
-        self.chk_force_typst = QCheckBox("Als Typst-Block ausgeben")
-        self.chk_force_typst.setToolTip("Erzwingt Typst-Ausgabe (wird bei verbundenen Zellen / Mehrzeilenkopf automatisch aktiv)")
+        self.chk_force_typst = QCheckBox("Als Typst-Block")
+        self.chk_force_typst.setToolTip("Erzwingt Typst-Ausgabe (bei verbundenen Zellen / Mehrzeilenkopf / eigenem Stil automatisch aktiv)")
         self.chk_force_typst.toggled.connect(self._on_options_changed)
         opt_row.addWidget(self.chk_force_typst)
+
+        opt_row.addSpacing(10)
+        self.btn_toggle_style = QPushButton("▸ Tabellenstil…")
+        self.btn_toggle_style.setCheckable(True)
+        self.btn_toggle_style.setToolTip("Rahmenart, Strichstärke, Zebra, Dichte und Farben speziell für diese Tabelle anpassen")
+        self.btn_toggle_style.toggled.connect(self._on_toggle_style_panel)
+        opt_row.addWidget(self.btn_toggle_style)
 
         opt_row.addStretch()
         self.lbl_mode = QLabel("Format: Djot")
@@ -274,6 +355,12 @@ class TableEditorDialog(QDialog):
         opt_row.addWidget(self.lbl_mode)
         root.addLayout(opt_row)
 
+        # --- Aufklappbarer Pro-Tabelle-Stilbereich ---
+        self.style_panel = self._build_style_panel()
+        self.style_panel.setVisible(False)
+        root.addWidget(self.style_panel)
+
+        # --- Beschriftung ---
         cap_row = QHBoxLayout()
         cap_row.addWidget(QLabel("Beschriftung:"))
         self.caption_edit = QLineEdit()
@@ -288,14 +375,14 @@ class TableEditorDialog(QDialog):
         lbl_prev.setStyleSheet("font-weight: bold; color: #5C5850;")
         prev_header.addWidget(lbl_prev)
         prev_header.addStretch()
-        hint = QLabel(r"Tipp: Markieren → Verbinden · \ = Zeilenumbruch in Zelle · Tab in letzter Zelle = neue Zeile")
+        hint = QLabel(r"Tipp: Rechtsklick für Zeilen/Spalten · \ = Umbruch in Zelle · Tab am Ende = neue Zeile")
         hint.setStyleSheet("color: #6B665C; font-size: 11px;")
         prev_header.addWidget(hint)
         root.addLayout(prev_header)
 
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
-        self.preview.setFixedHeight(125)
+        self.preview.setFixedHeight(118)
         mono = QFont("Consolas", 9)
         mono.setStyleHint(QFont.StyleHint.Monospace)
         self.preview.setFont(mono)
@@ -312,6 +399,196 @@ class TableEditorDialog(QDialog):
         btn_row.addWidget(btn_cancel)
         btn_row.addWidget(btn_ok)
         root.addLayout(btn_row)
+
+    def _build_style_panel(self) -> QFrame:
+        panel = QFrame()
+        panel.setFrameShape(QFrame.Shape.StyledPanel)
+        panel.setObjectName("tableStylePanel")
+        grid = QGridLayout(panel)
+        grid.setContentsMargins(10, 8, 10, 8)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(6)
+
+        # Zeile 0: Rahmenart | Strichstärke | Zebra | Dichte
+        grid.addWidget(QLabel("Rahmen:"), 0, 0)
+        self.combo_border = QComboBox()
+        for label, val in _BORDER_UI_OPTIONS:
+            self.combo_border.addItem(label, userData=val)
+        self.combo_border.currentIndexChanged.connect(self._on_style_ui_changed)
+        grid.addWidget(self.combo_border, 0, 1)
+
+        grid.addWidget(QLabel("Strichstärke:"), 0, 2)
+        self.combo_stroke_w = QComboBox()
+        self.combo_stroke_w.setEditable(True)
+        self.combo_stroke_w.addItems(_STROKE_WIDTH_PRESETS)
+        self.combo_stroke_w.setToolTip("Linienstärke für diese Tabelle (z. B. 0.4pt, 0.6pt, 1.0pt oder Standard)")
+        self.combo_stroke_w.currentTextChanged.connect(self._on_style_ui_changed)
+        grid.addWidget(self.combo_stroke_w, 0, 3)
+
+        grid.addWidget(QLabel("Zebra:"), 0, 4)
+        self.combo_zebra = QComboBox()
+        for label, val in _ZEBRA_UI_OPTIONS:
+            self.combo_zebra.addItem(label, userData=val)
+        self.combo_zebra.currentIndexChanged.connect(self._on_style_ui_changed)
+        grid.addWidget(self.combo_zebra, 0, 5)
+
+        grid.addWidget(QLabel("Dichte:"), 0, 6)
+        self.combo_density = QComboBox()
+        for label, val in _DENSITY_UI_OPTIONS:
+            self.combo_density.addItem(label, userData=val)
+        self.combo_density.currentIndexChanged.connect(self._on_style_ui_changed)
+        grid.addWidget(self.combo_density, 0, 7)
+
+        # Zeile 1: Kopf-Farbe | Zebra-Farbe | Beschriftung | Breite + Zurücksetzen
+        grid.addWidget(QLabel("Kopf-Farbe:"), 1, 0)
+        hdr_color_box = QHBoxLayout()
+        hdr_color_box.setSpacing(4)
+        self.combo_header_bg = QComboBox()
+        self.combo_header_bg.setEditable(True)
+        self.combo_header_bg.addItems(_HEADER_BG_PRESETS)
+        self.combo_header_bg.currentTextChanged.connect(self._on_style_ui_changed)
+        btn_pick_hdr = QPushButton("…")
+        btn_pick_hdr.setMaximumWidth(28)
+        btn_pick_hdr.setToolTip("Kopf-Hintergrundfarbe wählen")
+        btn_pick_hdr.clicked.connect(lambda: self._pick_color_into(self.combo_header_bg))
+        hdr_color_box.addWidget(self.combo_header_bg, 1)
+        hdr_color_box.addWidget(btn_pick_hdr)
+        grid.addLayout(hdr_color_box, 1, 1)
+
+        grid.addWidget(QLabel("Zebra-Farbe:"), 1, 2)
+        zbr_color_box = QHBoxLayout()
+        zbr_color_box.setSpacing(4)
+        self.combo_zebra_bg = QComboBox()
+        self.combo_zebra_bg.setEditable(True)
+        self.combo_zebra_bg.addItems(_ZEBRA_BG_PRESETS)
+        self.combo_zebra_bg.currentTextChanged.connect(self._on_style_ui_changed)
+        btn_pick_zbr = QPushButton("…")
+        btn_pick_zbr.setMaximumWidth(28)
+        btn_pick_zbr.setToolTip("Zebra-Hintergrundfarbe wählen")
+        btn_pick_zbr.clicked.connect(lambda: self._pick_color_into(self.combo_zebra_bg))
+        zbr_color_box.addWidget(self.combo_zebra_bg, 1)
+        zbr_color_box.addWidget(btn_pick_zbr)
+        grid.addLayout(zbr_color_box, 1, 3)
+
+        grid.addWidget(QLabel("Beschriftung:"), 1, 4)
+        self.combo_caption_pos = QComboBox()
+        for label, val in _CAPTION_POS_UI_OPTIONS:
+            self.combo_caption_pos.addItem(label, userData=val)
+        self.combo_caption_pos.currentIndexChanged.connect(self._on_style_ui_changed)
+        grid.addWidget(self.combo_caption_pos, 1, 5)
+
+        grid.addWidget(QLabel("Breite:"), 1, 6)
+        width_reset_box = QHBoxLayout()
+        width_reset_box.setSpacing(6)
+        self.combo_full_width = QComboBox()
+        for label, val in _FULL_WIDTH_UI_OPTIONS:
+            self.combo_full_width.addItem(label, userData=val)
+        self.combo_full_width.currentIndexChanged.connect(self._on_style_ui_changed)
+        btn_reset_style = QPushButton("↺")
+        btn_reset_style.setMaximumWidth(30)
+        btn_reset_style.setToolTip("Alle Stil-Überschreibungen auf Dokument-Standard zurücksetzen")
+        btn_reset_style.clicked.connect(self._reset_table_style)
+        width_reset_box.addWidget(self.combo_full_width, 1)
+        width_reset_box.addWidget(btn_reset_style)
+        grid.addLayout(width_reset_box, 1, 7)
+
+        return panel
+
+    # ------------------------------------------------------------------
+    # Stil-UI synchronisieren
+    # ------------------------------------------------------------------
+    def _on_toggle_style_panel(self, checked: bool):
+        self.style_panel.setVisible(checked)
+        self._update_style_toggle_label()
+
+    def _update_style_toggle_label(self):
+        arrow = "▾" if self.btn_toggle_style.isChecked() else "▸"
+        suffix = " (angepasst)" if self._style.has_overrides() else ""
+        self.btn_toggle_style.setText(f"{arrow} Tabellenstil{suffix}")
+
+    def _pick_color_into(self, combo: QComboBox):
+        cur_txt = combo.currentText().strip()
+        init_color = QColor(cur_txt) if cur_txt.startswith("#") else QColor("#EAE6DC")
+        picked = QColorDialog.getColor(init_color, self, "Tabellenfarbe wählen")
+        if picked.isValid():
+            combo.setCurrentText(picked.name().upper())
+
+    @staticmethod
+    def _color_combo_to_model(raw: str) -> str:
+        t = raw.strip()
+        low = t.lower()
+        if not t or low == "standard":
+            return ""
+        if low in ("keine", "none"):
+            return "none"
+        return t
+
+    @staticmethod
+    def _model_to_color_combo(val: str) -> str:
+        if not val:
+            return "Standard"
+        if val.lower() == "none":
+            return "Keine"
+        return val
+
+    def _load_style_into_ui(self):
+        b_idx = self.combo_border.findData(self._style.border)
+        self.combo_border.setCurrentIndex(b_idx if b_idx >= 0 else 0)
+
+        z_idx = self.combo_zebra.findData(self._style.zebra)
+        self.combo_zebra.setCurrentIndex(z_idx if z_idx >= 0 else 0)
+
+        d_idx = self.combo_density.findData(self._style.density)
+        self.combo_density.setCurrentIndex(d_idx if d_idx >= 0 else 0)
+
+        c_idx = self.combo_caption_pos.findData(self._style.caption_pos)
+        self.combo_caption_pos.setCurrentIndex(c_idx if c_idx >= 0 else 0)
+
+        fw_idx = 0
+        for i, (_lbl, val) in enumerate(_FULL_WIDTH_UI_OPTIONS):
+            if val is self._style.full_width:
+                fw_idx = i
+                break
+        self.combo_full_width.setCurrentIndex(fw_idx)
+
+        self.combo_stroke_w.setCurrentText(self._style.stroke_width or "Standard")
+        self.combo_header_bg.setCurrentText(self._model_to_color_combo(self._style.header_bg))
+        self.combo_zebra_bg.setCurrentText(self._model_to_color_combo(self._style.zebra_bg))
+
+        # Stil-Leiste automatisch ausklappen, wenn die geladene Tabelle bereits Stil-Überschreibungen hat
+        if self._style.has_overrides():
+            self.btn_toggle_style.setChecked(True)
+            self.style_panel.setVisible(True)
+        self._update_style_toggle_label()
+
+    def _on_style_ui_changed(self):
+        if self._updating:
+            return
+        sw_raw = self.combo_stroke_w.currentText().strip()
+        sw_val = "" if not sw_raw or sw_raw.lower() == "standard" else sw_raw
+        fw_idx = self.combo_full_width.currentIndex()
+        fw_val = _FULL_WIDTH_UI_OPTIONS[fw_idx][1] if 0 <= fw_idx < len(_FULL_WIDTH_UI_OPTIONS) else None
+
+        self._style = TableStyleOptions(
+            border=str(self.combo_border.currentData() or ""),
+            zebra=str(self.combo_zebra.currentData() or ""),
+            header_bg=self._color_combo_to_model(self.combo_header_bg.currentText()),
+            zebra_bg=self._color_combo_to_model(self.combo_zebra_bg.currentText()),
+            density=str(self.combo_density.currentData() or ""),
+            stroke_width=sw_val,
+            caption_pos=str(self.combo_caption_pos.currentData() or ""),
+            full_width=fw_val,
+        )
+        self._update_style_toggle_label()
+        self._update_preview()
+
+    def _reset_table_style(self):
+        self._updating = True
+        self._style = TableStyleOptions()
+        self._load_style_into_ui()
+        self._updating = False
+        self._update_style_toggle_label()
+        self._update_preview()
 
     # ------------------------------------------------------------------
     # Daten laden & synchronisieren
@@ -337,16 +614,7 @@ class TableEditorDialog(QDialog):
             self._col_widths.append("")
 
         self._spans = normalize_spans(self._data.spans, row_count, col_count)
-        self._style = TableStyleOptions(
-            border=self._data.style.border,
-            zebra=self._data.style.zebra,
-            header_bg=self._data.style.header_bg,
-            zebra_bg=self._data.style.zebra_bg,
-            density=self._data.style.density,
-            stroke_width=self._data.style.stroke_width,
-            caption_pos=self._data.style.caption_pos,
-            full_width=self._data.style.full_width,
-        )
+        self._style = self._clone_style(self._data.style)
 
         self.spin_rows.setValue(row_count)
         self.spin_cols.setValue(col_count)
@@ -355,6 +623,7 @@ class TableEditorDialog(QDialog):
         self.chk_footer.setChecked(self._data.has_footer)
         self.chk_force_typst.setChecked(self._data.force_typst)
         self.caption_edit.setText(self._data.caption)
+        self._load_style_into_ui()
 
         self.table.clearSpans()
         self.table.setRowCount(row_count)
@@ -403,8 +672,133 @@ class TableEditorDialog(QDialog):
         self._sync_col_controls(max(0, self.table.currentColumn()))
         self._update_preview()
 
+    # ------------------------------------------------------------------
+    # Zeilen & Spalten gezielt einfügen / entfernen (span-sicher)
+    # ------------------------------------------------------------------
+    def _insert_row_at(self, idx: int):
+        row_count = self.table.rowCount()
+        if row_count >= self.spin_rows.maximum():
+            return
+        idx = max(0, min(row_count, idx))
+
+        self._updating = True
+        new_spans: list[tuple[int, int, int, int]] = []
+        for r, c, rs, cs in self._spans:
+            if r >= idx:
+                new_spans.append((r + 1, c, rs, cs))
+            elif r < idx < r + rs:
+                new_spans.append((r, c, rs + 1, cs))
+            else:
+                new_spans.append((r, c, rs, cs))
+
+        self.table.clearSpans()
+        self.table.insertRow(idx)
+        for c in range(self.table.columnCount()):
+            self.table.setItem(idx, c, QTableWidgetItem(""))
+
+        self._spans = new_spans
+        self.spin_rows.setValue(self.table.rowCount())
+        self._sync_header_spin_limit(self.table.rowCount())
+        # Wenn innerhalb des Kopfbereichs eingefügt wurde, Kopfzeilen-Zähler mitwachsen lassen
+        cur_hdr = self.spin_header_rows.value()
+        if idx < cur_hdr and cur_hdr < self.spin_header_rows.maximum():
+            self.spin_header_rows.setValue(cur_hdr + 1)
+
+        self._apply_spans_to_widget()
+        self._updating = False
+
+        self._refresh_headers_and_styles()
+        self.table.setCurrentCell(idx, max(0, self.table.currentColumn()))
+        self._update_preview()
+
+    def _insert_row_above(self):
+        cur = self.table.currentRow()
+        self._insert_row_at(cur if cur >= 0 else 0)
+
+    def _insert_row_below(self):
+        cur = self.table.currentRow()
+        if cur < 0:
+            self._append_row()
+            return
+        span_r = max(1, self.table.rowSpan(cur, max(0, self.table.currentColumn())))
+        self._insert_row_at(cur + span_r)
+
     def _append_row(self):
-        self.spin_rows.setValue(self.spin_rows.value() + 1)
+        self._insert_row_at(self.table.rowCount())
+
+    def _insert_col_at(self, idx: int):
+        col_count = self.table.columnCount()
+        if col_count >= self.spin_cols.maximum():
+            return
+        idx = max(0, min(col_count, idx))
+
+        self._updating = True
+        new_spans: list[tuple[int, int, int, int]] = []
+        for r, c, rs, cs in self._spans:
+            if c >= idx:
+                new_spans.append((r, c + 1, rs, cs))
+            elif c < idx < c + cs:
+                new_spans.append((r, c, rs, cs + 1))
+            else:
+                new_spans.append((r, c, rs, cs))
+
+        self.table.clearSpans()
+        self.table.insertColumn(idx)
+        for r in range(self.table.rowCount()):
+            self.table.setItem(r, idx, QTableWidgetItem(""))
+
+        self._alignments.insert(idx, ALIGN_DEFAULT)
+        self._col_widths.insert(idx, "")
+        self._spans = new_spans
+        self.spin_cols.setValue(self.table.columnCount())
+        self._apply_spans_to_widget()
+        self._updating = False
+
+        self._refresh_headers_and_styles()
+        self.table.setCurrentCell(max(0, self.table.currentRow()), idx)
+        self._sync_col_controls(idx)
+        self._update_preview()
+
+    def _insert_col_left(self):
+        cur = self.table.currentColumn()
+        self._insert_col_at(cur if cur >= 0 else 0)
+
+    def _insert_col_right(self):
+        cur = self.table.currentColumn()
+        if cur < 0:
+            self._append_col()
+            return
+        span_c = max(1, self.table.columnSpan(max(0, self.table.currentRow()), cur))
+        self._insert_col_at(cur + span_c)
+
+    def _append_col(self):
+        self._insert_col_at(self.table.columnCount())
+
+    def _show_table_context_menu(self, pos: QPoint):
+        item = self.table.itemAt(pos)
+        if item is not None:
+            r, c = item.row(), item.column()
+            if not self.table.selectedRanges():
+                self.table.setCurrentCell(r, c)
+
+        menu = QMenu(self.table)
+        menu.addAction("Zeile darüber einfügen", self._insert_row_above)
+        menu.addAction("Zeile darunter einfügen", self._insert_row_below)
+        act_del_row = QAction("Zeile entfernen", menu)
+        act_del_row.setEnabled(self.table.rowCount() > 1)
+        act_del_row.triggered.connect(self._remove_current_row)
+        menu.addAction(act_del_row)
+        menu.addSeparator()
+        menu.addAction("Spalte links einfügen", self._insert_col_left)
+        menu.addAction("Spalte rechts einfügen", self._insert_col_right)
+        act_del_col = QAction("Spalte entfernen", menu)
+        act_del_col.setEnabled(self.table.columnCount() > 1)
+        act_del_col.triggered.connect(self._remove_current_col)
+        menu.addAction(act_del_col)
+        menu.addSeparator()
+        menu.addAction("Zellen verbinden", self._merge_selected_cells)
+        menu.addAction("Verbindung lösen", self._unmerge_selected_cells)
+        menu.exec(self.table.viewport().mapToGlobal(pos))
 
     def _remove_current_row(self):
         if self.table.rowCount() <= 1:
@@ -421,10 +815,8 @@ class TableEditorDialog(QDialog):
             elif r > row:
                 new_spans.append((r - 1, c, rs, cs))
             else:
-                # Span liegt genau in der gelöschten Zeile (rs == 1) -> vollständig entfernen
                 if rs == 1:
                     continue
-                # Mehrzeiliger Span schneidet die gelöschte Zeile -> um 1 kürzen
                 if r == row:
                     src = self.table.item(r, c)
                     if src and src.text():
@@ -444,9 +836,6 @@ class TableEditorDialog(QDialog):
         self._refresh_headers_and_styles()
         self._update_preview()
 
-    def _append_col(self):
-        self.spin_cols.setValue(self.spin_cols.value() + 1)
-
     def _remove_current_col(self):
         if self.table.columnCount() <= 1:
             return
@@ -462,10 +851,8 @@ class TableEditorDialog(QDialog):
             elif c > col:
                 new_spans.append((r, c - 1, rs, cs))
             else:
-                # Span liegt genau in der gelöschten Spalte (cs == 1) -> vollständig entfernen
                 if cs == 1:
                     continue
-                # Mehrspaltiger Span schneidet die gelöschte Spalte -> um 1 kürzen
                 if c == col:
                     src = self.table.item(r, c)
                     if src and src.text():
@@ -549,7 +936,6 @@ class TableEditorDialog(QDialog):
                 return
 
         self._updating = True
-        # Inhalte nicht-leerer Zellen im Bereich zusammenführen, damit nichts verloren geht
         parts: list[str] = []
         for rr in range(top, bottom + 1):
             for cc in range(left, right + 1):
@@ -568,7 +954,6 @@ class TableEditorDialog(QDialog):
         else:
             top_item.setText(merged_text)
 
-        # Alle überlappenden alten Spans entfernen und neuen Span setzen
         self._spans = [
             (r, c, r_s, c_s)
             for r, c, r_s, c_s in self._spans
@@ -619,7 +1004,6 @@ class TableEditorDialog(QDialog):
         mime = clipboard.mimeData()
         existing_caption = self.caption_edit.text().strip()
 
-        # 1. HTML-Tabelle aus Word, LibreOffice Writer, Excel, Calc oder Browser bevorzugen
         if mime is not None and mime.hasHtml():
             parsed_html = parse_html_table(mime.html())
             if parsed_html is not None:
@@ -629,7 +1013,6 @@ class TableEditorDialog(QDialog):
                 self._load_data_into_ui()
                 return
 
-        # 2. Fallback: Tab- oder Semikolon-getrennter Klartext (inkl. CSV-Quoting)
         parsed_plain = parse_delimited_table(clipboard.text(), caption=existing_caption)
         if parsed_plain is None:
             QMessageBox.information(self, "Zwischenablage", "Die Zwischenablage enthält keine Tabellendaten.")
@@ -807,16 +1190,7 @@ class TableEditorDialog(QDialog):
             caption=self.caption_edit.text().strip(),
             spans=normalize_spans(self._spans, self.table.rowCount(), self.table.columnCount()),
             force_typst=self.chk_force_typst.isChecked(),
-            style=TableStyleOptions(
-                border=self._style.border,
-                zebra=self._style.zebra,
-                header_bg=self._style.header_bg,
-                zebra_bg=self._style.zebra_bg,
-                density=self._style.density,
-                stroke_width=self._style.stroke_width,
-                caption_pos=self._style.caption_pos,
-                full_width=self._style.full_width,
-            ),
+            style=self._clone_style(self._style),
         )
 
     def get_djot(self) -> str:

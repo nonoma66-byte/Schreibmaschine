@@ -13,6 +13,7 @@ Unterstützt:
 from __future__ import annotations
 
 import csv
+import html as html_lib
 import io
 import re
 import xml.etree.ElementTree as ET
@@ -679,6 +680,152 @@ def render_djot_table(data: DjotTableData) -> str:
     if needs_typst_table(data):
         return render_typst_table(data)
     return _render_simple_djot_table(data)
+
+
+# ----------------------------------------------------------------------
+# HTML-Fallback-Renderer für Nicht-Typst-Exporte (HTML, ePub, ODT, LaTeX, ICML)
+# ----------------------------------------------------------------------
+_TYPST_FENCE_BLOCK_RE = re.compile(
+    r"(^`{3,}\s*=typst\s*\n.*?\n`{3,}[ \t]*$)",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def _format_html_cell_text(text: str, force_bold: bool = False) -> str:
+    """Wandelt Zelltext (*fett*, _kursiv_, '\\'-Umbrüche) sicher in HTML-Inline-Markup um."""
+    raw = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not raw:
+        return ""
+
+    bs_ph = "\x00BS\x00"
+    raw = raw.replace("\\\\", bs_ph)
+    parts = re.split(r"\n|\\[ \t]*", raw)
+
+    def _fmt_inline(line: str) -> str:
+        s = html_lib.escape(line.strip().replace(bs_ph, "\\"), quote=False)
+        s = _PAIRED_STRONG_RE.sub(r"<strong>\1</strong>", s)
+        s = _PAIRED_EMPH_RE.sub(r"<em>\1</em>", s)
+        return s
+
+    rendered = "<br>".join(_fmt_inline(p) for p in parts)
+    if force_bold and rendered and not (rendered.startswith("<strong>") and rendered.endswith("</strong>")):
+        rendered = f"<strong>{rendered}</strong>"
+    return rendered
+
+
+def render_html_table(data: DjotTableData) -> str:
+    """Rendert eine DjotTableData als semantische HTML-Tabelle (inkl. colspan, rowspan, thead, tfoot)."""
+    if not data.rows or not data.rows[0]:
+        return ""
+
+    row_count = len(data.rows)
+    col_count = max(len(r) for r in data.rows)
+    rows = [list(r) + [""] * (col_count - len(r)) for r in data.rows]
+
+    alignments = list(data.alignments[:col_count])
+    while len(alignments) < col_count:
+        alignments.append(ALIGN_DEFAULT)
+
+    header_rows = max(0, min(data.header_rows, row_count))
+    spans = normalize_spans(data.spans, row_count, col_count)
+    spans = sanitize_spans_for_header(spans, header_rows)
+    span_map: dict[tuple[int, int], tuple[int, int]] = {(r, c): (rs, cs) for r, c, rs, cs in spans}
+
+    covered: set[tuple[int, int]] = set()
+    for r, c, rs, cs in spans:
+        for rr in range(r, r + rs):
+            for cc in range(c, c + cs):
+                if (rr, cc) != (r, c):
+                    covered.add((rr, cc))
+
+    classes = ["sm-table"]
+    if data.style.border in VALID_TABLE_BORDERS:
+        classes.append(f"sm-border-{data.style.border}")
+    if data.style.zebra in VALID_TABLE_ZEBRAS:
+        classes.append(f"sm-zebra-{data.style.zebra}")
+    if data.style.density in VALID_TABLE_DENSITIES:
+        classes.append(f"sm-density-{data.style.density}")
+    if data.style.caption_pos in VALID_CAPTION_POSITIONS:
+        classes.append(f"sm-caption-{data.style.caption_pos}")
+    if data.style.full_width is False:
+        classes.append("sm-width-auto")
+
+    table_styles: list[str] = []
+    if data.style.header_bg.strip() and _HEX_COLOR_RE.match(data.style.header_bg.strip()):
+        table_styles.append(f"--sm-tbl-header-bg:{data.style.header_bg.strip()}")
+    if data.style.zebra_bg.strip() and _HEX_COLOR_RE.match(data.style.zebra_bg.strip()):
+        table_styles.append(f"--sm-tbl-zebra-bg:{data.style.zebra_bg.strip()}")
+    if data.style.stroke_width.strip() and _TYPST_STROKE_W_RE.match(data.style.stroke_width.strip().lower()):
+        table_styles.append(f"--sm-tbl-stroke-w:{data.style.stroke_width.strip().lower()}")
+
+    style_attr = f' style="{";".join(table_styles)}"' if table_styles else ""
+    out: list[str] = [f'<table class="{" ".join(classes)}"{style_attr}>']
+
+    if data.caption.strip():
+        out.append(f"  <caption>{_format_html_cell_text(data.caption.strip())}</caption>")
+
+    min_rows_for_footer = header_rows + 1
+    use_footer = data.has_footer and row_count >= min_rows_for_footer
+
+    def render_row(r: int, tag: str, force_bold: bool = False) -> str:
+        cells: list[str] = []
+        for c in range(col_count):
+            if (r, c) in covered:
+                continue
+            rs, cs = span_map.get((r, c), (1, 1))
+            attrs: list[str] = []
+            if cs > 1:
+                attrs.append(f'colspan="{cs}"')
+            if rs > 1:
+                attrs.append(f'rowspan="{rs}"')
+            al = alignments[c]
+            if al in (ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT):
+                attrs.append(f'style="text-align:{al}"')
+            attr_s = (" " + " ".join(attrs)) if attrs else ""
+            cells.append(f"<{tag}{attr_s}>{_format_html_cell_text(rows[r][c], force_bold=force_bold)}</{tag}>")
+        return "    <tr>" + "".join(cells) + "</tr>"
+
+    if header_rows > 0:
+        out.append("  <thead>")
+        for r in range(header_rows):
+            out.append(render_row(r, "th"))
+        out.append("  </thead>")
+
+    body_end = row_count - 1 if use_footer else row_count
+    if body_end > header_rows:
+        out.append("  <tbody>")
+        for r in range(header_rows, body_end):
+            out.append(render_row(r, "td"))
+        out.append("  </tbody>")
+
+    if use_footer:
+        out.append("  <tfoot>")
+        out.append(render_row(row_count - 1, "td", force_bold=True))
+        out.append("  </tfoot>")
+
+    out.append("</table>")
+    return "\n".join(out)
+
+
+def convert_typst_tables_for_fallback(djot_text: str) -> str:
+    """Wandelt ```=typst-Tabellenblöcke für Nicht-Typst-Exporte in HTML-Fallback-Blöcke um.
+
+    Nicht-Tabellen-Typst-Blöcke (z. B. #beitrag, #bildreihe, #umfluss) bleiben unverändert.
+    """
+    if "=typst" not in djot_text:
+        return djot_text
+
+    def _replace(match: re.Match) -> str:
+        block = match.group(1)
+        parsed = parse_typst_table(block)
+        if parsed is None:
+            return block
+        html_tbl = render_html_table(parsed)
+        if not html_tbl:
+            return block
+        return f"```=html\n<!-- sm-table-fallback -->\n{html_tbl}\n```"
+
+    return _TYPST_FENCE_BLOCK_RE.sub(_replace, djot_text)
 
 
 # --- Typst-Scanner für Roundtrip-Parsing ---

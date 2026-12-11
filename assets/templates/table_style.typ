@@ -161,6 +161,8 @@
     let ncols = calc.max(1, cols.len())
     let final_cols = if eff_full_width and cols.len() > 0 and cols.all(c => c == auto) {
       cols.map(_ => 1fr)
+    } else if not eff_full_width and cols.len() > 0 and cols.all(c => c == 1fr) {
+      cols.map(_ => auto)
     } else {
       cols
     }

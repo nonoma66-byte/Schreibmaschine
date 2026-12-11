@@ -14,6 +14,7 @@ from pathlib import Path
 from core.document import DjotDocument
 from core.project import BookProject
 from core.settings import AppSettings, is_tool_available
+from core.tables import convert_typst_tables_for_fallback
 from core.typst_runner import TypstError, render_typst
 
 try:
@@ -289,6 +290,35 @@ function Para(el)
 
   return fig
 end
+
+function RawBlock(el)
+  if el.format == "html" and el.text:find("<!-- sm-table-fallback -->", 1, true) then
+    if FORMAT == "html" or FORMAT == "html5" or FORMAT == "epub" or FORMAT == "epub3" then
+      return el
+    end
+    local doc = pandoc.read(el.text, "html")
+    if doc and #doc.blocks > 0 then
+      return doc.blocks
+    end
+  end
+  return nil
+end
+"""
+
+_HTML_TABLE_FALLBACK_CSS = """
+table.sm-table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+table.sm-table.sm-width-auto { width: auto; }
+table.sm-table th, table.sm-table td { padding: 0.35em 0.55em; vertical-align: top; }
+table.sm-table.sm-density-compact th, table.sm-table.sm-density-compact td { padding: 0.2em 0.4em; }
+table.sm-table.sm-density-airy th, table.sm-table.sm-density-airy td { padding: 0.55em 0.75em; }
+table.sm-table thead th { background: var(--sm-tbl-header-bg, #eae6dc); font-weight: bold; }
+table.sm-table.sm-caption-bottom caption { caption-side: bottom; }
+table.sm-table.sm-border-grid th, table.sm-table.sm-border-grid td { border: var(--sm-tbl-stroke-w, 0.5pt) solid #a0a0a0; }
+table.sm-table.sm-border-horizontal th, table.sm-table.sm-border-horizontal td { border-bottom: var(--sm-tbl-stroke-w, 0.4pt) solid #c3c3c3; }
+table.sm-table.sm-border-booktabs, table.sm-table:not([class*="sm-border-"]) { border-top: 1pt solid #323232; border-bottom: 1pt solid #323232; }
+table.sm-table.sm-border-booktabs thead, table.sm-table:not([class*="sm-border-"]) thead { border-bottom: 0.65pt solid #505050; }
+table.sm-table.sm-zebra-rows tbody tr:nth-child(even) { background: var(--sm-tbl-zebra-bg, #f5f3ee); }
+table.sm-table.sm-zebra-cols td:nth-child(even), table.sm-table.sm-zebra-cols th:nth-child(even) { background: var(--sm-tbl-zebra-bg, #f5f3ee); }
 """
 
 _DJOT_ENDNOTES_POS_LUA = r"""
@@ -847,6 +877,20 @@ class Exporter:
                         (ch_title, pm.run_export_preprocessors(ch_body, options))
                         for ch_title, ch_body in chapters
                     ]
+
+        if fmt not in ("pdf_book", "pdf_letter"):
+            djot_text = convert_typst_tables_for_fallback(djot_text)
+            if chapters is not None:
+                chapters = [
+                    (ch_title, convert_typst_tables_for_fallback(ch_body))
+                    for ch_title, ch_body in chapters
+                ]
+            has_tbl_fallback = "<!-- sm-table-fallback -->" in djot_text or (
+                chapters is not None and any("<!-- sm-table-fallback -->" in cb for _t, cb in chapters)
+            )
+            if has_tbl_fallback and fmt in ("html", "html_site", "epub"):
+                if _HTML_TABLE_FALLBACK_CSS not in options.extra_css:
+                    options.extra_css.append(_HTML_TABLE_FALLBACK_CSS)
 
         if fmt == "pdf_book":
             result = self._export_typst_pdf(djot_text, options, is_letter=False)
