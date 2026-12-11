@@ -1,0 +1,588 @@
+# Code-Referenz: Benutzeroberfläche (`ui/`)
+
+> **Version:** `v4.5.1.0` | **Module:** 22 | [← Zurück zum Index](../CODE_REFERENZ.md)
+
+PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
+
+## Inhaltsverzeichnis
+
+- [`ui/__init__.py`](#ui-init-py) (0 Z.)
+- [`ui/bib_dialog.py`](#uibib-dialogpy) (442 Z.)
+- [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
+- [`ui/editor.py`](#uieditorpy) (1653 Z.)
+- [`ui/export_dialog.py`](#uiexport-dialogpy) (1884 Z.)
+- [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
+- [`ui/help_dialogs.py`](#uihelp-dialogspy) (115 Z.)
+- [`ui/highlighter.py`](#uihighlighterpy) (692 Z.)
+- [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
+- [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
+- [`ui/main_window.py`](#uimain-windowpy) (1827 Z.)
+- [`ui/notes_panel.py`](#uinotes-panelpy) (292 Z.)
+- [`ui/plugin_dialog.py`](#uiplugin-dialogpy) (185 Z.)
+- [`ui/project_settings_panel.py`](#uiproject-settings-panelpy) (589 Z.)
+- [`ui/project_tree.py`](#uiproject-treepy) (526 Z.)
+- [`ui/search_dialog.py`](#uisearch-dialogpy) (783 Z.)
+- [`ui/settings_dialog.py`](#uisettings-dialogpy) (533 Z.)
+- [`ui/splash.py`](#uisplashpy) (224 Z.)
+- [`ui/table_dialog.py`](#uitable-dialogpy) (1237 Z.) — PySide6-Tabelleneditor für SchreibmaschinePY.
+- [`ui/timeline_dialog.py`](#uitimeline-dialogpy) (571 Z.)
+- [`ui/tools_panel.py`](#uitools-panelpy) (213 Z.)
+- [`ui/view_panel.py`](#uiview-panelpy) (188 Z.)
+
+---
+
+## `ui/__init__.py`
+
+---
+
+## `ui/bib_dialog.py`
+
+### Klassen
+
+#### `class BibDialog(QDialog)` *(Z. 151)*
+
+Durchsucht projektbezogene literatur.bib, legt Einträge an und fügt [@key] ein.
+
+- **`__init__(self, bib_path: Path | None, parent = None)`**
+
+### Funktionen
+
+- **`_clean_bib_value(raw: str) -> str`** *(Z. 43)*
+  > Glättet Whitespace und entfernt JabRef-Schutzklammern für die Anzeige.
+- **`_parse_bib_fields(body: str) -> dict[str, str]`** *(Z. 50)*
+  > Parst BibTeX-Felder robust (verschachtelte {...}, "...", mehrzeilig, nackte Zahlen).
+- **`parse_bib_entries(bib_path: Path) -> list[dict[str, str]]`** *(Z. 117)*
+  > Liest .bib-Einträge (auch JabRef-Dateien) ohne externe Parser-Abhängigkeit aus.
+
+---
+
+## `ui/command_palette.py`
+
+### Klassen
+
+#### `class PaletteCommand` *(dataclass)* *(Z. 18)*
+
+- **Felder:** `title: str`, `shortcut: str`, `callback: Callable[[], None]`, `keywords: str`
+
+#### `class CommandPalette(QDialog)` *(Z. 25)*
+
+Mauslose Befehlspalette (Strg+P) zum schnellen Auslösen aller App-Aktionen.
+
+- **`__init__(self, commands: list[PaletteCommand], parent = None)`**
+- **`set_commands(self, commands: list[PaletteCommand])`**
+- **`keyPressEvent(self, event: QKeyEvent)`**
+- **`popup_centered_on(self, parent_widget)`**
+
+---
+
+## `ui/editor.py`
+
+### Klassen
+
+#### `class TypebarStrike` *(dataclass)* *(Z. 71)*
+
+- **Felder:** `char: str`, `start_x: float`, `start_y: float`, `target_x: float`, `target_y: float`, `created_at: float`, `duration_s: float`
+
+#### `class FixedTypewriterOverlay(QWidget)` *(Z. 81)*
+
+Fest in der App verankertes Mechanik-Overlay (V4: Caching, Stile & Plugin-Renderer).
+
+- **`__init__(self, editor: TypewriterEditor)`**
+- **`register_typebar_renderer(self, style_name: str, draw_fn: Callable)`**
+- **`clear_plugin_typebar_renderers(self)`**
+- **`reload_theme_assets(self, theme: Theme)`**
+  > Lädt Chassis- und Typenhebel-Grafiken einmalig beim Theme-Wechsel.
+- **`_load_chassis_image(self, theme: Theme) -> QPixmap | None`**
+  > Lädt das Theme-Chassis (oder Standard-typenwerk.png/.jpg) Nuitka-sicher.
+- **`_load_typebar_image(self, theme: Theme) -> QPixmap | None`**
+  > Lädt eine freigestellte Typenhebel-Grafik (PNG oder SVG) einmalig in ein QPixmap.
+- **`sync_geometry(self)`**
+- **`trigger_strike(self, char: str)`**
+- **`trigger_carriage_return(self)`**
+- **`paintEvent(self, event)`**
+- **`_draw_laser_strike(self, painter: QPainter, strike: TypebarStrike, extend: float, impact: float, alpha: float)`**
+  > Sci-Fi-Laserstrahl: hauchdünner Kern + roter Glüh-Halo + Einschlagfunken.
+- **`_draw_image_strike(self, painter: QPainter, strike: TypebarStrike, extend: float, impact: float, alpha: float)`**
+  > Dreht und skaliert eine senkrechte Typenhebel-Grafik (Kopf oben, Stange unten).
+
+#### `class TypewriterEditor(QTextEdit)` *(Z. 622)*
+
+Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik & Normseiten.
+
+- **`__init__(self, parent = None)`**
+- **`register_typebar_renderer(self, style_name: str, draw_fn: Callable)`**
+- **`clear_plugin_typebar_renderers(self)`**
+- **`apply_theme(self, theme: Theme)`**
+- **`set_font_size(self, pt: int)`**
+- **`zoom_in(self)`**
+- **`zoom_out(self)`**
+- **`reset_zoom(self)`**
+- **`set_mono_font(self, enabled: bool)`**
+- **`set_ruler_visible(self, enabled: bool)`**
+- **`set_typebars_visible(self, enabled: bool)`**
+- **`set_sound_enabled(self, enabled: bool)`**
+- **`set_typography_profile(self, profile: TypographyProfile)`**
+- **`set_page_profile(self, profile: PageProfile)`**
+- **`set_page_breaks_visible(self, enabled: bool)`**
+- **`get_pagination_stats(self) -> PaginationStats`**
+- **`set_project_context(self, dict_path: Path, doc_paths: list[Path])`**
+- **`set_spellcheck_enabled(self, enabled: bool)`**
+- **`set_spellcheck_language(self, lang: str)`**
+- **`set_ghostwriter_enabled(self, enabled: bool)`**
+- **`set_html_to_djot_converter(self, fn)`**
+  > Registriert eine Funktion (html_str -> djot_str) für bereinigtes Einfügen.
+- **`paste_plain_text(self)`**
+  > Fügt die Zwischenablage als reinen, unformatierten Text ein.
+- **`paste_cleaned_djot(self)`**
+  > Wandelt HTML aus der Zwischenablage via Pandoc sauber nach Djot um (Fallback: Reintext).
+- **`paste_special_dialog(self)`**
+  > Fragt bei HTML in der Zwischenablage kurz nach: 'Bereinigt als Djot' vs. 'Reiner Text'.
+- **`toPlainText(self) -> str`**
+  > Erhält feste Leerzeichen (\u00A0), die Qt's Standard-toPlainText() sonst in ' ' wandelt.
+- **`setPlainText(self, text: str)`**
+- **`paper_width(self) -> float`**
+  > Berechnet die Papierbreite dynamisch für exakt 80 Zeichen bei aktueller Schriftgröße.
+- **`paper_horizontal_bounds(self) -> tuple[float, float]`**
+- **`eventFilter(self, watched: QObject, event: QEvent) -> bool`**
+- **`resizeEvent(self, event)`**
+- **`paintEvent(self, event)`**
+- **`_draw_page_breaks(self, painter: QPainter, paper_left: float, paper_w: float, vh: float)`**
+  > Zeichnet optische Normseiten-/Brief-Trenner direkt auf das Papierblatt.
+- **`keyPressEvent(self, event)`**
+- **`wheelEvent(self, event)`**
+- **`contextMenuEvent(self, event)`**
+- **`add_context_menu_hook(self, hook_fn)`**
+- **`set_plugin_highlights(self, plugin_id: str, ranges: list[tuple[int, int]], color: str = '#F3E5AB')`**
+- **`clear_plugin_highlights(self, plugin_id: str)`**
+- **`lookup_web(self, provider: str = 'duden', term: str | None = None) -> bool`**
+  > Öffnet Duden, Wiktionary, Wikipedia oder Google zuverlässig im Browser.
+- **`set_typewriter_mode(self, enabled: bool)`**
+- **`set_focus_mode(self, enabled: bool)`**
+- **`wrap_selection(self, prefix: str, suffix: str | None = None)`**
+- **`set_heading_level(self, level: int)`**
+  > Setzt die aktuelle Zeile auf H1–H6 (erneutes Drücken entfernt die Überschrift wieder).
+- **`insert_div_block(self, class_name: str = 'brief')`**
+  > Umschließt die Auswahl (oder fügt einen neuen) Djot-Div-Container ::: ein.
+- **`insert_code_block(self, language: str = '')`**
+  > Umschließt die Auswahl mit einem Djot-Codeblock ```.
+- **`toggle_blockquote(self)`**
+  > Setzt oder entfernt '>' am Zeilenanfang der markierten Zeilen.
+- **`insert_scene_break(self)`**
+  > Fügt eine saubere Djot-Trennlinie (Szenenwechsel) ein.
+- **`insert_definition_item(self)`**
+  > Fügt eine Djot-Definitionsliste (: Begriff) ein.
+- **`insert_footnote(self)`**
+
+---
+
+## `ui/export_dialog.py`
+
+### Klassen
+
+#### `class ExportDialog(QDialog)` *(Z. 120)*
+
+Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Quellen).
+
+- **`__init__(self, settings: AppSettings, current_text: str, current_doc: DjotDocument | None = None, project: BookProject | None = None, project_lang: str = 'de', parent = None, plugin_manager = None)`**
+- **`_on_book_template_changed(self)`**
+  > Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor.
+- **`_handle_export_error(self, exc: ExportError) -> None`**
+  > Zeigt Exportfehler verständlich an und bietet bei Typst-Fehlern einen Sprung ins Dokument.
+
+---
+
+## `ui/glyph_picker.py`
+
+### Klassen
+
+#### `class GlyphEntry` *(dataclass)* *(Z. 23)*
+
+- **Felder:** `char: str`, `name: str`, `category: str`, `keywords: str`
+
+#### `class _GlyphButton(QPushButton)` *(Z. 175)*
+
+- **`__init__(self, entry: GlyphEntry, parent = None)`**
+- **`enterEvent(self, event)`**
+
+#### `class GlyphPickerPopup(QDialog)` *(Z. 190)*
+
+Schnelles Glyphen- und Sonderzeichen-Popup (Strg+G) mit Suche & Favoriten.
+
+- **`__init__(self, recent_glyphs: list[str] | None = None, parent = None)`**
+- **`keyPressEvent(self, event: QKeyEvent)`**
+- **`popup_centered_on(self, parent_widget)`**
+
+---
+
+## `ui/help_dialogs.py`
+
+### Klassen
+
+#### `class SyntaxHelpDialog(QDialog)` *(Z. 53)*
+
+Kompakte Djot-Syntax- und Shortcut-Referenz (F1).
+
+- **`__init__(self, parent = None)`**
+
+#### `class AboutDialog(QDialog)` *(Z. 75)*
+
+„Über die App“-Dialog mit Entwickler-Nennung.
+
+- **`__init__(self, parent = None)`**
+
+---
+
+## `ui/highlighter.py`
+
+### Klassen
+
+#### `class DjotHighlighter(QSyntaxHighlighter)` *(Z. 40)*
+
+Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
+- Minimiert Djot-Marker (#, *, _, ^, ~, {=}, {+}, {-}, {%}, Spans), Div-Rahmen (:::)
+  und rohe Export-Einsprengsel (```=typst ... ```) in inaktiven Zeilen.
+- Expandiert die aktive Cursor-Zeile (und den aktiven Roh-Block) automatisch auf volle Größe.
+- Stellt Inline-Fußnoten ([^1]) und Zitate ([@key]) in inaktiven Zeilen dezent hochgestellt dar.
+- Zeigt Feinsatz-Klassen (.sperren, .versalien, .kapitaelchen, .eng) direkt visuell an.
+
+- **`__init__(self, document, theme: Theme | None = None, base_font_size: int = 12, spellchecker = None)`**
+- **`_attach_to_editor(self, document)`**
+  > Verbindet sich automatisch mit cursorPositionChanged des QTextEdit (falls vorhanden).
+- **`set_quiet_mode(self, enabled: bool)`**
+  > Aktiviert oder deaktiviert die optische Beruhigung inaktiver Zeilen.
+- **`toggle_quiet_mode(self) -> bool`**
+- **`set_active_block(self, block_number: int)`**
+  > Erlaubt explizites Nachführen der aktiven Zeile (falls kein Editor-Parent existiert).
+- **`_find_raw_block_range(self, block_num: int) -> tuple[int, int] | None`**
+  > Ermittelt Anfangs- und Endzeile eines ```=typst ... ```-Blocks, falls block_num darin liegt.
+- **`set_theme(self, theme: Theme)`**
+- **`apply_theme(self, theme: Theme)`**
+- **`refresh_font_scale(self)`**
+- **`set_base_font_size(self, size: int)`**
+- **`set_spellchecker(self, spellchecker)`**
+- **`set_spellcheck_enabled(self, enabled: bool)`**
+- **`set_default_language(self, lang: str)`**
+- **`set_show_special_spaces(self, enabled: bool)`**
+- **`highlightBlock(self, text: str)`**
+
+### Funktionen
+
+- **`_blend_color(fg_hex: str, bg_hex: str, toward_bg: float) -> QColor`** *(Z. 24)*
+  > Mischt eine Vordergrundfarbe sanft in Richtung Papierfarbe (funktioniert in hellen & dunklen Themes).
+
+---
+
+## `ui/import_dialog.py`
+
+### Klassen
+
+#### `class ImportDialog(QDialog)` *(Z. 26)*
+
+Importiert .docx, .odt, .html oder .md via Pandoc sauber als Djot.
+
+- **`__init__(self, settings: AppSettings, project: BookProject | None = None, parent = None, plugin_manager = None)`**
+
+---
+
+## `ui/lexicon_panel.py`
+
+### Klassen
+
+#### `class CategoryManagerDialog(QDialog)` *(Z. 43)*
+
+Verwaltet die projektbezogenen Kategorien und deren Reihenfolge fürs Glossar.
+
+- **`__init__(self, categories: list[str], parent = None)`**
+- **`categories(self) -> list[str]`**
+
+#### `class LexiconPanel(QWidget)` *(Z. 169)*
+
+Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djot-Glossar.
+
+- **`__init__(self, parent = None)`**
+- **`load_project_lexicon(self, project_root: Path | None)`**
+- **`focus_search(self)`**
+- **`apply_theme(self, theme: Theme)`**
+
+---
+
+## `ui/main_window.py`
+
+### Klassen
+
+#### `class MainWindow(QMainWindow)` *(Z. 65)*
+
+- **`__init__(self, on_status = None, settings: AppSettings | None = None, themes: dict[str, Theme] | None = None)`**
+- **`_rebuild_recent_menus(self)`**
+  > Aktualisiert die Untermenüs 'Zuletzt geöffnete Dateien' & 'Zuletzt geöffnete Projekte'.
+- **`register_view_mode(self, mode_id: str, label: str, widget, on_activate = None)`**
+- **`switch_view_mode(self, mode_id: str = 'editor')`**
+- **`toggle_view_mode(self, mode_id: str)`**
+- **`remove_view_mode(self, mode_id: str)`**
+- **`_confirm_discard_or_save(self) -> bool`**
+  > Fragt bei ungesicherten Änderungen nach. Liefert False bei Abbruch.
+- **`new_file(self)`**
+  > Erstellt eine neue, leere Einzeldatei im Editor.
+- **`_default_dialog_dir(self, *, prefer_project_parent: bool = False) -> Path`**
+  > Ermittelt den sinnvollsten Startordner für Dateidialoge (Fallback: Dokumente-Ordner).
+- **`create_new_project(self)`**
+- **`open_project(self, folder_path: Path | str | bool | None = None)`**
+- **`open_project_file(self)`**
+  > Öffnet ein Buchprojekt direkt über seine .djpr-Projektdatei.
+- **`create_project_manifest(self)`**
+  > Erzeugt oder aktualisiert die .djpr-Projektdatei für das aktuell geöffnete Projekt.
+- **`export_project_as_zip(self)`**
+  > Exportiert das aktuelle Buchprojekt (ohne .snapshots/ und Caches) als portables .zip-Archiv.
+- **`import_project_from_zip(self)`**
+  > Assistent zum sicheren Entpacken und Öffnen eines exportierten Projekt-ZIPs.
+- **`close_project(self)`**
+  > Schließt das aktuelle Buchprojekt und wechselt zurück in den Einzeldatei-Modus.
+- **`open_single_file(self)`**
+- **`load_document(self, path: Path)`**
+- **`save_current(self, create_snapshot: bool = False)`**
+- **`save_as(self)`**
+  > Speichert das aktuelle Dokument unter einem neuen Dateinamen.
+- **`save_milestone(self)`**
+- **`open_lexicon_tab(self)`**
+- **`open_timeline_dialog(self)`**
+- **`open_import_dialog(self)`**
+- **`open_bib_dialog(self)`**
+- **`open_export_dialog(self)`**
+- **`_jump_to_export_error(self, chapter_path: Path | None, line_1based: int, matched_text: str)`**
+  > Springt nach einem Typst-Exportfehler zur zugeordneten Zeile (ggf. inkl. Kapitelwechsel).
+- **`open_app_settings(self)`**
+- **`open_plugin_manager(self)`**
+- **`open_search_dialog(self, project_mode: bool = False)`**
+- **`open_glyph_picker(self)`**
+- **`open_table_dialog(self)`**
+- **`apply_language_tag(self)`**
+- **`open_syntax_help(self)`**
+- **`open_about_dialog(self)`**
+- **`get_core_commands(self) -> list[PaletteCommand]`**
+- **`open_command_palette(self)`**
+- **`toggle_ruler(self)`**
+- **`toggle_typebars(self)`**
+- **`toggle_focus_mode(self)`**
+- **`toggle_typewriter_mode(self)`**
+- **`toggle_left_panel(self)`**
+- **`toggle_right_panel(self)`**
+- **`open_notes_tab(self)`**
+- **`toggle_menubar(self)`**
+- **`_is_path_in_project(self, path: Path | None) -> bool`**
+  > Prüft, ob eine geöffnete Datei innerhalb des aktuellen Projektordners liegt.
+- **`_is_project_theme_active(self) -> bool`**
+  > True, wenn ein Projekt mit gültigem Projekt-Theme für die aktuelle Ansicht aktiv ist.
+- **`_effective_theme_key(self) -> str`**
+  > Bestimmt das effektive Theme: Projekt-Theme (falls aktiv) > globales Theme.
+- **`_apply_effective_theme(self)`**
+  > Wendet das effektive Theme an, ohne das globale Standard-Theme zu überschreiben.
+- **`refresh_themes(self, reload_disk: bool = True)`**
+  > Lädt Kern-, Benutzer- und Plugin-Themes neu und aktualisiert die Auswahl.
+- **`apply_theme(self, theme: Theme)`**
+- **`closeEvent(self, event)`**
+
+---
+
+## `ui/notes_panel.py`
+
+### Klassen
+
+#### `class _EditorialItem` *(dataclass)* *(Z. 24)*
+
+- **Felder:** `kind: str`, `content: str`, `line: int`, `start: int`, `end: int`
+
+#### `class NotesPanel(QWidget)` *(Z. 48)*
+
+Lektorats-Tab: Farbige Lektorats-Buttons + Liste aller Marker inkl. Annehmen/Verwerfen.
+
+- **`__init__(self, parent = None)`**
+- **`apply_theme(self, theme: Theme)`**
+- **`update_from_text(self, text: str)`**
+
+---
+
+## `ui/plugin_dialog.py`
+
+### Klassen
+
+#### `class PluginManagerDialog(QDialog)` *(Z. 23)*
+
+Aktiviert, deaktiviert und pinnt installierte Plugins nach Kategorien.
+
+- **`__init__(self, plugins: list[PluginInfo], parent = None, pinned_ids: list[str] | None = None)`**
+- **`disabled_plugin_ids(self) -> list[str]`**
+- **`pinned_plugin_ids(self) -> list[str]`**
+
+---
+
+## `ui/project_settings_panel.py`
+
+### Klassen
+
+#### `class ProjectSettingsPanel(QWidget)` *(Z. 54)*
+
+Linker Tab für alle projektbezogenen Einstellungen (Sprache, Typografie, Theme, Export-Defaults, CSL, Normseite).
+
+- **`__init__(self, parent = None)`**
+- **`set_available_themes(self, themes: dict[str, Theme])`**
+  > Aktualisiert die wählbaren Projekt-Themes (inkl. Benutzer- und Plugin-Themes).
+- **`set_available_languages(self, tags: list[str])`**
+- **`load_from_project(self, project_root: Path | None, global_defaults: dict[str, Any])`**
+  > Lädt Einstellungen aus projekt.yaml (oder greift auf globale Defaults zurück).
+- **`current_export_defaults(self) -> dict[str, Any]`**
+  > Liefert die projektspezifischen Export-Überschreibungen (leer, wenn global geerbt wird).
+- **`current_values(self) -> dict[str, Any]`**
+- **`apply_theme(self, theme: Theme)`**
+
+---
+
+## `ui/project_tree.py`
+
+### Klassen
+
+#### `class _ReorderTreeWidget(QTreeWidget)` *(Z. 32)*
+
+QTreeWidget mit sauberem Drag-and-Drop innerhalb von Manuskript / Notizen.
+
+- **`__init__(self, parent = None)`**
+- **`dropEvent(self, event: QDropEvent)`**
+
+#### `class ProjectTreePanel(QWidget)` *(Z. 66)*
+
+Versteckbare Projekt-Seitenleiste mit Kapitelbaum, Tag-Filter und YAML-Metadaten (inkl. Brief).
+
+- **`__init__(self, parent = None)`**
+- **`apply_theme(self, theme: Theme)`**
+- **`set_project(self, project: BookProject | None)`**
+- **`refresh_tag_filter(self)`**
+- **`refresh_tree(self)`**
+- **`show_document_metadata(self, doc: DjotDocument | None)`**
+  > Zeigt die YAML-Metadaten (inkl. Brief-Feldern) der aktuell geöffneten Datei an.
+
+---
+
+## `ui/search_dialog.py`
+
+### Klassen
+
+#### `class _FavoriteSaveDialog(QDialog)` *(Z. 42)*
+
+Kleiner Dialog zum Speichern/Bearbeiten eines benannten Regex-Favoriten.
+
+- **`__init__(self, *, find: str, replace: str, regex: bool, case_sensitive: bool, name: str = '', description: str = '', parent = None)`**
+- **`result_values(self) -> tuple[str, str]`**
+
+#### `class SearchReplaceDialog(QDialog)` *(Z. 103)*
+
+Nicht-blockierender Dialog für lokales und projektweites Suchen & Ersetzen (inkl. Regex, Verlauf & Favoriten).
+
+- **`__init__(self, editor, get_project_fn, save_current_fn, parent = None, regex_store: RegexPatternStore | None = None)`**
+- **`open_tab(self, project_mode: bool = False, prefill: str = '')`**
+- **`apply_favorite_by_name(self, name: str) -> bool`**
+  > Wählt einen gespeicherten Favoriten per Namen aus und übernimmt ihn in den aktiven Tab.
+- **`find_next_local(self) -> bool`**
+- **`replace_one_local(self)`**
+- **`replace_all_local(self)`**
+- **`search_project(self)`**
+- **`replace_all_project(self)`**
+
+### Funktionen
+
+- **`_translate_regex_replacement(replacement: str) -> str`** *(Z. 37)*
+  > Erlaubt $1, $2 ... (wie in VS Code / JS) zusätzlich zu Pythons \1.
+
+---
+
+## `ui/settings_dialog.py`
+
+### Klassen
+
+#### `class SettingsDialog(QDialog)` *(Z. 65)*
+
+Globale Programmeinstellungen (Sprache, Tool-Pfade, Wörterbücher, Normseite).
+
+- **`__init__(self, settings: AppSettings, parent = None)`**
+
+---
+
+## `ui/splash.py`
+
+### Klassen
+
+#### `class TypewriterSplash(QSplashScreen)` *(Z. 13)*
+
+Start-Poster (Splash Screen) mit Titel 'Die Schreibmaschine', Version, Credits & Status.
+
+- **`__init__(self, theme: Theme | None = None, version: str = '4.2')`**
+- **`_build_fallback_poster(self) -> QPixmap`**
+  > Zeichnet ein typografisches Poster im Stil des aktiven Themes.
+- **`set_status(self, message: str, progress: float | None = None)`**
+  > Aktualisiert Statusmeldung & optionalen Fortschritt (0.0 bis 1.0) sofort sichtbar.
+- **`drawContents(self, painter: QPainter)`**
+  > Blendet bei eigenem Bild oben Titel + Version ein und unten Status, Credits + Fortschritt.
+- **`finish_gracefully(self, window, min_ms: int = 750)`**
+  > Zeigt das Fenster an und schließt das Poster nach einer kurzen Mindestzeit.
+
+---
+
+## `ui/table_dialog.py`
+
+PySide6-Tabelleneditor für SchreibmaschinePY.
+
+Die reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Logik liegt
+entkoppelt in core/tables.py und wird hier aus Kompatibilitätsgründen re-exportiert.
+
+### Klassen
+
+#### `class TableGridWidget(QTableWidget)` *(Z. 133)*
+
+QTableWidget, das bei Tab in der letzten Zelle automatisch eine Zeile anhängt.
+
+- **`keyPressEvent(self, event: QKeyEvent)`**
+
+#### `class TableEditorDialog(QDialog)` *(Z. 163)*
+
+Tabelleneditor für einfache Djot-Tabellen und erweiterte Typst-Tabellen (colspan/rowspan & Stil).
+
+- **`__init__(self, initial_data: DjotTableData | None = None, parent = None)`**
+- **`collect_data(self) -> DjotTableData`**
+- **`get_djot(self) -> str`**
+
+---
+
+## `ui/timeline_dialog.py`
+
+### Klassen
+
+#### `class TimelineDialog(QDialog)` *(Z. 31)*
+
+Arbeitsfenster für die Projekt-Zeitschiene (Liste + Spuren-Matrix + Kapitelsprung + BibTeX-Auswahl).
+
+- **`__init__(self, project_root: Path, chapters: list[str] | None = None, lexicon_terms: list[str] | None = None, parent = None)`**
+
+---
+
+## `ui/tools_panel.py`
+
+### Klassen
+
+#### `class ToolsPanel(QWidget)` *(Z. 19)*
+
+Rechter Tab 'Schreiben': Reiner Werkzeugkasten für Djot-Formatierung, Blöcke, Sprache & Glyphen.
+
+- **`__init__(self, parent = None)`**
+- **`set_language_tags(self, tags: list[str])`**
+- **`apply_theme(self, theme: Theme)`**
+
+---
+
+## `ui/view_panel.py`
+
+### Klassen
+
+#### `class ViewPanel(QWidget)` *(Z. 19)*
+
+Rechter Tab 'Ansicht': Mechanik, Zoom, Theme, Schreibhilfen & App-Steuerung.
+
+- **`__init__(self, parent = None)`**
+- **`apply_theme(self, theme: Theme)`**

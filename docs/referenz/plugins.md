@@ -1,0 +1,409 @@
+# Code-Referenz: Plugins (`plugins/`)
+
+> **Version:** `v4.5.1.0` | **Module:** 13 | [← Zurück zum Index](../CODE_REFERENZ.md)
+
+Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
+
+## Plugin-Übersicht (`PLUGIN_META`)
+
+| Datei | Name | Version | Kategorie | Modi | Beschreibung |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `bib_editor.py` | BibTeX-Editor | `1.0` | Sonstiges | `alle` | Bearbeitet bestehende Einträge in literatur.bib verlustfrei (inkl. Kurztitel, Verlag, Ort und schnellem Entfernen von URLs). |
+| `bilder.py` | Bilder & Bildlayouts | `2.0` | Quellen & Medien | `alle` | Einzelbilder, 2er–6er-Bildreihen (::: bildreihe) und textumflossene Bilder (::: umfluss) mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff im Schreiben-Panel – nutzbar in allen Vorlagen (Buch, Artikel, Brief, Jahrbuch, HTML/ePub). |
+| `blindtext.py` | Blindtext-Generator | `1.0.0` | Sonstiges | `alle` | Erzeugt mehrsprachigen Blindtext (Deutsch, Englisch, Pseudo-Latein) inkl. Djot-Format-Mix, export-sicherem Platzhalterbild und BibTeX-Zitaten. |
+| `chassis_picker.py` | Chassis-Auswahl & Tester | `1.1` | Sonstiges | `alle` | Testet und wechselt Typenwerk-Chassis-Bilder live im laufenden Editor. |
+| `daisy_wheel.py` | Typenrad / Daisy Wheel | `1.2` | Sonstiges | `alle` | Stilisiertes 2D-Typenrad (80er-Büro & Dunkel-Themes) inkl. Schalter im Ansicht-Panel. |
+| `feinsatz.py` | Feinsatz & Typografie | `1.2` | Lektorat | `alle` | Feintypografie direkt im Schreiben-Panel & per Djot-Syntax: Sperrsatz, Versalien, Kapitälchen, Umbruchschutz, kein Einzug, Ausrichtung (links/zentriert/rechts), Vers-/Gedichtblöcke, Leerzeilen, Seitenumbruch, geschützte Leerzeichen, weiches Trennzeichen und Umschalter für den ruhigen Highlighter. |
+| `fuellwoerter.py` | Stilprüfung (Füllwörter & Wiederholungen) | `1.0` | Sonstiges | `alle` | Findet Füllwörter, nahe Wortwiederholungen und doppelte Satzanfänge. |
+| `handbuch.py` | Programm-Handbuch | `1.0` | Werkzeuge | `alle` | Erzeugt ein immer aktuelles Benutzerhandbuch als Djot-Datei (.dj) oder direkt als druckfertiges DIN-A4-PDF – inklusive Live-Übersicht aller Befehle, Tastenkürzel, aktiven Plugins, Themes, Vorlagen und Wörterbücher. |
+| `jahrbuch.py` | Jahrbuch & Sammelband | `1.3` | Werkzeuge | `publication` | Beitragsköpfe (::: beitrag), Korrespondenzanschrift, Impressum-/Infoblöcke, Reihen-Einstellungen (projekt.yaml) und LaTeX-Import (.tex -> .dj) für Jahrbücher und Sammelbände. (Bildreihen & Umfluss liegen jetzt in Bilder & Bildlayouts.) |
+| `komma_lektorat.py` | Komma- & Satzanfang-Hinweise (80/20) | `1.0` | Lektorat | `alle` | Pragmatische 80/20-Hinweise (⚠) für fehlende Kommas vor eindeutigen Konjunktionen und Infinitivgruppen (um/ohne/statt … zu) sowie Kleinschreibung am Satzanfang — 100 % offline und ohne stille Automatik. |
+| `mikrotypografie.py` | Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate) | `1.2` | Sonstiges | `alle` | Setzt feste/schmale geschützte Leerzeichen, Bis-/Gedankenstriche, Auslassungs-Ellipsen und prüft Anführungszeichen nach Voreinstellung. |
+| `openthesaurus.py` | OpenThesaurus (Synonyme) | `1.1` | Sonstiges | `alle` | Offline-Synonymwörterbuch über assets/dicts/openthesaurus.txt mit Kontextmenü und schwebendem Synonym-Fenster. |
+| `url_to_bib.py` | URL to Bib | `1.3` | Sonstiges | `alle` | Lädt Buch- & Web-Metadaten (DNB, OpenLibrary, Google Books mit HTML-Fallback, Amazon/ISBN, Zeno.org & Webseiten) und legt BibTeX-Einträge in literatur.bib an. |
+
+## Inhaltsverzeichnis
+
+- [`plugins/bib_editor.py`](#pluginsbib-editorpy) (768 Z.) — BibTeX-Editor
+- [`plugins/bilder.py`](#pluginsbilderpy) (1189 Z.) — Bilder & Bildlayouts
+- [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
+- [`plugins/chassis_picker.py`](#pluginschassis-pickerpy) (282 Z.) — Chassis-Auswahl & Tester
+- [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (247 Z.) — Typenrad / Daisy Wheel
+- [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1106 Z.) — Feinsatz & Typografie
+- [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
+- [`plugins/handbuch.py`](#pluginshandbuchpy) (968 Z.) — Programm-Handbuch
+- [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (771 Z.) — Jahrbuch & Sammelband
+- [`plugins/komma_lektorat.py`](#pluginskomma-lektoratpy) (593 Z.) — Komma- & Satzanfang-Hinweise (80/20)
+- [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy) (730 Z.) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)
+- [`plugins/openthesaurus.py`](#pluginsopenthesauruspy) (632 Z.) — OpenThesaurus (Synonyme)
+- [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy) (960 Z.) — URL to Bib
+
+---
+
+## `plugins/bib_editor.py`
+
+### Klassen
+
+#### `class BibRecord` *(dataclass)* *(Z. 59)*
+
+- **Felder:** `entry_type: str`, `key: str`, `fields: dict[str, str]`, `start: int`, `end: int`
+
+#### `class BibEditorDialog(QDialog)` *(Z. 210)*
+
+Vollständiger Editor zum Durchsuchen, Bearbeiten, Bereinigen und Löschen von literatur.bib-Einträgen.
+
+- **`__init__(self, bib_path: Path | None, parent = None) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+- **`_find_entry_end(text: str, open_brace_pos: int) -> int`** *(Z. 67)*
+  > Findet die schließende '}' eines BibTeX-Eintrags unter Berücksichtigung von Verschachtelung & Quotes.
+- **`_parse_fields_preserving_braces(body: str) -> dict[str, str]`** *(Z. 88)*
+  > Parst BibTeX-Felder und entfernt nur die äußeren Begrenzer ({...} oder "...").
+- **`load_bib_records(bib_path: Path) -> list[BibRecord]`** *(Z. 150)*
+  > Liest alle BibTeX-Einträge inklusive ihrer exakten Zeichen-Offsets in der Datei.
+- **`format_bib_record(entry_type: str, key: str, fields: dict[str, str]) -> str`** *(Z. 179)*
+  > Formatiert einen BibTeX-Eintrag sauber mit stabiler Feldreihenfolge.
+- **`register(ctx) -> None`** *(Z. 761)*
+
+---
+
+## `plugins/bilder.py`
+
+### Klassen
+
+#### `class ImageInsertDialog(QDialog)` *(Z. 354)*
+
+Komfortabler Dialog für Einzelbilder, Bildreihen (::: bildreihe) und Textumfluss (::: umfluss).
+
+- **`__init__(self, ctx, initial_text: str = '', initial_tab: int = 0, parent = None)`**
+
+### Funktionen
+
+- **`_typst_str(val: str) -> str`** *(Z. 121)*
+  > Escaped einen Python-String sicher für Typst-Anführungszeichen.
+- **`_typst_markup(val: str) -> str`** *(Z. 131)*
+  > Bereitet Text (inkl. '\'-Zeilenumbrüchen) für Typst-Markup-Blöcke [...] vor.
+- **`preprocess_bilder_djot(djot_text: str, options: Any = None) -> str`** *(Z. 284)*
+  > Wandelt ::: bildreihe und ::: umfluss vor Pandoc in Typst (PDF) oder HTML/ePub-Djot um.
+- **`_slugify_filename(name: str) -> str`** *(Z. 298)*
+  > Bereinigt Dateinamen für problemlose Djot-/Pandoc-/Typst-Pfade.
+- **`_resolve_base_dir(ctx) -> tuple[Path | None, str]`** *(Z. 321)*
+  > Ermittelt das Projektverzeichnis (oder den Ordner der aktuellen Datei).
+- **`_list_project_images(images_dir: Path | None) -> list[tuple[str, Path]]`** *(Z. 336)*
+  > Listet alle Bilder in bilder/ inkl. Unterordnern als (Anzeigepfad, Path).
+- **`_mount_tools_panel_section(ctx, open_cb) -> QWidget | None`** *(Z. 1045)*
+  > Hängt einen sauberen 'Bilder'-Abschnitt (3 Buttons) direkt unter 'Tabelle…' im Schreiben-Panel ein.
+- **`register(ctx)`** *(Z. 1117)*
+  > Einstiegspunkt des erweiterten Bild-Plugins.
+
+---
+
+## `plugins/blindtext.py`
+
+### Klassen
+
+#### `class BlindtextDialog(QDialog)` *(Z. 561)*
+
+- **`__init__(self, ctx, parent = None)`**
+
+### Funktionen
+
+- **`_resolve_base_dir(ctx) -> Path | None`** *(Z. 155)*
+  > Ermittelt den Projektordner oder Ordner der aktuellen Datei.
+- **`_resolve_bib_path(ctx, base_dir: Path | None) -> Path | None`** *(Z. 171)*
+  > Ermittelt den Pfad zur literatur.bib, falls bekannt oder im Projekt vorhanden.
+- **`_ensure_demo_bib_entry(bib_path: Path) -> str`** *(Z. 203)*
+  > Legt bei Bedarf einen sauberen Demo-Eintrag @blindtext2026 an.
+- **`_generate_placeholder_image(base_dir: Path, filename: str = 'blindtext_platzhalter.png') -> Path`** *(Z. 237)*
+  > Erzeugt eine dezente 800x450-Platzhaltergrafik im warmen Papier-Look.
+- **`_decorate_inline(paragraph: str, lang: str) -> str`** *(Z. 354)*
+  > Streut Djot-Inline-Formatierungen sauber in einen Absatz ein.
+- **`generate_blindtext(cfg: dict, *, bib_key: str | None = None, image_rel_path: str | None = None, seed: int = 42) -> str`** *(Z. 371)*
+- **`_register_action_safe(ctx, label: str, callback: Callable[[], None], shortcut: str = '')`** *(Z. 925)*
+  > Bindet das Plugin robust an die vorhandene PluginContext-API.
+- **`register(ctx)`** *(Z. 945)*
+
+---
+
+## `plugins/chassis_picker.py`
+
+### Klassen
+
+#### `class ChassisPickerDialog(QDialog)` *(Z. 31)*
+
+Nicht-modaler Live-Tester für Typenwerk-Chassis-Bilder.
+
+- **`__init__(self, ctx, parent = None)`**
+- **`_collect_images(self) -> list[tuple[str, str]]`**
+  > Liefert [(Anzeigename, chassis_image_wert), ...].
+
+### Funktionen
+
+- **`register(ctx) -> None`** *(Z. 229)*
+
+---
+
+## `plugins/daisy_wheel.py`
+
+### Funktionen
+
+- **`_draw_daisy_wheel(painter: QPainter, strike, progress: float, extend: float, impact: float, alpha: float, overlay) -> None`** *(Z. 23)*
+  > 60-FPS-Zeichenroutine für das rotierende 2D-Typenrad unter der Schreiblinie.
+- **`register(ctx) -> None`** *(Z. 142)*
+  > Registriert den Daisy-Wheel-Renderer, das 80er-Theme, den Befehl und den Panel-Button.
+
+---
+
+## `plugins/feinsatz.py`
+
+### Klassen
+
+#### `class _FeinsatzConfigDialog(QDialog)` *(Z. 645)*
+
+- **`__init__(self, ctx, parent = None)`**
+
+### Funktionen
+
+- **`toggle_inline_class_in_text(full_text: str, sel_start: int, sel_end: int, css_class: str) -> tuple[int, int, str, int, int]`** *(Z. 301)*
+  > Reine Logik zum Ein-/Auswickeln von [...]{.<css_class>}.
+  > Liefert (replace_start, replace_end, new_text, new_cursor_start, new_cursor_end).
+- **`_insert_empty_div(ctx, css_class: str, label: str) -> None`** *(Z. 413)*
+  > Fügt einen freistehenden Struktur-Div (z. B. ::: leerzeile) sauber zwischen Absätzen ein.
+- **`_attach_tools_panel_section(ctx, on_insert_shy, on_insert_nbsp, on_insert_nnbsp, on_toggle_shy, on_toggle_quiet, on_open_settings)`** *(Z. 449)*
+  > Hängt einen einklappbaren Feinsatz-Block direkt in ui/tools_panel.py ein.
+- **`register(ctx) -> None`** *(Z. 809)*
+
+---
+
+## `plugins/fuellwoerter.py`
+
+### Klassen
+
+#### `class StyleHit` *(dataclass)* *(Z. 95)*
+
+- **Felder:** `word: str`, `start: int`, `length: int`, `line: int`, `info: str`
+
+#### `class StyleCheckDialog(QDialog)` *(Z. 220)*
+
+Schwebendes, nicht-modales Werkzeugfenster für die Stilprüfung.
+
+- **`__init__(self, ctx)`**
+- **`run_analysis(self)`**
+- **`closeEvent(self, event)`**
+
+### Funktionen
+
+- **`_mask_djot(text: str) -> str`** *(Z. 103)*
+  > Ersetzt Djot-Syntaxbereiche durch Leerzeichen gleicher Länge (Offsets bleiben exakt).
+- **`find_fillers(text: str, filler_words: list[str]) -> list[StyleHit]`** *(Z. 118)*
+- **`find_repetitions(text: str, window_size: int = 30, min_word_len: int = 4, stop_words: list[str] | None = None) -> list[StyleHit]`** *(Z. 141)*
+- **`find_sentence_starts(text: str, min_streak: int = 2) -> list[StyleHit]`** *(Z. 173)*
+- **`_attach_panel_button(ctx, on_open)`** *(Z. 466)*
+  > Hängt einen dezenten Öffnen-Button unten ins Lektorat-Panel (ohne Duplikate beim Neuladen).
+- **`register(ctx)`** *(Z. 490)*
+
+---
+
+## `plugins/handbuch.py`
+
+### Klassen
+
+#### `class _HandbuchDialog(QDialog)` *(Z. 696)*
+
+- **`__init__(self, ctx, parent = None)`**
+
+### Funktionen
+
+- **`_djot_cell(text: Any) -> str`** *(Z. 51)*
+  > Bereinigt Text sicher für Djot-Tabellenzellen.
+- **`_collect_system_snapshot(ctx) -> dict[str, Any]`** *(Z. 82)*
+  > Liest Plugins, Befehle, Themes, Vorlagen, Wörterbücher und CSL-Stile live aus.
+- **`build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str`** *(Z. 161)*
+  > Erzeugt das komplette Benutzerhandbuch als sauberen Djot-Text.
+- **`book_templates_sorted(book_tpls: list[Path]) -> list[Path]`** *(Z. 553)*
+  > Sortiert Buch-/Dokumentvorlagen (A4-Artikel, Buchdruck, Jahrbuch zuerst).
+- **`register(ctx) -> None`** *(Z. 931)*
+
+---
+
+## `plugins/jahrbuch.py`
+
+### Klassen
+
+#### `class _JahrbuchConfigDialog(QDialog)` *(Z. 253)*
+
+- **`__init__(self, cfg: dict[str, Any], project_root: Path | None, parent = None)`**
+- **`values(self) -> dict[str, Any]`**
+
+#### `class _BeitragDialog(QDialog)` *(Z. 387)*
+
+- **`__init__(self, parent = None)`**
+- **`build_djot(self) -> str`**
+
+### Funktionen
+
+- **`_typst_str(val: str) -> str`** *(Z. 51)*
+  > Escaped einen Python-String sicher für Typst-Anführungszeichen.
+- **`_typst_markup(val: str) -> str`** *(Z. 61)*
+  > Bereitet Text für Typst-Markup-Blöcke [...] vor.
+- **`_is_jahrbuch_template(options: Any) -> bool`** *(Z. 73)*
+  > True, wenn explizit eine Jahrbuch- oder Mitteilungen-Typst-Vorlage gewählt ist.
+- **`_parse_autor_sort_lines(body: str) -> tuple[bool, list[str]]`** *(Z. 119)*
+  > Liest alle autor_sort-Zeilen aus einem ::: beitrag-Block.
+- **`preprocess_jahrbuch_djot(djot_text: str, options: Any = None) -> str`** *(Z. 231)*
+  > Wandelt Jahrbuch-Container vor Pandoc in Typst (PDF) oder Standard-Djot (ePub/HTML/ODT) um.
+- **`_split_caption_quelle(raw: str) -> tuple[str, str]`** *(Z. 457)*
+  > Trennt Bildunterschrift und {\scriptsize Quelle: ...} aus LaTeX-Captions.
+- **`register(ctx) -> None`** *(Z. 626)*
+
+---
+
+## `plugins/komma_lektorat.py`
+
+### Klassen
+
+#### `class CommaHint` *(dataclass)* *(Z. 138)*
+
+Ein einzelner Lektorats-Hinweis (⚠) mit exakten Zeichen-Offsets.
+
+- **Felder:** `rule_id: str`, `category: str`, `start: int`, `end: int`, `original: str`, `replacement: str`, `line: int`, `reason: str`, `context: str`
+- **`fingerprint(self) -> tuple[str, int, str]`**
+  > Schlüssel zum Ignorieren eines Hinweises innerhalb der aktuellen Sitzung.
+
+#### `class KommaLektoratDialog(QDialog)` *(Z. 344)*
+
+Nicht-modaler Lektorats-Dialog für 80/20-Komma- & Satzanfang-Hinweise (⚠).
+
+- **`__init__(self, ctx, parent = None)`**
+- **`run_analysis(self) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+- **`mask_protected_ranges(text: str) -> str`** *(Z. 157)*
+  > Ersetzt geschützte Djot-Bereiche längentreu durch \x00 (Zeilenumbrüche bleiben erhalten).
+- **`analyze_text(text: str, config: dict[str, Any] | None = None) -> list[CommaHint]`** *(Z. 306)*
+  > Prüft Djot-Text rein offline auf 80/20-Komma- und Satzanfang-Hinweise.
+  > Geschützte Djot-Bereiche bleiben vollständig unangetastet.
+- **`register(ctx) -> None`** *(Z. 552)*
+
+---
+
+## `plugins/mikrotypografie.py`
+
+### Klassen
+
+#### `class TypoSuggestion` *(dataclass)* *(Z. 114)*
+
+- **Felder:** `category: str`, `start: int`, `end: int`, `original: str`, `replacement: str`, `line: int`, `fixable: bool`, `note: str`
+
+#### `class MicroTypographyDialog(QDialog)` *(Z. 362)*
+
+Schwebendes Werkzeugfenster für Mikrotypografie & Sonderzeichen-Anzeige.
+
+- **`__init__(self, ctx)`**
+- **`run_analysis(self)`**
+- **`closeEvent(self, event)`**
+
+### Funktionen
+
+- **`_mask_protected(text: str) -> str`** *(Z. 125)*
+  > Ersetzt geschützte Bereiche durch '#' gleicher Länge (Offsets bleiben exakt).
+- **`_visualize(s: str) -> str`** *(Z. 140)*
+  > Macht unsichtbare Leerzeichen in der Vorschau-Liste lesbar.
+- **`_resolve_typography_profile(ctx, profile_key: str) -> TypographyProfile`** *(Z. 157)*
+  > Ermittelt das Ziel-Profil für Anführungszeichen (explizit oder aus Projekt-Voreinstellung).
+- **`_check_quotes(text: str, masked: str, profile: TypographyProfile, add_fn, add_warning_fn) -> None`** *(Z. 181)*
+  > Prüft doppelte und paarige einfache Anführungszeichen absatzweise gegen das Ziel-Profil.
+- **`analyze_microtypography(text: str, cfg: dict, quote_profile: TypographyProfile | None = None) -> list[TypoSuggestion]`** *(Z. 224)*
+- **`find_existing_special_spaces(text: str) -> list[tuple[int, int]]`** *(Z. 342)*
+- **`find_existing_dashes(text: str) -> list[tuple[int, int]]`** *(Z. 346)*
+- **`find_existing_quotes(text: str) -> list[tuple[int, int]]`** *(Z. 350)*
+- **`_get_raw_editor_text(ctx) -> str`** *(Z. 354)*
+  > Liest den Editor-Text inkl. \u00A0 (Qt's toPlainText() wandelt NBSP sonst in ' ' um).
+- **`_attach_panel_button(ctx, on_open)`** *(Z. 652)*
+  > Hängt einen dezenten Öffnen-Button unten ins Lektorat-Panel (ohne Duplikate beim Neuladen).
+- **`register(ctx)`** *(Z. 679)*
+
+---
+
+## `plugins/openthesaurus.py`
+
+### Klassen
+
+#### `class LocalThesaurus` *(Z. 50)*
+
+Lädt openthesaurus.txt einmalig (Lazy Loading) und indexiert alle Synsets.
+
+- **`__init__(self) -> None`**
+- **`find_dict_path(self) -> Path | None`**
+- **`ensure_loaded(self) -> bool`**
+- **`lookup(self, word: str, max_groups: int | None = 4, max_per_group: int | None = 8) -> tuple[list[list[tuple[str, str]]], int]`**
+  > Liefert (Bedeutungsgruppen, Gesamtanzahl der Gruppen) ohne das gesuchte Wort selbst.
+
+#### `class ThesaurusDialog(QDialog)` *(Z. 207)*
+
+Schwebendes, nicht-modales Synonym-Fenster mit Suche, Verlauf und Cursor-Folgen.
+
+- **`__init__(self, ctx) -> None`**
+- **`load_from_cursor(self) -> None`**
+- **`open_for_word(self, word: str, target_cursor: QTextCursor | None = None, record_history: bool = False) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+- **`_clean_term(raw: str) -> str`** *(Z. 33)*
+  > Entfernt Zusätze wie (ugs.) oder [fachspr.] für sauberes Einfügen.
+- **`_match_case(original: str, replacement: str) -> str`** *(Z. 39)*
+  > Passt die Groß-/Kleinschreibung des Synonyms an das Ausgangswort an.
+- **`_extract_word_and_cursor(editor) -> tuple[str, QTextCursor | None]`** *(Z. 145)*
+  > Ermittelt das markierte Wort oder das Wort unter dem Cursor samt passendem QTextCursor.
+- **`_replace_with_synonym(editor, target_cursor: QTextCursor, original_word: str, synonym: str) -> tuple[QTextCursor, str]`** *(Z. 166)*
+  > Ersetzt den Bereich von target_cursor und liefert den neuen Cursor-Bereich + eingesetztes Wort.
+- **`register(ctx) -> None`** *(Z. 502)*
+  > Einstiegspunkt des OpenThesaurus-Plugins.
+
+---
+
+## `plugins/url_to_bib.py`
+
+### Klassen
+
+#### `class _MetaHTMLParser(HTMLParser)` *(Z. 126)*
+
+Extrahiert Meta-Tags, JSON-LD, <title>, erstes <h1> und Textstücke aus HTML-Dokumenten.
+
+- **`__init__(self) -> None`**
+- **`handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None`**
+- **`handle_endtag(self, tag: str) -> None`**
+- **`handle_data(self, data: str) -> None`**
+- **`page_title(self) -> str`**
+- **`first_h1(self) -> str`**
+
+#### `class _FetchWorker(QThread)` *(Z. 631)*
+
+- **`__init__(self, raw_input: str) -> None`**
+- **`run(self) -> None`**
+
+#### `class UrlToBibDialog(QDialog)` *(Z. 651)*
+
+Dialog zum Abrufen von Buch-/Web-Metadaten per URL oder ISBN und Speichern in literatur.bib.
+
+- **`__init__(self, bib_path, existing_entries: list[dict[str, str]], parent = None) -> None`**
+
+### Funktionen
+
+- **`make_citation_key(author: str, year: str, title: str, existing_keys: set[str]) -> str`** *(Z. 79)*
+- **`_extract_title_tag_regex(html_text: str) -> str`** *(Z. 204)*
+  > Fallback-Extraktion für <title>…</title> (bevorzugt aus <head>).
+- **`_resolve_redirect_url(url: str, timeout: float = 8.0) -> str`** *(Z. 237)*
+  > Löst Kurz-URLs (z. B. amzn.eu/d/...) auf ihre Ziel-URL auf.
+- **`_fetch_dnb_by_isbn(isbn: str, source_url: str) -> dict[str, str] | None`** *(Z. 261)*
+  > Fragt die offene SRU-Schnittstelle der Deutschen Nationalbibliothek (oai_dc) ab.
+- **`_fetch_book_by_isbn(isbn: str, source_url: str) -> dict[str, str]`** *(Z. 393)*
+  > Kombiniert DNB (deutsch, ohne Rate-Limit), OpenLibrary und Google Books.
+- **`resolve_reference(raw_input: str) -> dict[str, str]`** *(Z. 568)*
+  > Ermittelt Metadaten aus einer URL oder ISBN und gibt ein normalisiertes Dict zurück.
+- **`register(ctx) -> None`** *(Z. 953)*

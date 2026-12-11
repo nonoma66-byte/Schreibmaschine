@@ -13,7 +13,7 @@ from core.settings import AppSettings, get_app_base_dir, get_user_data_dir
 from core.themes import BUILTIN_THEMES, load_all_themes
 from ui.splash import TypewriterSplash
 
-__version__ = "4.5.0.0"
+__version__ = "4.5.1.0"
 
 
 def _setup_error_logging() -> logging.Logger | None:

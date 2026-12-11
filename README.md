@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-4.5.0.0-blue)
+![Version](https://img.shields.io/badge/Version-4.5.1.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,7 +33,16 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v4.5.0.0)
+## ✨ Highlights & Funktionen (Stand v4.5.1.0)
+
+<!-- AUTO:RECENT:START -->
+### 🆕 Neu in v4.5.1.0 (2026-12-11)
+* **Tabelleneditor & Styling (`core/tables.py`, `ui/table_dialog.py`, `table_style.typ`):** Multicolumn-/Rowspan-Tabellen (`=typst`-Roundtrip), Mehrzeilenköpfe, HTML-Zwischenablage- & `.docx`/`.odt`-Import, Zeilen/Spalten an Cursorposition einfügen, aufklappbare Pro-Tabelle-Stiloptionen (Rahmenart, Strichstärke, Zebra, Dichte, Farben, Breite), Booktabs-Fix unter `rowspan`-Kopfzellen sowie automatischer Export-Fallback für HTML, ePub, ODT, LaTeX, ICML und Markdown.
+* **Bilder & Offline-Textumfluss (`bilder.py` v2.0, `image_style.typ`):** Vereinheitlichter 3-Reiter-Dialog (Einzelbild, Bildreihe 2–6, Textumfluss) mit Schnellzugriff im Schreiben-Panel, einheitlichem Bildrahmen über alle Vorlagen (Briefkopf-Logos rahmenlos, `.ohne-rahmen`/`rahmen=false`) und 100 % offline-sicherem reinem Typst-Umfluss ohne `@preview/wrap-it`.
+* **Import-Medien & Typst-Fehler-Sprung:** `.docx`/`.odt`-Import extrahiert eingebettete Bilder automatisch kollisionsfrei nach `bilder/`; externe lokale Bildpfade werden beim Typst-Export automatisch in den Root lokalisiert; bei Typst-Fehlern bietet der Export-Dialog einen direkten Sprung an die Manuskriptzeile bzw. das betroffene Projektkapitel.
+* **Jahrbuch, Lektorat & Feinsatz:** Neues 80/20-Lektorat-Plugin `komma_lektorat.py` (Komma- & Satzanfang-Hinweise), Jahrbuch-Blöcke `::: impressum` / `::: nach_autoren` & Mehrfach-`autor_sort`, kapitelweise eindeutige Fußnoten beim Projekt-Export sowie vollständiges `assets/templates/feinsatz.typ` (`leerzeile`, `halbe_leerzeile`, `vers`, `seitenumbruch`).
+* **Dokumentations-Werkzeug (`tools/generate_docs.py`):** Deterministischer AST- & Typst-Generator für nach Bereichen getrennte Referenzen (`docs/referenz/`) inkl. optionaler README-Synchronisation (`--sync-readme`, `--check`).
+<!-- AUTO:RECENT:END -->
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
 * **60-FPS-Mechanik-Overlay:** Hochrollendes Papierblatt, fest verankertes Acryl-Zeilenlineal, Pixmap-Caching für Chassis & Texturen sowie animierte Typenhebel (Vektor, Messing, Laser, PNG/SVG oder Typenrad via Plugin).
@@ -63,10 +72,12 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Eigenes Top-Level-Menü `Plugins`:** Automatische Gruppierung nach Kategorien (*Lektorat*, *Quellen & Medien*, *Optik & UI*, *Werkzeuge*, *Audio & Sprache*, *Büro & Post*, *KI*) sowie dynamisches **Anpinnen** von bis zu 4 Favoriten im Plugin-Manager.
 * **Live-Neuladen & Nuitka-Tauglichkeit:** Plugins (`.py`/`.pyc`) werden dynamisch aus `plugins/` bzw. `%APPDATA%\SchreibmaschinePY\plugins\` geladen, bei Fehlern isoliert abgefangen und ohne Neustart neu geladen.
 * **Bereits enthaltene Plugins:**
-  * **Lektorat:** `fuellwoerter.py` (Stilprüfung), `mikrotypografie.py` (v1.2: geschützte Leerzeichen, Striche, Auslassungen & Anführungszeichen-Prüfung nach Projekt-Voreinstellung)
-  * **Quellen & Medien:** `bilder.py`, `url_to_bib.py` (v1.3: DNB-SRU, OpenLibrary, Google Books inkl. HTML-Fallback, Amazon/ISBN & Webseiten), `bib_editor.py`
-  * **Optik & UI:** `daisy_wheel.py` (2D-Typenrad-Renderer), `chassis_picker.py`
-  * **Werkzeuge:** `openthesaurus.py` (Synonyme), `blindtext.py`
+<!-- AUTO:PLUGINS:START -->
+  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
+  * **Quellen & Medien:** `bilder.py` (v2.0) — Bilder & Bildlayouts
+  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `chassis_picker.py` (v1.1) — Chassis-Auswahl & Tester, `daisy_wheel.py` (v1.2) — Typenrad / Daisy Wheel, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
+  * **Werkzeuge:** `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
+<!-- AUTO:PLUGINS:END -->
 
 ---
 
@@ -175,8 +186,12 @@ SchreibmaschinePY/
 ├── core/                                # Kernlogik (Projekt, Dokument, Exporter, Plugin-API v2.1, Themes, Sound, Rechtschreibung)
 ├── ui/                                  # PySide6-Oberfläche (Editor, Projektbaum, Dialoge, Highlighter)
 ├── plugins/                             # Erweiterungen (Lektorat, BibTeX, Bilder, Optik, Werkzeuge)
-└── assets/                              # Vorlagen (Typst/CSS/CSL), Wörterbücher, i18n, Themes, Sounds & Icons
+├── assets/                              # Vorlagen (Typst/CSS/CSL), Wörterbücher, i18n, Themes, Sounds & Icons
+├── tools/generate_docs.py               # AST- & Typst-Generator für die aufgeteilte Code-Referenz
+└── docs/                                # Spezifikationen (specs/) & Code-Referenz (CODE_REFERENZ.md + referenz/)
 ```
+
+> 📖 **Code- & Vorlagen-Referenz:** Die automatisch generierte Übersicht nach Bereichen (`root`, `core`, `ui`, `plugins`, `assets`) liegt unter [`docs/CODE_REFERENZ.md`](docs/CODE_REFERENZ.md).
 
 ---
 

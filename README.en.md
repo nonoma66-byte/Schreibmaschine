@@ -2,7 +2,7 @@
 
 > 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English**
 
-![Version](https://img.shields.io/badge/Version-4.5.0.0-blue)
+![Version](https://img.shields.io/badge/Version-4.5.1.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,7 +33,14 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 
 ---
 
-## ✨ Highlights & Features (v4.5.0.0)
+## ✨ Highlights & Features (v4.5.1.0)
+
+### 🆕 What’s New in v4.5.1.0 (2026-12-11)
+* **Table Editor & Styling (`core/tables.py`, `ui/table_dialog.py`, `table_style.typ`):** Multicolumn/rowspan (`=typst` roundtrip), multi-row headers, HTML clipboard & `.docx`/`.odt` import, insert row/column at cursor, collapsible per-table style options (borders, stroke width, zebra, density, colors, width), Booktabs fix under `rowspan` headers, and automatic export fallback for HTML, ePub, ODT, LaTeX, ICML, and Markdown.
+* **Images & 100% Offline Text Wrap (`bilder.py` v2.0, `image_style.typ`):** Unified 3-tab dialog (single image, 2–6 image row, text wrap) with quick-access buttons in the Writing panel, uniform image frames across all templates (unframed letterhead logos, `.ohne-rahmen`/`rahmen=false`), and pure offline Typst wrapping without `@preview/wrap-it`.
+* **Import Media & Jump-to-Typst-Error:** `.docx`/`.odt` import automatically extracts embedded images collision-free into `bilder/`; external local image paths are localized automatically into the Typst root during export; Typst compilation errors offer a one-click jump to the manuscript line or project chapter.
+* **Yearbook, Editorial & Microtypography:** New offline 80/20 editorial plugin `komma_lektorat.py` (comma & sentence-start hints), yearbook `::: impressum` / `::: nach_autoren` blocks & multi-author sorting, per-chapter unique footnotes on project export, and complete `assets/templates/feinsatz.typ`.
+* **Documentation Tool (`tools/generate_docs.py`):** Deterministic AST & Typst generator producing modular references under `docs/referenz/` with optional README sync (`--sync-readme`, `--check`).
 
 ### 🖋️ Typewriter Feel & Atmosphere
 * **60 FPS Mechanics Overlay:** Scrolling paper sheet, fixed acrylic line ruler, pixmap caching for chassis & textures, and animated typebars (vector, brass, laser, PNG/SVG, or daisywheel via plugin).
@@ -63,10 +70,12 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 * **Dedicated Top-Level `Plugins` Menu:** Automatic grouping by category (*Lektorat*, *Quellen & Medien*, *Optik & UI*, *Werkzeuge*, *Audio & Sprache*, *Büro & Post*, *KI*) and dynamic **pinning** of up to 4 favorites in the plugin manager.
 * **Live Reload & Nuitka-Ready:** Plugins (`.py`/`.pyc`) are loaded dynamically from `plugins/` or `%APPDATA%\SchreibmaschinePY\plugins\`, isolated on errors, and reloaded without restarting.
 * **Bundled Plugins:**
-  * **Editorial:** `fuellwoerter.py` (filler-word check), `mikrotypografie.py` (v1.2: non-breaking spaces, dashes, ellipses & quotation-mark checks based on project presets)
-  * **Sources & Media:** `bilder.py`, `url_to_bib.py` (v1.3: DNB SRU, OpenLibrary, Google Books with HTML fallback, Amazon/ISBN & web pages), `bib_editor.py`
-  * **Visuals & UI:** `daisy_wheel.py` (2D daisywheel renderer), `chassis_picker.py`
-  * **Tools:** `openthesaurus.py` (synonyms), `blindtext.py` (placeholder text)
+<!-- AUTO:PLUGINS:START -->
+  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
+  * **Quellen & Medien:** `bilder.py` (v2.0) — Bilder & Bildlayouts
+  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `chassis_picker.py` (v1.1) — Chassis-Auswahl & Tester, `daisy_wheel.py` (v1.2) — Typenrad / Daisy Wheel, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
+  * **Werkzeuge:** `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
+<!-- AUTO:PLUGINS:END -->
 
 ---
 
@@ -175,8 +184,12 @@ SchreibmaschinePY/
 ├── core/                                # Core logic (project, document, exporter, Plugin API v2.1, themes, sound, spellcheck)
 ├── ui/                                  # PySide6 UI (editor, project tree, dialogs, highlighter)
 ├── plugins/                             # Extensions (editorial, BibTeX, images, visuals, tools)
-└── assets/                              # Templates (Typst/CSS/CSL), dictionaries, i18n, themes, sounds & icons
+├── assets/                              # Templates (Typst/CSS/CSL), dictionaries, i18n, themes, sounds & icons
+├── tools/generate_docs.py               # AST & Typst generator for the modular code reference
+└── docs/                                # Specifications (specs/) & code reference (CODE_REFERENZ.md + referenz/)
 ```
+
+> 📖 **Code & Template Reference:** The auto-generated modular overview (`root`, `core`, `ui`, `plugins`, `assets`) is available in [`docs/CODE_REFERENZ.md`](docs/CODE_REFERENZ.md).
 
 ---
 

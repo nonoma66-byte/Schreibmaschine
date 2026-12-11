@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.5.1.0 (2026-12-11)
+- **Tabelleneditor & Styling (`core/tables.py`, `ui/table_dialog.py`, `table_style.typ`):** Multicolumn-/Rowspan-Tabellen (`=typst`-Roundtrip), Mehrzeilenköpfe, HTML-Zwischenablage- & `.docx`/`.odt`-Import, Zeilen/Spalten an Cursorposition einfügen, aufklappbare Pro-Tabelle-Stiloptionen (Rahmenart, Strichstärke, Zebra, Dichte, Farben, Breite), Booktabs-Fix unter `rowspan`-Kopfzellen sowie automatischer Export-Fallback für HTML, ePub, ODT, LaTeX, ICML und Markdown.
+- **Bilder & Offline-Textumfluss (`bilder.py` v2.0, `image_style.typ`):** Vereinheitlichter 3-Reiter-Dialog (Einzelbild, Bildreihe 2–6, Textumfluss) mit Schnellzugriff im Schreiben-Panel, einheitlichem Bildrahmen über alle Vorlagen (Briefkopf-Logos rahmenlos, `.ohne-rahmen`/`rahmen=false`) und 100 % offline-sicherem reinem Typst-Umfluss ohne `@preview/wrap-it`.
+- **Import-Medien & Typst-Fehler-Sprung:** `.docx`/`.odt`-Import extrahiert eingebettete Bilder automatisch kollisionsfrei nach `bilder/`; externe lokale Bildpfade werden beim Typst-Export automatisch in den Root lokalisiert; bei Typst-Fehlern bietet der Export-Dialog einen direkten Sprung an die Manuskriptzeile bzw. das betroffene Projektkapitel.
+- **Jahrbuch, Lektorat & Feinsatz:** Neues 80/20-Lektorat-Plugin `komma_lektorat.py` (Komma- & Satzanfang-Hinweise), Jahrbuch-Blöcke `::: impressum` / `::: nach_autoren` & Mehrfach-`autor_sort`, kapitelweise eindeutige Fußnoten beim Projekt-Export sowie vollständiges `assets/templates/feinsatz.typ` (`leerzeile`, `halbe_leerzeile`, `vers`, `seitenumbruch`).
+- **Dokumentations-Werkzeug (`tools/generate_docs.py`):** Deterministischer AST- & Typst-Generator für nach Bereichen getrennte Referenzen (`docs/referenz/`) inkl. optionaler README-Synchronisation (`--sync-readme`, `--check`).
+
 ## v4.5.0.0 (2026-12-08)
 - **D1 — `.djpr`-Projektmanifest & `.zip`-Projekttransport:** Projekte lassen sich direkt per `.djpr`-Datei (inkl. Doppelklick/CLI & Installer-Verknüpfung) öffnen und portabel als `.zip` exportieren/importieren (ohne `.snapshots/` und Cache, mit Zip-Slip- und Konfliktschutz).
 - **D2 & B5 — Zweistufige Export- & Theme-Vorgaben:** Globale Export-Standardwerte in `settings.json` (neuer Tab *Export-Standardwerte*), projektspezifische Überschreibungen und Projekt-Theme in `projekt.yaml` inkl. automatischem Theme-Wechsel beim Öffnen/Schließen von Projekten.
