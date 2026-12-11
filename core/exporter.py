@@ -637,14 +637,17 @@ def _localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None:
 
 def _prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None:
     """Schreibt angeforderte Typst-Modul-Imports (#import "<modul>.typ": *) an den Kopf von content.typ."""
-    if not imports:
-        return
-
     text = content_typ.read_text(encoding="utf-8")
     header_lines: list[str] = []
     seen: set[str] = set()
 
-    for raw_mod in imports:
+    # Pro-Tabelle-Stil-Wrapper (#with-table-style) bei Bedarf automatisch aus table_style.typ importieren
+    if "#with-table-style(" in text and (tmp_dir / "table_style.typ").exists():
+        style_import = '#import "table_style.typ": with-table-style'
+        if style_import not in text:
+            header_lines.append(style_import)
+
+    for raw_mod in imports or []:
         mod_name = Path(str(raw_mod).strip()).name
         if not mod_name:
             continue
