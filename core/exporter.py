@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unicodedata
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
@@ -553,8 +554,256 @@ class ExportOptions:
     include_bibliography: bool = True
 
 
+@dataclass
+class TypstErrorLocation:
+    """Strukturierte Ortsangabe für einen Typst-Kompilierungsfehler."""
+
+    source_file: str  # z. B. "content.typ" oder Name der Vorlage
+    typst_line: int  # 1-basierte Zeile in source_file
+    typst_col: int = 1
+    message: str = ""
+    is_template_error: bool = False
+    typst_snippet: str = ""
+    djot_line: int | None = None  # 1-basierte Zeile im Manuskript / Kapitel
+    matched_text: str = ""
+    chapter_index: int | None = None
+    chapter_title: str = ""
+    chapter_path: Path | None = None
+
+
 class ExportError(RuntimeError):
     """Wird geworfen, wenn Pandoc oder Typst einen Fehler meldet."""
+
+    def __init__(self, message: str, *, location: TypstErrorLocation | None = None):
+        super().__init__(message)
+        self.location = location
+
+
+_TYPST_ERR_LOC_RE = re.compile(r"(?:┌─|-->)\s+(.+?):(\d+):(\d+)\s*$", re.MULTILINE)
+_TYPST_ERR_MSG_RE = re.compile(r"^error:\s*(.+)$", re.MULTILINE)
+_TYPST_UNKNOWN_VAR_RE = re.compile(r"unknown variable:\s*([A-Za-z0-9_-]+)", re.IGNORECASE)
+_TYPST_IMAGE_CALL_RE = re.compile(r'image\(\s*"([^"]+)"')
+_TYPST_CITE_CALL_RE = re.compile(r"cite\(\s*<([^>]+)>")
+_TYPST_MACRO_HINTS: tuple[tuple[str, str], ...] = (
+    ("#halbe_leerzeile", "halbe-leerzeile"),
+    ("#leerzeile", "leerzeile"),
+    ("#seitenumbruch", "seitenumbruch"),
+    ("#rechte_seite", "rechte-seite"),
+    ("#bildreihe", "bildreihe"),
+    ("#umfluss", "umfluss"),
+    ("#beitrag", "beitrag"),
+    ("#korrespondenz", "korrespondenz"),
+    ("#impressum", "impressum"),
+    ("#nach_autoren", "nach_autoren"),
+    ("#vers_zentriert", "vers"),
+    ("#vers(", "vers"),
+    ("#with-table-style", "=typst"),
+    ("#table(", "=typst"),
+    ("#sperren", "sperren"),
+    ("#versalien", "versalien"),
+    ("#kapitaelchen", "kapitaelchen"),
+    ("#zusammenhalten", "zusammenhalten"),
+    ("#kein_einzug", "kein-einzug"),
+)
+
+
+def parse_typst_error_location(stderr: str) -> tuple[str, int, int, str] | None:
+    """Extrahiert (Dateiname, Zeile, Spalte, Kurztext) aus einer Typst-Fehlermeldung."""
+    if not stderr:
+        return None
+    m_loc = _TYPST_ERR_LOC_RE.search(stderr)
+    if not m_loc:
+        return None
+    raw_path = m_loc.group(1).strip()
+    filename = raw_path.replace("\\", "/").rsplit("/", 1)[-1]
+    line = int(m_loc.group(2))
+    col = int(m_loc.group(3))
+    m_msg = _TYPST_ERR_MSG_RE.search(stderr)
+    summary = m_msg.group(1).strip() if m_msg else ""
+    return filename, line, col, summary
+
+
+def _extract_probe_tokens(typst_line_text: str) -> list[str]:
+    """Gewinnt saubere Such-Tokens (Wörter/Pfade/Zitate) aus einer Typst-Codezeile."""
+    tokens: list[str] = []
+    for m in _TYPST_IMAGE_CALL_RE.finditer(typst_line_text):
+        p = m.group(1).strip()
+        if p:
+            tokens.append(p)
+            tokens.append(p.replace("\\", "/").rsplit("/", 1)[-1])
+    for m in _TYPST_CITE_CALL_RE.finditer(typst_line_text):
+        tokens.append(f"@{m.group(1).strip()}")
+
+    # Typst-Kommandos und Markup-Rauschen entfernen, Textwörter behalten
+    cleaned = re.sub(r"#[A-Za-z_][A-Za-z0-9_-]*", " ", typst_line_text)
+    cleaned = re.sub(r"\\(.)", r"\1", cleaned)
+    for word in re.findall(r"[A-Za-zÄÖÜäöüß0-9_-]{4,}", cleaned):
+        if word.lower() not in ("auto", "true", "false", "left", "right", "center", "table", "figure", "columns", "align"):
+            tokens.append(word)
+    # Duplikate entfernen, Reihenfolge wahren
+    seen: set[str] = set()
+    uniq: list[str] = []
+    for t in tokens:
+        k = t.lower()
+        if k not in seen:
+            seen.add(k)
+            uniq.append(t)
+    return uniq
+
+
+def _build_typst_line_hints(err_line: str, summary_msg: str) -> list[str]:
+    hints: list[str] = []
+    for macro, djot_kw in _TYPST_MACRO_HINTS:
+        if macro in err_line:
+            hints.append(djot_kw)
+    m_var = _TYPST_UNKNOWN_VAR_RE.search(summary_msg or "")
+    if m_var:
+        var_name = m_var.group(1)
+        hints.append(var_name)
+        if "_" in var_name:
+            hints.append(var_name.replace("_", "-"))
+    return hints
+
+
+def _score_djot_lines(
+    djot_lines: list[str],
+    *,
+    err_line: str,
+    neighbor_lines: list[str],
+    hints: list[str],
+    typst_rel_pos: float,
+) -> tuple[int, str] | None:
+    if not djot_lines:
+        return None
+    primary_tokens = _extract_probe_tokens(err_line)
+    neighbor_tokens: list[str] = []
+    for nl in neighbor_lines:
+        neighbor_tokens.extend(_extract_probe_tokens(nl))
+    # Duplikate in Nachbar-Tokens kappen
+    neighbor_tokens = list(dict.fromkeys(neighbor_tokens))[:14]
+
+    n_dj = len(djot_lines)
+    best_idx: int | None = None
+    best_score = -1e9
+    best_match_strength = 0.0
+
+    lower_lines = [ln.lower() for ln in djot_lines]
+
+    for idx, low in enumerate(lower_lines):
+        if not low.strip():
+            continue
+        strength = 0.0
+        for h in hints:
+            if h.lower() in low:
+                strength += 12.0
+        for tok in primary_tokens:
+            if tok.lower() in low:
+                strength += 4.5
+        if neighbor_tokens:
+            win_start = max(0, idx - 3)
+            win_end = min(n_dj, idx + 4)
+            window_text = " ".join(lower_lines[win_start:win_end])
+            for ntok in neighbor_tokens:
+                if ntok.lower() in window_text:
+                    strength += 1.5
+
+        if strength <= 0.0:
+            continue
+
+        dj_rel = idx / max(1, n_dj - 1)
+        score = strength - 3.5 * abs(dj_rel - typst_rel_pos)
+        if score > best_score:
+            best_score = score
+            best_idx = idx
+            best_match_strength = strength
+
+    if best_idx is not None and best_match_strength > 0.0:
+        return best_idx + 1, djot_lines[best_idx].strip()
+
+    # Fallback: proportional in den Text springen (auf nächste nicht-leere Zeile)
+    approx = max(0, min(n_dj - 1, int(round(typst_rel_pos * max(0, n_dj - 1)))))
+    for delta in range(0, min(12, n_dj)):
+        for cand in (approx + delta, approx - delta):
+            if 0 <= cand < n_dj and djot_lines[cand].strip():
+                return cand + 1, djot_lines[cand].strip()
+    return approx + 1, djot_lines[approx].strip()
+
+
+def locate_typst_error_in_djot(
+    content_typ_text: str,
+    typst_line: int,
+    djot_source: str,
+    *,
+    summary_msg: str = "",
+    chapters: list[tuple[str, str]] | None = None,
+    chapter_paths: list[Path | None] | None = None,
+) -> tuple[int | None, str, int | None, str, Path | None]:
+    """Ordnet eine Zeilennummer in content.typ der wahrscheinlichsten Stelle im .dj-Manuskript zu.
+
+    Liefert (djot_line_1based, matched_text, chapter_index, chapter_title, chapter_path).
+    """
+    typst_lines = content_typ_text.splitlines()
+    if not typst_lines:
+        return None, "", None, "", None
+
+    # Vorangestellte #import-Zeilen beim relativen Positionsanteil ignorieren
+    body_start = 0
+    while body_start < len(typst_lines) and (
+        typst_lines[body_start].strip() == "" or typst_lines[body_start].lstrip().startswith("#import ")
+    ):
+        body_start += 1
+
+    eff_idx = max(0, min(len(typst_lines) - 1, typst_line - 1))
+    err_line = typst_lines[eff_idx]
+    neighbor_lines = [
+        typst_lines[i]
+        for i in range(max(body_start, eff_idx - 3), min(len(typst_lines), eff_idx + 4))
+        if i != eff_idx and typst_lines[i].strip()
+    ]
+    body_len = max(1, len(typst_lines) - body_start)
+    typst_rel_pos = max(0.0, min(1.0, (eff_idx - body_start) / max(1, body_len - 1)))
+    hints = _build_typst_line_hints(err_line, summary_msg)
+
+    # Projekt-Export: Kapitelweise zuordnen, damit Kapitel + lokale Zeile exakt stimmen
+    if chapters:
+        flat_lines: list[str] = []
+        line_meta: list[tuple[int, int, str, Path | None]] = []  # (ch_idx, local_line_1b, ch_title, ch_path)
+        for ch_idx, (ch_title, ch_body) in enumerate(chapters):
+            ch_path = chapter_paths[ch_idx] if (chapter_paths and ch_idx < len(chapter_paths)) else None
+            ch_lines = ch_body.splitlines() or [""]
+            for l_idx, ln in enumerate(ch_lines, start=1):
+                flat_lines.append(ln)
+                line_meta.append((ch_idx, l_idx, ch_title, ch_path))
+            # Trenn-Leerzeile zwischen Kapiteln (analog merge_chapters_djot)
+            flat_lines.append("")
+            line_meta.append((ch_idx, len(ch_lines), ch_title, ch_path))
+
+        res = _score_djot_lines(
+            flat_lines,
+            err_line=err_line,
+            neighbor_lines=neighbor_lines,
+            hints=hints,
+            typst_rel_pos=typst_rel_pos,
+        )
+        if res is not None:
+            flat_1b, matched = res
+            ch_idx, local_line, ch_title, ch_path = line_meta[max(0, min(len(line_meta) - 1, flat_1b - 1))]
+            return local_line, matched, ch_idx, ch_title, ch_path
+        return None, "", None, "", None
+
+    # Einzeldatei-Export
+    djot_lines = djot_source.splitlines()
+    res = _score_djot_lines(
+        djot_lines,
+        err_line=err_line,
+        neighbor_lines=neighbor_lines,
+        hints=hints,
+        typst_rel_pos=typst_rel_pos,
+    )
+    if res is not None:
+        line_1b, matched = res
+        return line_1b, matched, None, "", None
+    return None, "", None, "", None
 
 
 def _run_cmd(cmd: list[str], cwd: Path | None = None, input_text: str | None = None) -> str:
@@ -663,6 +912,155 @@ def _localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None:
     updated = _TYPST_REMOTE_IMG_RE.sub(_replace, text)
     if updated != text:
         content_typ.write_text(updated, encoding="utf-8")
+
+
+_TYPST_LOCAL_IMG_RE = re.compile(r'image\(\s*"([^"]+)"([^)]*)\)')
+
+
+def _localize_typst_local_images(content_typ: Path, tmp_dir: Path, res_dir: Path | None) -> None:
+    """Kopiert lokale Bilder außerhalb von tmp_dir (z. B. absolute Pfade oder ../...) in den Typst-Root.
+
+    Verhindert Typst-Fehler vom Typ 'access denied: cannot read outside of root',
+    ohne das eigentliche .dj-Manuskript zu verändern.
+    """
+    text = content_typ.read_text(encoding="utf-8")
+    if 'image("' not in text:
+        return
+
+    tmp_resolved = tmp_dir.resolve()
+    cache: dict[str, str] = {}
+    counter = 0
+
+    def _is_inside_tmp(rel_path: str) -> bool:
+        try:
+            cand = (tmp_dir / rel_path).resolve()
+            cand.relative_to(tmp_resolved)
+            return cand.is_file()
+        except Exception:
+            return False
+
+    def _find_local_file(raw_un: str) -> Path | None:
+        variants = [raw_un]
+        unq = urllib.parse.unquote(raw_un)
+        if unq != raw_un:
+            variants.append(unq)
+
+        for v in variants:
+            p = Path(v)
+            if p.is_absolute() and p.is_file():
+                return p
+            if res_dir is not None:
+                cand = (res_dir / v)
+                if cand.is_file():
+                    return cand
+                # Fallback: Dateiname direkt in res_dir/bilder/
+                cand_b = res_dir / "bilder" / p.name
+                if cand_b.is_file():
+                    return cand_b
+        return None
+
+    def _replace(match: re.Match) -> str:
+        nonlocal counter
+        raw_lit = match.group(1)
+        rest_args = match.group(2)
+        if raw_lit.lower().startswith(("http://", "https://")):
+            return match.group(0)
+
+        raw_un = raw_lit.replace("\\\\", "\\").strip()
+        if not raw_un:
+            return match.group(0)
+
+        # Standardfall (z. B. bilder/foto.jpg liegt bereits im tmp_dir) -> unverändert lassen
+        if not Path(raw_un).is_absolute() and _is_inside_tmp(raw_un):
+            return match.group(0)
+
+        if raw_lit in cache:
+            return f'image("{cache[raw_lit]}"{rest_args})'
+
+        src_file = _find_local_file(raw_un)
+        if src_file is None:
+            return match.group(0)
+
+        counter += 1
+        ext = src_file.suffix.lower() or ".png"
+        local_name = f"_local_img_{counter}{ext}"
+        try:
+            shutil.copy2(src_file, tmp_dir / local_name)
+        except OSError:
+            return match.group(0)
+
+        cache[raw_lit] = local_name
+        return f'image("{local_name}"{rest_args})'
+
+    updated = _TYPST_LOCAL_IMG_RE.sub(_replace, text)
+    if updated != text:
+        content_typ.write_text(updated, encoding="utf-8")
+
+
+_DJOT_IMG_LINK_RE = re.compile(r"(!\[[^\]]*\]\()([^)\n]+)(\))")
+
+
+def _slugify_media_stem(raw: str) -> str:
+    repl = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue"}
+    s = raw
+    for k, v in repl.items():
+        s = s.replace(k, v)
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+    s = re.sub(r"[^A-Za-z0-9_-]+", "_", s).strip("_").lower()
+    return s or "bild"
+
+
+@dataclass
+class ImportMediaResult:
+    """Ergebnis eines Dokument-Imports inkl. extrahierter Medien (noch nicht auf Platte geschrieben)."""
+
+    djot_text: str
+    media_files: dict[str, bytes] = field(default_factory=dict)  # "bilder/<name>" -> Bytes
+
+
+def save_imported_media(
+    djot_text: str,
+    media_files: dict[str, bytes],
+    target_base_dir: Path,
+) -> tuple[str, int]:
+    """Speichert importierte Medien kollisionsfrei nach <target_base_dir>/bilder/ und aktualisiert Pfade im Djot.
+
+    Liefert (aktualisierter_djot_text, anzahl_gespeicherter_oder_wiederverwendeter_bilder).
+    """
+    if not media_files:
+        return djot_text, 0
+
+    bilder_dir = target_base_dir / "bilder"
+    bilder_dir.mkdir(parents=True, exist_ok=True)
+
+    updated_djot = djot_text
+    saved = 0
+
+    for rel_key, data in media_files.items():
+        orig_name = Path(rel_key).name
+        stem = Path(orig_name).stem
+        ext = Path(orig_name).suffix.lower() or ".png"
+        target = bilder_dir / f"{stem}{ext}"
+
+        counter = 1
+        while target.exists():
+            try:
+                if target.read_bytes() == data:
+                    break
+            except OSError:
+                pass
+            target = bilder_dir / f"{stem}_{counter}{ext}"
+            counter += 1
+
+        if not target.exists():
+            target.write_bytes(data)
+
+        final_rel = f"bilder/{target.name}"
+        if final_rel != rel_key:
+            updated_djot = updated_djot.replace(f"]({rel_key})", f"]({final_rel})")
+        saved += 1
+
+    return updated_djot, saved
 
 
 def _prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None:
@@ -847,6 +1245,19 @@ class Exporter:
         return chapters
 
     @staticmethod
+    def collect_project_chapter_paths(project: BookProject) -> list[Path]:
+        """Liefert die aufgelösten Dateipfade der Projektkapitel in derselben Reihenfolge wie collect_project_chapters."""
+        paths: list[Path] = []
+        proj_root = getattr(project, "root_dir", project.root)
+        for rel in project.chapters:
+            path = project.manuscript_dir / rel
+            if not path.exists():
+                path = proj_root / rel
+            if path.exists():
+                paths.append(path)
+        return paths
+
+    @staticmethod
     def merge_chapters_djot(chapters: list[tuple[str, str]]) -> str:
         merged: list[str] = []
         for idx, (_title, body) in enumerate(chapters, start=1):
@@ -862,9 +1273,14 @@ class Exporter:
         djot_text: str,
         options: ExportOptions,
         chapters: list[tuple[str, str]] | None = None,
+        chapter_paths: list[Path | None] | None = None,
     ) -> Path:
         fmt = options.format_key
         options.output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Original-Quelltext vor Preprozessoren für präzise Fehler-Rückzuordnung merken
+        raw_djot = djot_text
+        raw_chapters = list(chapters) if chapters is not None else None
 
         pm = self.plugin_manager
         if pm is not None:
@@ -893,9 +1309,23 @@ class Exporter:
                     options.extra_css.append(_HTML_TABLE_FALLBACK_CSS)
 
         if fmt == "pdf_book":
-            result = self._export_typst_pdf(djot_text, options, is_letter=False)
+            result = self._export_typst_pdf(
+                djot_text,
+                options,
+                is_letter=False,
+                raw_djot=raw_djot,
+                raw_chapters=raw_chapters,
+                chapter_paths=chapter_paths,
+            )
         elif fmt == "pdf_letter":
-            result = self._export_typst_pdf(djot_text, options, is_letter=True)
+            result = self._export_typst_pdf(
+                djot_text,
+                options,
+                is_letter=True,
+                raw_djot=raw_djot,
+                raw_chapters=raw_chapters,
+                chapter_paths=chapter_paths,
+            )
         elif fmt == "html_site":
             result = self._export_html_site(djot_text, options, chapters)
         elif fmt in ("epub", "html", "odt", "latex", "markdown", "icml"):
@@ -911,7 +1341,16 @@ class Exporter:
     # ------------------------------------------------------------------
     # PDF via Pandoc (Djot -> Typst) + Typst-Compile
     # ------------------------------------------------------------------
-    def _export_typst_pdf(self, djot_text: str, opt: ExportOptions, is_letter: bool) -> Path:
+    def _export_typst_pdf(
+        self,
+        djot_text: str,
+        opt: ExportOptions,
+        is_letter: bool,
+        *,
+        raw_djot: str | None = None,
+        raw_chapters: list[tuple[str, str]] | None = None,
+        chapter_paths: list[Path | None] | None = None,
+    ) -> Path:
         pandoc = self.pandoc_exe()
         typst = self.typst_exe()
 
@@ -980,6 +1419,7 @@ class Exporter:
             self._append_citation_args(p_cmd, opt, tmp_dir)
             _run_cmd(p_cmd, cwd=tmp_dir)
             _localize_typst_remote_images(content_typ, tmp_dir)
+            _localize_typst_local_images(content_typ, tmp_dir, res_dir)
             _prepend_typst_imports(content_typ, opt.typst_imports, tmp_dir)
 
             # 2. Typst-Inputs vorbereiten
@@ -1043,7 +1483,52 @@ class Exporter:
                     cwd=tmp_dir,
                 )
             except TypstError as exc:
-                raise ExportError(str(exc)) from exc
+                err_text = str(exc)
+                loc: TypstErrorLocation | None = None
+                parsed_loc = parse_typst_error_location(err_text)
+                if parsed_loc is not None:
+                    src_name, t_line, t_col, summary = parsed_loc
+                    is_content = src_name.lower() == "content.typ"
+                    display_file = template_src.name if src_name.lower() == "main.typ" else src_name
+                    snippet = ""
+                    src_file_path = tmp_dir / src_name
+                    if src_file_path.exists():
+                        src_lines = src_file_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                        if 1 <= t_line <= len(src_lines):
+                            snippet = src_lines[t_line - 1].strip()
+
+                    if is_content and content_typ.exists():
+                        dj_line, matched, ch_idx, ch_title, ch_path = locate_typst_error_in_djot(
+                            content_typ.read_text(encoding="utf-8", errors="replace"),
+                            t_line,
+                            raw_djot if raw_djot is not None else djot_text,
+                            summary_msg=summary,
+                            chapters=raw_chapters,
+                            chapter_paths=chapter_paths,
+                        )
+                        loc = TypstErrorLocation(
+                            source_file="content.typ",
+                            typst_line=t_line,
+                            typst_col=t_col,
+                            message=summary,
+                            is_template_error=False,
+                            typst_snippet=snippet,
+                            djot_line=dj_line,
+                            matched_text=matched,
+                            chapter_index=ch_idx,
+                            chapter_title=ch_title,
+                            chapter_path=ch_path,
+                        )
+                    else:
+                        loc = TypstErrorLocation(
+                            source_file=display_file,
+                            typst_line=t_line,
+                            typst_col=t_col,
+                            message=summary,
+                            is_template_error=True,
+                            typst_snippet=snippet,
+                        )
+                raise ExportError(err_text, location=loc) from exc
 
         return result.output_pdf
 
@@ -1214,8 +1699,13 @@ class Exporter:
     # ------------------------------------------------------------------
     # Import & Bereinigtes Einfügen via Pandoc
     # ------------------------------------------------------------------
-    def import_file_to_djot(self, source_path: Path) -> str:
-        """Importiert .docx, .odt, .html oder .md über Pandoc sauber nach Djot (ohne Style-Ballast)."""
+    def import_file_with_media(self, source_path: Path) -> ImportMediaResult:
+        """Importiert .docx, .odt, .html oder .md via Pandoc nach Djot und sammelt eingebettete Bilder sauber ein.
+
+        Alle Bildpfade im zurückgegebenen Djot zeigen portabel auf 'bilder/<dateiname>'.
+        Die zugehörigen Bilddaten liegen als Bytes in ImportMediaResult.media_files und werden
+        erst bei tatsächlicher Übernahme ins Zielverzeichnis geschrieben.
+        """
         pandoc = self.pandoc_exe()
         ext = source_path.suffix.lower()
         fmt_map = {
@@ -1228,26 +1718,104 @@ class Exporter:
             ".txt": "markdown",
         }
         src_fmt = fmt_map.get(ext, "markdown")
+        doc_slug = _slugify_media_stem(source_path.stem)[:28]
+
+        media_files: dict[str, bytes] = {}
         with tempfile.TemporaryDirectory(prefix="schreibmaschine_import_") as tmp_str:
-            lua_filter = Path(tmp_str) / "clean_import.lua"
+            tmp_dir = Path(tmp_str)
+            media_stage = tmp_dir / "_media"
+            lua_filter = tmp_dir / "clean_import.lua"
             lua_filter.write_text(_CLEAN_IMPORT_LUA, encoding="utf-8")
-            djot = _run_cmd(
-                [
-                    pandoc,
-                    "-f",
-                    src_fmt,
-                    "-t",
-                    "djot",
-                    "--wrap=none",
-                    "--lua-filter",
-                    str(lua_filter),
-                    str(source_path),
-                ]
-            )
+
+            cmd = [
+                pandoc,
+                "-f",
+                src_fmt,
+                "-t",
+                "djot",
+                "--wrap=none",
+                "--lua-filter",
+                str(lua_filter),
+            ]
+            if src_fmt in ("docx", "odt"):
+                cmd.extend(["--extract-media", str(media_stage)])
+            cmd.append(str(source_path))
+
+            djot = _run_cmd(cmd, cwd=tmp_dir)
+
+            # Alle Bildverweise im erzeugten Djot auflösen und auf bilder/<sauberer_name> umschreiben
+            resolved_cache: dict[str, str] = {}
+            used_names: set[str] = set()
+
+            def _resolve_imported_img(raw_target: str) -> Path | None:
+                raw_clean = raw_target.strip().strip("<>")
+                if not raw_clean or raw_clean.lower().startswith(("http://", "https://", "data:")):
+                    return None
+                candidates_raw = [raw_clean]
+                unq = urllib.parse.unquote(raw_clean)
+                if unq != raw_clean:
+                    candidates_raw.append(unq)
+
+                for cand_s in candidates_raw:
+                    p = Path(cand_s)
+                    if p.is_file():
+                        return p
+                    if (tmp_dir / cand_s).is_file():
+                        return tmp_dir / cand_s
+                    if (media_stage / cand_s).is_file():
+                        return media_stage / cand_s
+                    if (source_path.parent / cand_s).is_file():
+                        return source_path.parent / cand_s
+                    # Letzter Fallback: nach Dateinamen in media_stage suchen (z. B. Pictures/ oder media/)
+                    if media_stage.exists():
+                        for hit in media_stage.rglob(p.name):
+                            if hit.is_file():
+                                return hit
+                return None
+
+            def _rewrite_img(match: re.Match) -> str:
+                prefix, raw_target, suffix = match.group(1), match.group(2), match.group(3)
+                if raw_target in resolved_cache:
+                    return f"{prefix}{resolved_cache[raw_target]}{suffix}"
+
+                src_img = _resolve_imported_img(raw_target)
+                if src_img is None:
+                    return match.group(0)
+
+                try:
+                    data = src_img.read_bytes()
+                except OSError:
+                    return match.group(0)
+
+                img_stem = _slugify_media_stem(src_img.stem)
+                img_ext = src_img.suffix.lower() or ".png"
+                base_name = f"{doc_slug}_{img_stem}" if not img_stem.startswith(doc_slug) else img_stem
+                cand_name = f"{base_name}{img_ext}"
+                idx = 1
+                while cand_name in used_names:
+                    cand_name = f"{base_name}_{idx}{img_ext}"
+                    idx += 1
+                used_names.add(cand_name)
+
+                rel_key = f"bilder/{cand_name}"
+                media_files[rel_key] = data
+                resolved_cache[raw_target] = rel_key
+                return f"{prefix}{rel_key}{suffix}"
+
+            djot = _DJOT_IMG_LINK_RE.sub(_rewrite_img, djot)
+
         cleaned = re.sub(r"\n{3,}", "\n\n", djot).strip() + "\n"
         if self.plugin_manager is not None and hasattr(self.plugin_manager, "run_import_postprocessors"):
             cleaned = self.plugin_manager.run_import_postprocessors(cleaned, "import")
-        return cleaned
+        return ImportMediaResult(djot_text=cleaned, media_files=media_files)
+
+    def import_file_to_djot(self, source_path: Path, target_media_dir: Path | None = None) -> str:
+        """Importiert .docx, .odt, .html oder .md über Pandoc sauber nach Djot (ohne Style-Ballast)."""
+        res = self.import_file_with_media(source_path)
+        djot = res.djot_text
+        if target_media_dir is not None and res.media_files:
+            djot, _cnt = save_imported_media(djot, res.media_files, target_media_dir)
+        return djot
 
     def html_to_djot(self, html_snippet: str) -> str:
         """Wandelt HTML aus der Zwischenablage sauber in Djot um (entfernt CSS-, Div- & Span-Ballast)."""

@@ -4,7 +4,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -119,6 +119,9 @@ def _is_helper_typst_file(filename: str) -> bool:
 
 class ExportDialog(QDialog):
     """Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Quellen)."""
+
+    # (chapter_path | None, line_1based, matched_text)
+    jumpToLocationRequested = Signal(object, int, str)
 
     def __init__(
         self,
@@ -1698,8 +1701,10 @@ class ExportDialog(QDialog):
             self._save_letter_metadata_to_doc()
 
         chapters: list[tuple[str, str]] | None = None
+        chapter_paths: list[Path | None] | None = None
         if self.rb_project.isChecked() and self.project is not None:
             chapters = self.exporter.collect_project_chapters(self.project)
+            chapter_paths = list(self.exporter.collect_project_chapter_paths(self.project))
             djot_text = self.exporter.merge_chapters_djot(chapters)
         else:
             djot_text = self.current_text
@@ -1807,10 +1812,15 @@ class ExportDialog(QDialog):
 
         self.setCursor(Qt.CursorShape.WaitCursor)
         try:
-            result_path = self.exporter.export_djot(djot_text, options, chapters=chapters)
+            result_path = self.exporter.export_djot(
+                djot_text,
+                options,
+                chapters=chapters,
+                chapter_paths=chapter_paths,
+            )
         except ExportError as exc:
             self.unsetCursor()
-            QMessageBox.critical(self, "Export fehlgeschlagen", str(exc))
+            self._handle_export_error(exc)
             return
         self.unsetCursor()
 
@@ -1819,3 +1829,56 @@ class ExportDialog(QDialog):
 
         QMessageBox.information(self, "Export erfolgreich", f"Datei wurde erstellt:\n{result_path}")
         self.accept()
+
+    def _handle_export_error(self, exc: ExportError) -> None:
+        """Zeigt Exportfehler verständlich an und bietet bei Typst-Fehlern einen Sprung ins Dokument."""
+        loc = getattr(exc, "location", None)
+        if loc is None:
+            QMessageBox.critical(self, "Export fehlgeschlagen", str(exc))
+            return
+
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Critical)
+        box.setWindowTitle("Export fehlgeschlagen (Typst)")
+        box.setDetailedText(str(exc))
+
+        if loc.is_template_error:
+            summary = loc.message or "Typst-Fehler in der Vorlage."
+            snippet_line = f"\nCode: {loc.typst_snippet}" if loc.typst_snippet else ""
+            box.setText(
+                f"Fehler in der Typst-Vorlage „{loc.source_file}“ "
+                f"(Zeile {loc.typst_line}, Spalte {loc.typst_col})"
+            )
+            box.setInformativeText(
+                f"Meldung: {summary}{snippet_line}\n\n"
+                "Die Ursache liegt in der Vorlage bzw. einer eingebundenen .typ-Hilfsdatei, "
+                "nicht im Manuskripttext. Über „Details einblenden“ siehst du die vollständige Typst-Ausgabe."
+            )
+            box.addButton("Schließen", QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            return
+
+        if loc.djot_line is not None:
+            where = (
+                f"Kapitel „{loc.chapter_title}“, ca. Zeile {loc.djot_line}"
+                if loc.chapter_title
+                else f"ca. Zeile {loc.djot_line}"
+            )
+            preview = (loc.matched_text[:110] + "…") if len(loc.matched_text) > 110 else loc.matched_text
+            preview_line = f"\nStelle: „{preview}“" if preview else ""
+            summary = loc.message or "Typst-Kompilierung abgebrochen."
+            box.setText(f"Typst-Fehler im Manuskript ({where})")
+            box.setInformativeText(
+                f"Meldung: {summary}{preview_line}\n"
+                f"(Typst-Position: content.typ, Zeile {loc.typst_line}, Spalte {loc.typst_col})\n\n"
+                "Über „Details einblenden“ siehst du die vollständige Typst-Fehlermeldung."
+            )
+            btn_jump = box.addButton("Zur Stelle im Dokument springen", QMessageBox.ButtonRole.AcceptRole)
+            box.addButton("Schließen", QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            if box.clickedButton() == btn_jump:
+                self.jumpToLocationRequested.emit(loc.chapter_path, loc.djot_line, loc.matched_text)
+                self.reject()
+            return
+
+        QMessageBox.critical(self, "Export fehlgeschlagen", str(exc))

@@ -39,6 +39,7 @@ class ImportDialog(QDialog):
         self.project = project
 
         self.result_djot: str = ""
+        self.result_media: dict[str, bytes] = {}
         self.result_mode: str = "insert"  # "chapter" | "note" | "insert" | "new_file"
         self.result_title: str = ""
         self.result_source: Path | None = None
@@ -90,6 +91,12 @@ class ImportDialog(QDialog):
         for rb in (self.rb_chapter, self.rb_note, self.rb_insert, self.rb_new_file):
             root.addWidget(rb)
 
+        # Hinweiszeile für extrahierte Bilder
+        self.media_info_lbl = QLabel("")
+        self.media_info_lbl.setStyleSheet("color: #5C5850; font-size: 11px;")
+        self.media_info_lbl.setVisible(False)
+        root.addWidget(self.media_info_lbl)
+
         # Vorschau des bereinigten Djot-Textes
         root.addWidget(QLabel("Vorschau (bereinigtes Djot):"))
         self.preview = QPlainTextEdit()
@@ -131,7 +138,7 @@ class ImportDialog(QDialog):
 
         self.setCursor(Qt.CursorShape.WaitCursor)
         try:
-            djot_text = self.exporter.import_file_to_djot(src)
+            import_res = self.exporter.import_file_with_media(src)
         except ExportError as exc:
             self.unsetCursor()
             QMessageBox.critical(self, "Import fehlgeschlagen", str(exc))
@@ -139,7 +146,17 @@ class ImportDialog(QDialog):
         self.unsetCursor()
 
         self.result_source = src
-        self.preview.setPlainText(djot_text)
+        self.result_media = dict(import_res.media_files)
+        if self.result_media:
+            cnt = len(self.result_media)
+            noun = "eingebettetes Bild" if cnt == 1 else "eingebettete Bilder"
+            self.media_info_lbl.setText(
+                f"Hinweis: {cnt} {noun} erkannt — wird beim Übernehmen automatisch in bilder/ gespeichert."
+            )
+            self.media_info_lbl.setVisible(True)
+        else:
+            self.media_info_lbl.setVisible(False)
+        self.preview.setPlainText(import_res.djot_text)
         self.btn_import.setEnabled(True)
 
     def _on_accept(self):

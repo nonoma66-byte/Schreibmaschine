@@ -11,6 +11,8 @@
 #let _fs_versalien_tracking = float(sys.inputs.at("feinsatz_versalien_tracking", default: "0.06")) * 1em
 #let _fs_kap_tracking = float(sys.inputs.at("feinsatz_kap_tracking", default: "0.05")) * 1em
 #let _fs_eng_tracking = float(sys.inputs.at("feinsatz_eng_tracking", default: "-0.015")) * 1em
+#let _fs_leerzeile = float(sys.inputs.at("feinsatz_leerzeile", default: "1.0")) * 1em
+#let _fs_block_gap = float(sys.inputs.at("feinsatz_block_gap", default: "0.9")) * 1em
 
 // --- Inline-Auszeichnungen ---
 
@@ -61,18 +63,65 @@
   body
 }
 
-// Manuelle Ausrichtung trotz globalem Blocksatz
-#let ausrichten_rechts(body) = align(right)[
-  #set par(justify: false, first-line-indent: 0pt)
+// Manuelle Ausrichtung trotz globalem Blocksatz (mit sauberem vertikalem Abstand)
+#let ausrichten_rechts(body) = block(width: 100%, above: _fs_block_gap, below: _fs_block_gap)[
+  #align(right)[
+    #set par(justify: false, first-line-indent: 0pt)
+    #body
+  ]
+]
+
+#let ausrichten_zentriert(body) = block(width: 100%, above: _fs_block_gap, below: _fs_block_gap)[
+  #align(center)[
+    #set par(justify: false, first-line-indent: 0pt)
+    #body
+  ]
+]
+
+#let ausrichten_links(body) = block(width: 100%, above: _fs_block_gap, below: _fs_block_gap)[
+  #align(left)[
+    #set par(justify: false, first-line-indent: 0pt)
+    #body
+  ]
+]
+
+// --- Vers-, Gedicht- & Struktur-/Abstands-Blöcke ---
+
+#let vers(body) = block(
+  width: 100%,
+  above: _fs_block_gap,
+  below: _fs_block_gap,
+  inset: (left: 1.4em),
+)[
+  #set par(justify: false, first-line-indent: 0pt, leading: 0.58em, spacing: 0.9em)
   #body
 ]
 
-#let ausrichten_zentriert(body) = align(center)[
-  #set par(justify: false, first-line-indent: 0pt)
-  #body
+#let vers_zentriert(body) = block(
+  width: 100%,
+  above: _fs_block_gap,
+  below: _fs_block_gap,
+)[
+  #align(center)[
+    #set par(justify: false, first-line-indent: 0pt, leading: 0.58em, spacing: 0.9em)
+    #body
+  ]
 ]
 
-#let ausrichten_links(body) = align(left)[
-  #set par(justify: false, first-line-indent: 0pt)
-  #body
-]
+#let leerzeile(hoehe: auto) = {
+  v(if hoehe == auto { _fs_leerzeile } else { hoehe })
+}
+
+#let halbe_leerzeile() = {
+  v(_fs_leerzeile * 0.5)
+}
+
+#let seitenumbruch() = {
+  pagebreak(weak: true)
+}
+
+#let rechte_seite() = {
+  [#metadata("before") <jb-before-rechts>]
+  pagebreak(to: "odd", weak: true)
+  [#metadata("after") <jb-after-rechts>]
+}

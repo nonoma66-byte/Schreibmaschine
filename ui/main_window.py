@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.document import DjotDocument
-from core.exporter import Exporter
+from core.exporter import Exporter, save_imported_media
 from core.i18n import tr
 from core.pagination import PageProfile
 from core.plugins import PluginManager
@@ -1261,9 +1261,12 @@ class MainWindow(QMainWindow):
             return
 
         djot_text = dlg.result_djot
+        media_files = dict(getattr(dlg, "result_media", {}) or {})
         title = dlg.result_title
 
         if dlg.result_mode in ("chapter", "note") and self.project is not None:
+            proj_root = getattr(self.project, "root_dir", self.project.root)
+            djot_text, img_cnt = save_imported_media(djot_text, media_files, proj_root)
             is_note = dlg.result_mode == "note"
             safe_slug = "".join(c.lower() if c.isalnum() else "_" for c in title).strip("_") or "import"
             prefix = "" if is_note else f"{len(self.project.chapters) + 1:02d}_"
@@ -1274,7 +1277,8 @@ class MainWindow(QMainWindow):
             self.project_tree.refresh_tag_filter()
             self.project_tree.refresh_tree()
             self.load_document(path)
-            self.statusBar().showMessage(f"Importiert als {path.name}", 3000)
+            img_hint = f" ({img_cnt} Bild(er) nach bilder/)" if img_cnt else ""
+            self.statusBar().showMessage(f"Importiert als {path.name}{img_hint}", 4000)
 
         elif dlg.result_mode == "new_file":
             default_name = "".join(c.lower() if c.isalnum() else "_" for c in title).strip("_") or "import"
@@ -1284,15 +1288,36 @@ class MainWindow(QMainWindow):
             )
             if not out_str:
                 return
-            doc = DjotDocument(path=Path(out_str), body=djot_text, metadata={"titel": title, "status": "entwurf"})
+            out_path = Path(out_str)
+            djot_text, img_cnt = save_imported_media(djot_text, media_files, out_path.parent)
+            doc = DjotDocument(path=out_path, body=djot_text, metadata={"titel": title, "status": "entwurf"})
             doc.save()
             self.load_document(doc.path)
-            self.statusBar().showMessage(f"Importiert nach {doc.path.name}", 3000)
+            img_hint = f" ({img_cnt} Bild(er) nach bilder/)" if img_cnt else ""
+            self.statusBar().showMessage(f"Importiert nach {doc.path.name}{img_hint}", 4000)
 
         else:
+            img_cnt = 0
+            if media_files:
+                media_base: Path | None = None
+                if self.project is not None:
+                    media_base = getattr(self.project, "root_dir", self.project.root)
+                elif self.current_doc is not None and self.current_doc.path:
+                    media_base = self.current_doc.path.parent
+                else:
+                    chosen_dir = QFileDialog.getExistingDirectory(
+                        self,
+                        "Zielordner für importierte Bilder (legt bilder/ an)",
+                        str(self._default_dialog_dir()),
+                    )
+                    if chosen_dir:
+                        media_base = Path(chosen_dir)
+                if media_base is not None:
+                    djot_text, img_cnt = save_imported_media(djot_text, media_files, media_base)
             self.editor.textCursor().insertText(djot_text)
             self.editor.setFocus()
-            self.statusBar().showMessage("Importierten Text am Cursor eingefügt.", 3000)
+            img_hint = f" ({img_cnt} Bild(er) nach bilder/)" if img_cnt else ""
+            self.statusBar().showMessage(f"Importierten Text am Cursor eingefügt{img_hint}.", 4000)
 
     def open_bib_dialog(self):
         bib_file = None
@@ -1319,8 +1344,42 @@ class MainWindow(QMainWindow):
             parent=self,
             plugin_manager=getattr(self, "plugin_manager", None),
         )
+        dlg.jumpToLocationRequested.connect(self._jump_to_export_error)
         dlg.exec()
         self.project_tree.show_document_metadata(self.current_doc)
+
+    def _jump_to_export_error(self, chapter_path: Path | None, line_1based: int, matched_text: str):
+        """Springt nach einem Typst-Exportfehler zur zugeordneten Zeile (ggf. inkl. Kapitelwechsel)."""
+        if chapter_path is not None:
+            if self.current_doc is None or self.current_doc.path != chapter_path:
+                if chapter_path.exists():
+                    self.load_document(chapter_path)
+
+        doc = self.editor.document()
+        total_blocks = max(1, doc.blockCount())
+        target_idx = max(0, min(total_blocks - 1, line_1based - 1))
+
+        # Falls führende Leerzeilen im Kapitel-Strip eine kleine Verschiebung erzeugt haben, per matched_text nachjustieren
+        needle = (matched_text or "").strip()
+        if needle and needle not in doc.findBlockByNumber(target_idx).text():
+            for delta in range(1, 8):
+                for cand in (target_idx + delta, target_idx - delta):
+                    if 0 <= cand < total_blocks and needle in doc.findBlockByNumber(cand).text():
+                        target_idx = cand
+                        break
+                else:
+                    continue
+                break
+
+        block = doc.findBlockByNumber(target_idx)
+        if block.isValid():
+            start = block.position()
+            end = start + len(block.text())
+            self._jump_to_range(start, end)
+            self.statusBar().showMessage(
+                f"Zur vermuteten Typst-Fehlerstelle gesprungen (Zeile {target_idx + 1}).",
+                5000,
+            )
 
     def open_app_settings(self):
         dlg = SettingsDialog(self.settings, parent=self)
