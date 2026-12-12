@@ -122,6 +122,11 @@ class AppContext:
         return self._manager.window.editor
 
     @property
+    def analyzer(self):
+        """Liefert den DocumentAnalyzer des Editors (oder None)."""
+        return getattr(self.editor, "analyzer", None)
+
+    @property
     def project(self):
         return getattr(self._manager.window, "project", None)
 

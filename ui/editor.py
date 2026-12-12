@@ -28,6 +28,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QTextEdit, QWidget
 
+from core.document_analyzer import DocumentAnalyzer
 from core.pagination import PageProfile, PaginationStats, compute_pagination
 from core.sound import TypewriterSound
 from core.themes import BUILTIN_THEMES, Theme, get_app_root, resolve_theme_asset
@@ -700,6 +701,9 @@ class TypewriterEditor(QTextEdit):
         self.textChanged.connect(self._on_text_changed)
         self.verticalScrollBar().valueChanged.connect(self._on_scrolled)
 
+        # Nativer Djot-Analyzer (Spec 005 — mit sicherem Fallback bei fehlendem djot_core)
+        self.analyzer = DocumentAnalyzer(self)
+
     # ------------------------------------------------------------------
     # Plugin-Brücke für Mechanik-Renderer (A2.2)
     # ------------------------------------------------------------------
@@ -1003,6 +1007,8 @@ class TypewriterEditor(QTextEdit):
         super().setPlainText(text)
         self._apply_line_spacing()
         self._recompute_page_breaks()
+        if getattr(self, "analyzer", None) is not None:
+            self.analyzer.reparse_now()
         if self.completer is not None and hasattr(self.completer, "update_document_text"):
             self.completer.update_document_text(text)
         QTimer.singleShot(10, self._align_cursor_to_platen)
@@ -1561,6 +1567,132 @@ class TypewriterEditor(QTextEdit):
         cursor.endEditBlock()
         self.setFocus()
 
+    def smart_toggle_inline(self, kind: str, prefix: str, suffix: str | None = None) -> bool:
+        """Schaltet eine Djot-Inline-Formatierung kontextsensitiv um (entpackt statt doppelt zu verschachteln).
+
+        Gibt True zurück, wenn die Formatierung angewendet wurde, und False, wenn sie entfernt wurde.
+        """
+        suffix = prefix if suffix is None else suffix
+        analyzer = getattr(self, "analyzer", None)
+        if analyzer is not None and analyzer.is_native:
+            analyzer.reparse_now()
+            cursor = self.textCursor()
+            has_sel = cursor.hasSelection()
+            sel_start = cursor.selectionStart()
+            sel_end = cursor.selectionEnd()
+            old_pos = cursor.position()
+
+            span = None
+            if has_sel:
+                s1 = analyzer.find_enclosing(sel_start, kind)
+                s2 = analyzer.find_enclosing(sel_end, kind)
+                if s1 is not None and s2 is not None and s1.start == s2.start and s1.end == s2.end:
+                    span = s1
+            else:
+                span = analyzer.find_enclosing(old_pos, kind)
+
+            if span is not None and (span.content_start > span.start or span.end > span.content_end):
+                open_len = span.content_start - span.start
+                inner_u16_len = max(0, span.content_end - span.content_start)
+
+                read_cur = self.textCursor()
+                read_cur.setPosition(span.content_start)
+                read_cur.setPosition(span.content_end, QTextCursor.MoveMode.KeepAnchor)
+                inner = read_cur.selectedText().replace("\u2029", "\n")
+
+                cursor.beginEditBlock()
+                cursor.setPosition(span.start)
+                cursor.setPosition(span.end, QTextCursor.MoveMode.KeepAnchor)
+                cursor.insertText(inner)
+                cursor.endEditBlock()
+
+                max_pos = span.start + inner_u16_len
+                if has_sel:
+                    new_s = max(span.start, min(max_pos, sel_start - open_len))
+                    new_e = max(new_s, min(max_pos, sel_end - open_len))
+                    cursor.setPosition(new_s)
+                    cursor.setPosition(new_e, QTextCursor.MoveMode.KeepAnchor)
+                else:
+                    new_pos = max(span.start, min(max_pos, old_pos - open_len))
+                    cursor.setPosition(new_pos)
+                self.setTextCursor(cursor)
+                analyzer.reparse_now()
+                self.setFocus()
+                return False
+
+        self.wrap_selection(prefix, suffix)
+        if analyzer is not None:
+            analyzer.reparse_now()
+        return True
+
+    def smart_toggle_div(self, class_name: str = "brief", *, wrap_current_line: bool = False) -> bool:
+        """Schaltet einen Djot-Div-Container (::: klasse) kontextsensitiv um.
+
+        Steht der Cursor bereits in einem passenden ::: klasse-Block, werden die
+        umschließenden Rahmenzeilen sauber entfernt statt doppelt zu verschachteln.
+        Gibt True zurück, wenn eingefügt/umschlossen wurde, und False, wenn entfernt wurde.
+        """
+        cls = (class_name or "brief").strip().lstrip(".") or "brief"
+        analyzer = getattr(self, "analyzer", None)
+        if analyzer is not None and analyzer.is_native:
+            analyzer.reparse_now()
+            cursor = self.textCursor()
+            probe_pos = cursor.selectionStart() if cursor.hasSelection() else cursor.position()
+            span = analyzer.find_enclosing(probe_pos, "div", css_class=cls)
+            if span is not None and span.content_start >= span.start and span.content_end <= span.end:
+                raw_cur = self.textCursor()
+                raw_cur.setPosition(span.start)
+                raw_cur.setPosition(span.end, QTextCursor.MoveMode.KeepAnchor)
+                raw_text = raw_cur.selectedText().replace("\u2029", "\n")
+
+                inner_cur = self.textCursor()
+                inner_cur.setPosition(span.content_start)
+                inner_cur.setPosition(span.content_end, QTextCursor.MoveMode.KeepAnchor)
+                inner_text = inner_cur.selectedText().replace("\u2029", "\n")
+
+                if raw_text.endswith("\n") and not inner_text.endswith("\n"):
+                    inner_text += "\n"
+                elif not raw_text.endswith("\n") and inner_text.endswith("\n"):
+                    inner_text = inner_text[:-1]
+
+                cursor.beginEditBlock()
+                cursor.setPosition(span.start)
+                cursor.setPosition(span.end, QTextCursor.MoveMode.KeepAnchor)
+                cursor.insertText(inner_text)
+                cursor.endEditBlock()
+
+                cursor.setPosition(span.start)
+                self.setTextCursor(cursor)
+                analyzer.reparse_now()
+                self.setFocus()
+                return False
+
+        cursor = self.textCursor()
+        if wrap_current_line and not cursor.hasSelection():
+            block = cursor.block()
+            line_text = block.text()
+            b_start = block.position()
+            b_end = b_start + len(line_text)
+            cursor.beginEditBlock()
+            if line_text.strip():
+                cursor.setPosition(b_start)
+                cursor.setPosition(b_end, QTextCursor.MoveMode.KeepAnchor)
+                cursor.insertText(f"::: {cls}\n{line_text}\n:::")
+                cursor.endEditBlock()
+                cursor.setPosition(b_start + len(f"::: {cls}\n"))
+            else:
+                cursor.insertText(f"::: {cls}\n\n:::")
+                cursor.endEditBlock()
+                cursor.setPosition(b_start + len(f"::: {cls}\n"))
+            self.setTextCursor(cursor)
+            self.setFocus()
+        else:
+            self.insert_div_block(cls)
+
+        if analyzer is not None:
+            analyzer.reparse_now()
+        return True
+
     def set_heading_level(self, level: int):
         """Setzt die aktuelle Zeile auf H1–H6 (erneutes Drücken entfernt die Überschrift wieder)."""
         cursor = self.textCursor()
@@ -1578,6 +1710,8 @@ class TypewriterEditor(QTextEdit):
             cursor.insertText(f"{target_prefix}{stripped}")
 
         cursor.endEditBlock()
+        if getattr(self, "analyzer", None) is not None:
+            self.analyzer.reparse_now()
         self.setFocus()
 
     def insert_div_block(self, class_name: str = "brief"):
@@ -1631,12 +1765,18 @@ class TypewriterEditor(QTextEdit):
             ):
                 break
         cursor.endEditBlock()
+        if getattr(self, "analyzer", None) is not None:
+            self.analyzer.reparse_now()
         self.setFocus()
 
     def insert_scene_break(self):
-        """Fügt eine saubere Djot-Trennlinie (Szenenwechsel) ein."""
+        """Fügt eine saubere Djot-Trennlinie (Szenenwechsel) ein, ohne markierten Text zu löschen."""
         cursor = self.textCursor()
-        cursor.insertText("\n---\n\n")
+        if cursor.hasSelection():
+            cursor.setPosition(cursor.selectionEnd())
+            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+        cursor.insertText("\n\n---\n\n")
+        self.setTextCursor(cursor)
         self.setFocus()
 
     def insert_definition_item(self):

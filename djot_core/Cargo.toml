@@ -1,0 +1,14 @@
+[package]
+name = "djot_core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Native Djot-Parser-Erweiterung (jotdown + PyO3) für SchreibmaschinePY"
+
+[lib]
+name = "djot_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+jotdown = "0.10"
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }

@@ -190,6 +190,19 @@ class MainWindow(QMainWindow):
         )
         self.refresh_themes(reload_disk=False)
 
+        if getattr(self.editor, "analyzer", None) is not None:
+            self.editor.analyzer.context_changed.connect(self._on_cursor_context_changed)
+            self._on_cursor_context_changed(
+                self.editor.analyzer.spans_at(self.editor.textCursor().position())
+            )
+
+    def _on_cursor_context_changed(self, spans: list):
+        """Reicht den aktuellen Djot-Span-Kontext am Cursor an ToolsPanel und Plugins weiter."""
+        if hasattr(self, "tools_panel") and hasattr(self.tools_panel, "update_active_context"):
+            self.tools_panel.update_active_context(spans)
+        if hasattr(self, "plugin_manager"):
+            self.plugin_manager.emit("on_cursor_context_changed", spans)
+
     # ------------------------------------------------------------------
     # Menüleiste & Statusleiste
     # ------------------------------------------------------------------
@@ -437,15 +450,15 @@ class MainWindow(QMainWindow):
         # Rechter Tab 1: Schreiben
         tp = self.tools_panel
         if hasattr(tp, "btn_bold"):
-            tp.btn_bold.clicked.connect(lambda: self.editor.wrap_selection("*", "*"))
+            tp.btn_bold.clicked.connect(lambda: self.editor.smart_toggle_inline("strong", "*", "*"))
         if hasattr(tp, "btn_italic"):
-            tp.btn_italic.clicked.connect(lambda: self.editor.wrap_selection("_", "_"))
+            tp.btn_italic.clicked.connect(lambda: self.editor.smart_toggle_inline("emphasis", "_", "_"))
         if hasattr(tp, "btn_sup"):
-            tp.btn_sup.clicked.connect(lambda: self.editor.wrap_selection("^", "^"))
+            tp.btn_sup.clicked.connect(lambda: self.editor.smart_toggle_inline("superscript", "^", "^"))
         if hasattr(tp, "btn_sub"):
-            tp.btn_sub.clicked.connect(lambda: self.editor.wrap_selection("~", "~"))
+            tp.btn_sub.clicked.connect(lambda: self.editor.smart_toggle_inline("subscript", "~", "~"))
         if hasattr(tp, "btn_inline_code"):
-            tp.btn_inline_code.clicked.connect(lambda: self.editor.wrap_selection("`", "`"))
+            tp.btn_inline_code.clicked.connect(lambda: self.editor.smart_toggle_inline("verbatim", "`", "`"))
         if hasattr(tp, "btn_formula"):
             tp.btn_formula.clicked.connect(lambda: self.editor.wrap_selection("$`", "`"))
         if hasattr(tp, "btn_footnote"):
@@ -460,7 +473,7 @@ class MainWindow(QMainWindow):
             tp.btn_h3.clicked.connect(lambda: self.editor.set_heading_level(3))
         if hasattr(tp, "btn_div"):
             tp.btn_div.clicked.connect(
-                lambda: self.editor.insert_div_block(
+                lambda: self.editor.smart_toggle_div(
                     tp.div_class_combo.currentText().strip() if hasattr(tp, "div_class_combo") else "brief"
                 )
             )
@@ -538,15 +551,15 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+H"), self, activated=lambda: self.open_search_dialog(False))
         QShortcut(QKeySequence("Ctrl+Shift+H"), self, activated=lambda: self.open_search_dialog(True))
 
-        QShortcut(QKeySequence("Ctrl+B"), self, activated=lambda: self.editor.wrap_selection("*", "*"))
-        QShortcut(QKeySequence("Ctrl+I"), self, activated=lambda: self.editor.wrap_selection("_", "_"))
-        QShortcut(QKeySequence("Ctrl+Alt+H"), self, activated=lambda: self.editor.wrap_selection("^", "^"))
-        QShortcut(QKeySequence("Ctrl+Alt+T"), self, activated=lambda: self.editor.wrap_selection("~", "~"))
+        QShortcut(QKeySequence("Ctrl+B"), self, activated=lambda: self.editor.smart_toggle_inline("strong", "*", "*"))
+        QShortcut(QKeySequence("Ctrl+I"), self, activated=lambda: self.editor.smart_toggle_inline("emphasis", "_", "_"))
+        QShortcut(QKeySequence("Ctrl+Alt+H"), self, activated=lambda: self.editor.smart_toggle_inline("superscript", "^", "^"))
+        QShortcut(QKeySequence("Ctrl+Alt+T"), self, activated=lambda: self.editor.smart_toggle_inline("subscript", "~", "~"))
         QShortcut(QKeySequence("Ctrl+Shift+F"), self, activated=self.editor.insert_footnote)
 
-        QShortcut(QKeySequence("Ctrl+Shift+E"), self, activated=lambda: self.editor.wrap_selection("{+", "+}"))
-        QShortcut(QKeySequence("Ctrl+Shift+X"), self, activated=lambda: self.editor.wrap_selection("{-", "-}"))
-        QShortcut(QKeySequence("Ctrl+Shift+M"), self, activated=lambda: self.editor.wrap_selection("{=", "=}"))
+        QShortcut(QKeySequence("Ctrl+Shift+E"), self, activated=lambda: self.editor.smart_toggle_inline("insert", "{+", "+}"))
+        QShortcut(QKeySequence("Ctrl+Shift+X"), self, activated=lambda: self.editor.smart_toggle_inline("delete", "{-", "-}"))
+        QShortcut(QKeySequence("Ctrl+Shift+M"), self, activated=lambda: self.editor.smart_toggle_inline("mark", "{=", "=}"))
         QShortcut(QKeySequence("Ctrl+Shift+N"), self, activated=lambda: self.editor.wrap_selection("{% ", " %}"))
 
         for lvl in range(1, 7):

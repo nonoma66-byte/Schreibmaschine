@@ -21,6 +21,8 @@ class ToolsPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._updating_context: bool = False
+        self._context_buttons: dict[str, QPushButton] = {}
         self._build_ui()
         self.apply_theme(BUILTIN_THEMES["papier"])
 
@@ -35,8 +37,9 @@ class ToolsPanel(QWidget):
         line.setObjectName("dividerLine")
         return line
 
-    def _make_btn(self, text: str, tooltip: str = "") -> QPushButton:
+    def _make_btn(self, text: str, tooltip: str = "", *, checkable: bool = False) -> QPushButton:
         btn = QPushButton(text)
+        btn.setCheckable(checkable)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         if tooltip:
             btn.setToolTip(tooltip)
@@ -61,11 +64,11 @@ class ToolsPanel(QWidget):
         grid_fmt = QGridLayout()
         grid_fmt.setSpacing(5)
 
-        self.btn_bold = self._make_btn("Fett *", "Strg+B")
-        self.btn_italic = self._make_btn("Kursiv _", "Strg+I")
-        self.btn_sup = self._make_btn("Hoch ^", "Strg+Alt+H")
-        self.btn_sub = self._make_btn("Tief ~", "Strg+Alt+T")
-        self.btn_inline_code = self._make_btn("Code `…`", "Inline-Code einfügen")
+        self.btn_bold = self._make_btn("Fett *", "Strg+B", checkable=True)
+        self.btn_italic = self._make_btn("Kursiv _", "Strg+I", checkable=True)
+        self.btn_sup = self._make_btn("Hoch ^", "Strg+Alt+H", checkable=True)
+        self.btn_sub = self._make_btn("Tief ~", "Strg+Alt+T", checkable=True)
+        self.btn_inline_code = self._make_btn("Code `…`", "Inline-Code einfügen / entfernen", checkable=True)
         self.btn_formula = self._make_btn("Formel $`…`", "Djot-Formel (LaTeX-Syntax)")
         self.btn_footnote = self._make_btn("Fußnote [^]", "Strg+Umschalt+F")
         self.btn_quick_note = self._make_btn("Notiz {%}", "Strg+Umschalt+N")
@@ -88,9 +91,9 @@ class ToolsPanel(QWidget):
         # Überschriften H1–H3 schnell erreichbar (H1–H6 auch per Strg+1..6)
         h_row = QHBoxLayout()
         h_row.setSpacing(4)
-        self.btn_h1 = self._make_btn("H1", "Überschrift 1 (Strg+1)")
-        self.btn_h2 = self._make_btn("H2", "Überschrift 2 (Strg+2)")
-        self.btn_h3 = self._make_btn("H3", "Überschrift 3 (Strg+3)")
+        self.btn_h1 = self._make_btn("H1", "Überschrift 1 (Strg+1)", checkable=True)
+        self.btn_h2 = self._make_btn("H2", "Überschrift 2 (Strg+2)", checkable=True)
+        self.btn_h3 = self._make_btn("H3", "Überschrift 3 (Strg+3)", checkable=True)
         h_row.addWidget(self.btn_h1)
         h_row.addWidget(self.btn_h2)
         h_row.addWidget(self.btn_h3)
@@ -104,7 +107,7 @@ class ToolsPanel(QWidget):
         self.div_class_combo.setFixedWidth(86)
         for cls_name in ("brief", "hinweis", "exkurs", "tagebuch", "inschrift"):
             self.div_class_combo.addItem(cls_name)
-        self.btn_div = self._make_btn("Div :::", "Container-Block ::: klasse einfügen")
+        self.btn_div = self._make_btn("Div :::", "Container-Block ::: klasse umschalten", checkable=True)
         div_row.addWidget(self.div_class_combo)
         div_row.addWidget(self.btn_div, stretch=1)
         layout.addLayout(div_row)
@@ -113,7 +116,7 @@ class ToolsPanel(QWidget):
         grid_blocks = QGridLayout()
         grid_blocks.setSpacing(5)
         self.btn_code_block = self._make_btn("Codeblock ```", "Mehrzeiliger Codeblock")
-        self.btn_quote = self._make_btn("Zitat >", "Zitatblock umschalten")
+        self.btn_quote = self._make_btn("Zitat >", "Zitatblock umschalten", checkable=True)
         self.btn_scene_break = self._make_btn("Trennlinie ---", "Szenenwechsel einfügen")
         self.btn_definition = self._make_btn("Definition :", "Glossar- / Definitionsliste")
         self.btn_table = self._make_btn(
@@ -169,6 +172,37 @@ class ToolsPanel(QWidget):
         scroll.setWidget(content)
         outer.addWidget(scroll)
 
+        self._context_buttons = {
+            "strong": self.btn_bold,
+            "emphasis": self.btn_italic,
+            "superscript": self.btn_sup,
+            "subscript": self.btn_sub,
+            "verbatim": self.btn_inline_code,
+            "heading_1": self.btn_h1,
+            "heading_2": self.btn_h2,
+            "heading_3": self.btn_h3,
+            "blockquote": self.btn_quote,
+            "div": self.btn_div,
+        }
+
+    def update_active_context(self, spans: list) -> None:
+        """Spiegelt die am Cursor aktiven Djot-Spans live auf die Format-Buttons wider."""
+        if self._updating_context:
+            return
+        self._updating_context = True
+        try:
+            active_kinds = {getattr(s, "kind", "") for s in (spans or [])}
+            for kind, btn in self._context_buttons.items():
+                want = kind in active_kinds
+                if btn.isChecked() != want:
+                    prev = btn.blockSignals(True)
+                    try:
+                        btn.setChecked(want)
+                    finally:
+                        btn.blockSignals(prev)
+        finally:
+            self._updating_context = False
+
     def set_language_tags(self, tags: list[str]):
         current = self.lang_tag_combo.currentText().strip() or "la"
         self.lang_tag_combo.clear()
@@ -202,6 +236,11 @@ class ToolsPanel(QWidget):
                 font-size: 11.5px;
             }}
             QPushButton:hover {{ background-color: {theme.button_hover}; }}
+            QPushButton:checked {{
+                background-color: {theme.button_checked};
+                border: 1px solid {theme.heading_fg};
+                font-weight: bold;
+            }}
             QComboBox {{
                 background-color: {theme.paper_bg};
                 color: {theme.text_fg};

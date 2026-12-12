@@ -62,3 +62,8 @@ assets/csl/deutsches-archaologisches-institut-romisch-germanische-kommission-aut
 assets/dicts/*.dic
 assets/dicts/*.aff
 assets/dicts/openthesaurus.txt
+
+# --- Rust / PyO3 (djot_core) ---
+djot_core/target/
+djot_core/Cargo.lock
+*.pyd

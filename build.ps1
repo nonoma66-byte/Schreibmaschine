@@ -53,6 +53,7 @@ if (-not $SkipNuitka) {
         "--enable-plugin=pyside6",
         "--include-qt-plugins=sensible,multimedia",
         "--include-package=spylls",
+        "--include-package=djot_core",
         "--include-data-dir=assets=assets",
         "--output-dir=build_nuitka",
         "--output-filename=SchreibmaschinePY.exe"

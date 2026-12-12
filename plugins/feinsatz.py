@@ -349,12 +349,63 @@ def _toggle_span(ctx, css_class: str, label: str) -> None:
         cursor.setPosition(c_end, QTextCursor.MoveMode.KeepAnchor)
     editor.setTextCursor(cursor)
     editor.setFocus()
+    analyzer = getattr(ctx, "analyzer", None)
+    if analyzer is not None:
+        analyzer.reparse_now()
     ctx.show_status(f"Feinsatz: {label} ({{.{css_class}}})")
+
+
+_ALIGN_DIV_CLASSES: tuple[str, ...] = ("links", "zentriert", "rechts")
 
 
 def _toggle_div(ctx, css_class: str, label: str) -> None:
     editor = ctx.editor
     cursor = editor.textCursor()
+
+    # Smart-Toggle über DocumentAnalyzer:
+    # 1) Gleiche Klasse -> sauber entpacken (auch ohne Vollmarkierung)
+    # 2) Andere Ausrichtung (links/zentriert/rechts) -> sauber wechseln statt verschachteln
+    analyzer = getattr(ctx, "analyzer", None)
+    if analyzer is not None and getattr(analyzer, "is_native", False) and hasattr(editor, "smart_toggle_div"):
+        analyzer.reparse_now()
+        probe_pos = cursor.selectionStart() if cursor.hasSelection() else cursor.position()
+        if analyzer.find_enclosing(probe_pos, "div", css_class=css_class) is not None:
+            editor.smart_toggle_div(css_class, wrap_current_line=True)
+            ctx.show_status(f"Feinsatz: Block-Auszeichnung ::: {css_class} entfernt.")
+            return
+
+        if css_class in _ALIGN_DIV_CLASSES:
+            for other_cls in _ALIGN_DIV_CLASSES:
+                if other_cls == css_class:
+                    continue
+                other_span = analyzer.find_enclosing(probe_pos, "div", css_class=other_cls)
+                if other_span is not None:
+                    raw_cur = editor.textCursor()
+                    raw_cur.setPosition(other_span.start)
+                    raw_cur.setPosition(other_span.end, QTextCursor.MoveMode.KeepAnchor)
+                    raw_text = raw_cur.selectedText().replace("\u2029", "\n")
+
+                    inner_cur = editor.textCursor()
+                    inner_cur.setPosition(other_span.content_start)
+                    inner_cur.setPosition(other_span.content_end, QTextCursor.MoveMode.KeepAnchor)
+                    inner_text = inner_cur.selectedText().replace("\u2029", "\n").strip("\n")
+
+                    trailing = "\n" if raw_text.endswith("\n") else ""
+                    replacement = f"::: {css_class}\n{inner_text}\n:::{trailing}"
+
+                    cursor.beginEditBlock()
+                    cursor.setPosition(other_span.start)
+                    cursor.setPosition(other_span.end, QTextCursor.MoveMode.KeepAnchor)
+                    cursor.insertText(replacement)
+                    cursor.endEditBlock()
+
+                    cursor.setPosition(other_span.start + len(f"::: {css_class}\n"))
+                    editor.setTextCursor(cursor)
+                    editor.setFocus()
+                    analyzer.reparse_now()
+                    ctx.show_status(f"Feinsatz: Ausrichtung auf ::: {css_class} gewechselt.")
+                    return
+
     full_text = editor.toPlainText()
 
     if cursor.hasSelection():
@@ -374,8 +425,11 @@ def _toggle_div(ctx, css_class: str, label: str) -> None:
             inner = m.group(1)
             cursor.insertText(inner)
             cursor.endEditBlock()
+            cursor.setPosition(start)
             editor.setTextCursor(cursor)
             editor.setFocus()
+            if analyzer is not None:
+                analyzer.reparse_now()
             ctx.show_status(f"Feinsatz: Block-Auszeichnung ::: {css_class} entfernt.")
             return
 
@@ -384,8 +438,11 @@ def _toggle_div(ctx, css_class: str, label: str) -> None:
         wrapped = f"{prefix}::: {css_class}\n{selected.strip()}\n:::{suffix}"
         cursor.insertText(wrapped)
         cursor.endEditBlock()
+        cursor.setPosition(start + len(f"{prefix}::: {css_class}\n"))
         editor.setTextCursor(cursor)
         editor.setFocus()
+        if analyzer is not None:
+            analyzer.reparse_now()
         ctx.show_status(f"Feinsatz: {label} (::: {css_class})")
         return
 
@@ -400,6 +457,7 @@ def _toggle_div(ctx, css_class: str, label: str) -> None:
         cursor.setPosition(b_end, QTextCursor.MoveMode.KeepAnchor)
         cursor.insertText(f"::: {css_class}\n{line_text}\n:::")
         cursor.endEditBlock()
+        cursor.setPosition(b_start + len(f"::: {css_class}\n"))
     else:
         snippet = f"::: {css_class}\n\n:::"
         cursor.insertText(snippet)
@@ -407,13 +465,22 @@ def _toggle_div(ctx, css_class: str, label: str) -> None:
         cursor.setPosition(b_start + len(f"::: {css_class}\n"))
     editor.setTextCursor(cursor)
     editor.setFocus()
+    if analyzer is not None:
+        analyzer.reparse_now()
     ctx.show_status(f"Feinsatz: {label} (::: {css_class})")
 
 
 def _insert_empty_div(ctx, css_class: str, label: str) -> None:
-    """Fügt einen freistehenden Struktur-Div (z. B. ::: leerzeile) sauber zwischen Absätzen ein."""
+    """Fügt einen freistehenden Struktur-Div (z. B. ::: leerzeile) sauber zwischen Absätzen ein.
+
+    Ist Text markiert, wird er nicht überschrieben — der Block rutscht stattdessen
+    DAU-sicher direkt unter den markierten Absatz.
+    """
     editor = ctx.editor
     cursor = editor.textCursor()
+    if cursor.hasSelection():
+        cursor.setPosition(cursor.selectionEnd())
+        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
     full_text = editor.toPlainText()
     pos = cursor.position()
 
@@ -458,13 +525,13 @@ def _attach_tools_panel_section(
     """Hängt einen einklappbaren Feinsatz-Block direkt in ui/tools_panel.py ein."""
     tools_panel = getattr(ctx.window, "tools_panel", None)
     if tools_panel is None:
-        return None, None, None
+        return None, None, None, None
 
     scroll = tools_panel.findChild(QScrollArea)
     target_widget = scroll.widget() if scroll is not None else tools_panel
     target_layout = target_widget.layout() if target_widget is not None else None
     if not isinstance(target_layout, QVBoxLayout):
-        return None, None, None
+        return None, None, None, None
 
     old = target_widget.findChild(QWidget, "feinsatz_tools_section")
     if old is not None:
@@ -508,55 +575,40 @@ def _attach_tools_panel_section(
         return b
 
     # 1. Hauptgitter (Inline + Block)
+    span_buttons: dict[str, QPushButton] = {}
+    div_buttons: dict[str, QPushButton] = {}
+
     grid = QGridLayout()
     grid.setSpacing(5)
 
-    grid.addWidget(
-        _btn("Sperren", "Sperrsatz umschalten ([…]{.sperren})", lambda: _toggle_span(ctx, "sperren", "Sperrsatz")),
-        0, 0,
-    )
-    grid.addWidget(
-        _btn("Versalien", "Verkleinerte Versalien ([…]{.versalien})", lambda: _toggle_span(ctx, "versalien", "Versalien")),
-        0, 1,
-    )
-    grid.addWidget(
-        _btn("Kapitälchen", "Spationierte Kapitälchen ([…]{.kapitaelchen})", lambda: _toggle_span(ctx, "kapitaelchen", "Kapitälchen")),
-        1, 0,
-    )
-    grid.addWidget(
-        _btn("Kein Umbr.", "Nicht umbrechen ([…]{.kein-umbruch})", lambda: _toggle_span(ctx, "kein-umbruch", "Nicht umbrechen")),
-        1, 1,
-    )
-    grid.addWidget(
-        _btn("Kein Einzug", "Absatz ohne Einzug (::: kein-einzug)", lambda: _toggle_div(ctx, "kein-einzug", "Ohne Einzug")),
-        2, 0,
-    )
-    grid.addWidget(
-        _btn("Zusammen", "Block zusammenhalten (::: zusammenhalten)", lambda: _toggle_div(ctx, "zusammenhalten", "Zusammenhalten")),
-        2, 1,
-    )
-    grid.addWidget(
-        _btn("Enger Lauf", "Minimal enger gegen Hurenkinder ([…]{.eng})", lambda: _toggle_span(ctx, "eng", "Enger Lauf")),
-        3, 0,
-    )
-    grid.addWidget(
-        _btn("Vers / Gedicht", "Gedichtblock: Zeilenumbrüche bleiben ohne \\ erhalten (::: vers)", lambda: _toggle_div(ctx, "vers", "Versblock")),
-        3, 1,
-    )
+    span_buttons["sperren"] = _btn("Sperren", "Sperrsatz umschalten ([…]{.sperren})", lambda: _toggle_span(ctx, "sperren", "Sperrsatz"), checkable=True)
+    span_buttons["versalien"] = _btn("Versalien", "Verkleinerte Versalien ([…]{.versalien})", lambda: _toggle_span(ctx, "versalien", "Versalien"), checkable=True)
+    span_buttons["kapitaelchen"] = _btn("Kapitälchen", "Spationierte Kapitälchen ([…]{.kapitaelchen})", lambda: _toggle_span(ctx, "kapitaelchen", "Kapitälchen"), checkable=True)
+    span_buttons["kein-umbruch"] = _btn("Kein Umbr.", "Nicht umbrechen ([…]{.kein-umbruch})", lambda: _toggle_span(ctx, "kein-umbruch", "Nicht umbrechen"), checkable=True)
+    div_buttons["kein-einzug"] = _btn("Kein Einzug", "Absatz ohne Einzug (::: kein-einzug)", lambda: _toggle_div(ctx, "kein-einzug", "Ohne Einzug"), checkable=True)
+    div_buttons["zusammenhalten"] = _btn("Zusammen", "Block zusammenhalten (::: zusammenhalten)", lambda: _toggle_div(ctx, "zusammenhalten", "Zusammenhalten"), checkable=True)
+    span_buttons["eng"] = _btn("Enger Lauf", "Minimal enger gegen Hurenkinder ([…]{.eng})", lambda: _toggle_span(ctx, "eng", "Enger Lauf"), checkable=True)
+    div_buttons["vers"] = _btn("Vers / Gedicht", "Gedichtblock: Zeilenumbrüche bleiben ohne \\ erhalten (::: vers)", lambda: _toggle_div(ctx, "vers", "Versblock"), checkable=True)
+
+    grid.addWidget(span_buttons["sperren"], 0, 0)
+    grid.addWidget(span_buttons["versalien"], 0, 1)
+    grid.addWidget(span_buttons["kapitaelchen"], 1, 0)
+    grid.addWidget(span_buttons["kein-umbruch"], 1, 1)
+    grid.addWidget(div_buttons["kein-einzug"], 2, 0)
+    grid.addWidget(div_buttons["zusammenhalten"], 2, 1)
+    grid.addWidget(span_buttons["eng"], 3, 0)
+    grid.addWidget(div_buttons["vers"], 3, 1)
     body_layout.addLayout(grid)
 
     # 2. Ausrichtungs-Zeile
     align_row = QHBoxLayout()
     align_row.setSpacing(4)
-    align_row.addWidget(
-        _btn("Links", "Linksbündig / Flattersatz (::: links)", lambda: _toggle_div(ctx, "links", "Linksbündig"))
-    )
-    align_row.addWidget(
-        _btn("Zentriert", "Zentriert ausrichten (::: zentriert)", lambda: _toggle_div(ctx, "zentriert", "Zentriert"))
-    )
-    align_row.addWidget(
-        _btn("Rechts", "Rechtsbündig ausrichten (::: rechts)", lambda: _toggle_div(ctx, "rechts", "Rechtsbündig"))
-    )
+    div_buttons["links"] = _btn("Links", "Linksbündig / Flattersatz (::: links)", lambda: _toggle_div(ctx, "links", "Linksbündig"), checkable=True)
+    div_buttons["zentriert"] = _btn("Zentriert", "Zentriert ausrichten (::: zentriert)", lambda: _toggle_div(ctx, "zentriert", "Zentriert"), checkable=True)
+    div_buttons["rechts"] = _btn("Rechts", "Rechtsbündig ausrichten (::: rechts)", lambda: _toggle_div(ctx, "rechts", "Rechtsbündig"), checkable=True)
+    align_row.addWidget(div_buttons["links"])
+    align_row.addWidget(div_buttons["zentriert"])
+    align_row.addWidget(div_buttons["rechts"])
     body_layout.addLayout(align_row)
 
     # 3. Abstand & Umbruch
@@ -630,13 +682,42 @@ def _attach_tools_panel_section(
             insert_pos -= 1
     target_layout.insertWidget(insert_pos, container)
 
+    def _update_context(spans: list) -> None:
+        active_span_classes: set[str] = set()
+        active_div_classes: set[str] = set()
+        for sp in spans or []:
+            kind = getattr(sp, "kind", "")
+            cls_raw = str((getattr(sp, "attrs", None) or {}).get("class", ""))
+            tokens = {t.lstrip(".") for t in cls_raw.split() if t.strip()}
+            if kind == "span":
+                active_span_classes.update(tokens)
+            elif kind == "div":
+                active_div_classes.update(tokens)
+
+        for cls_name, btn in span_buttons.items():
+            want = cls_name in active_span_classes
+            if btn.isChecked() != want:
+                prev = btn.blockSignals(True)
+                try:
+                    btn.setChecked(want)
+                finally:
+                    btn.blockSignals(prev)
+        for cls_name, btn in div_buttons.items():
+            want = cls_name in active_div_classes
+            if btn.isChecked() != want:
+                prev = btn.blockSignals(True)
+                try:
+                    btn.setChecked(want)
+                finally:
+                    btn.blockSignals(prev)
+
     def _cleanup():
         if container is not None:
             target_layout.removeWidget(container)
             container.setParent(None)
             container.deleteLater()
 
-    return _cleanup, btn_show_shy, btn_quiet
+    return _cleanup, btn_show_shy, btn_quiet, _update_context
 
 
 # -----------------------------------------------------------------------------
@@ -920,7 +1001,7 @@ def register(ctx) -> None:
     ctx.on("on_document_opened", lambda _doc: _refresh_shy_highlights())
     ctx.on("on_text_changed_debounced", lambda _txt: _refresh_shy_highlights() if state["show_shy"] else None)
 
-    cleanup_panel, btn_show_shy, btn_quiet = _attach_tools_panel_section(
+    cleanup_panel, btn_show_shy, btn_quiet, update_feinsatz_context = _attach_tools_panel_section(
         ctx,
         on_insert_shy=_insert_soft_hyphen,
         on_insert_nbsp=_insert_nbsp,
@@ -931,6 +1012,11 @@ def register(ctx) -> None:
     )
     state["btn_show_shy"] = btn_show_shy
     state["btn_quiet"] = btn_quiet
+    if callable(update_feinsatz_context):
+        ctx.on("on_cursor_context_changed", update_feinsatz_context)
+        analyzer = getattr(ctx, "analyzer", None)
+        if analyzer is not None:
+            update_feinsatz_context(analyzer.spans_at(ctx.editor.textCursor().position()))
 
     def _on_unload() -> None:
         ctx.clear_highlights()

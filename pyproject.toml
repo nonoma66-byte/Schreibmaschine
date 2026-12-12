@@ -1,0 +1,29 @@
+[project]
+name = "schreibmaschinepy"
+version = "4.5.2"
+description = "Ablenkungsarmer Djot-Editor und modulare Buch-, Schreib- und Briefwerkstatt"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6>=6.8.0",
+    "PyYAML>=6.0.2",
+    "spylls>=0.1.7",
+    "djot-core",
+]
+
+[dependency-groups]
+dev = [
+    "nuitka>=2.5.0",
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+djot-core = { path = "djot_core" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
