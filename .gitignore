@@ -63,7 +63,14 @@ assets/dicts/*.dic
 assets/dicts/*.aff
 assets/dicts/openthesaurus.txt
 
-# --- Rust / PyO3 (djot_core) ---
+# --- Rust / PyO3 (djot_core & cook2json) ---
 djot_core/target/
 djot_core/Cargo.lock
+tools/cook2json/target/
+tools/cook2json/Cargo.lock
 *.pyd
+*.so
+assets/bin/*.exe
+assets/bin/cook2json
+assets/bin/taxolang
+assets/bin/taxo

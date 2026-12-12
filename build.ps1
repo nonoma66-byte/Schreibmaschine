@@ -41,6 +41,39 @@ if ($Clean) {
     Remove-Item -Recurse -Force "build_nuitka", "dist_installer", "nuitka-crash-report.xml" -ErrorAction SilentlyContinue
 }
 
+# 1b. Externe MIT-CLI-Binaries (cook2json.exe & optional taxolang.exe) für Installer & Portable bereitstellen
+$AssetsBinDir = Join-Path $ProjectRoot "assets\bin"
+New-Item -ItemType Directory -Force -Path $AssetsBinDir | Out-Null
+
+$CookManifest = Join-Path $ProjectRoot "tools\cook2json\Cargo.toml"
+$CookTargetExe = Join-Path $AssetsBinDir "cook2json.exe"
+if ((Test-Path $CookManifest) -and ($Clean -or -not (Test-Path $CookTargetExe))) {
+    if (Get-Command cargo -ErrorAction SilentlyContinue) {
+        Write-Host "Baue cook2json.exe (Rust Release)..." -ForegroundColor Cyan
+        cargo build --release --manifest-path $CookManifest
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Build von tools\cook2json fehlgeschlagen (Exitcode $LASTEXITCODE)."
+            exit $LASTEXITCODE
+        }
+        $BuiltCookExe = Join-Path $ProjectRoot "tools\cook2json\target\release\cook2json.exe"
+        if (Test-Path $BuiltCookExe) {
+            Copy-Item -Path $BuiltCookExe -Destination $CookTargetExe -Force
+            Write-Host "Bereitgestellt: assets\bin\cook2json.exe" -ForegroundColor Green
+        }
+    } else {
+        Write-Warning "cargo nicht gefunden – überspringe automatischen Build von cook2json.exe."
+    }
+}
+
+$TaxoSiblingExe = Join-Path (Split-Path $ProjectRoot -Parent) "TaxoLang\target\release\taxo.exe"
+$TaxoTargetExe = Join-Path $AssetsBinDir "taxolang.exe"
+if (Test-Path $TaxoSiblingExe) {
+    if ($Clean -or -not (Test-Path $TaxoTargetExe) -or ((Get-Item $TaxoSiblingExe).LastWriteTimeUtc -gt (Get-Item $TaxoTargetExe).LastWriteTimeUtc)) {
+        Copy-Item -Path $TaxoSiblingExe -Destination $TaxoTargetExe -Force
+        Write-Host "Übernommen aus Nachbarprojekt: assets\bin\taxolang.exe" -ForegroundColor Green
+    }
+}
+
 # 2. Nuitka-Build
 if (-not $SkipNuitka) {
     Write-Host "[2/4] Starte Nuitka-Kompilierung (--standalone, MSVC)..." -ForegroundColor Cyan
