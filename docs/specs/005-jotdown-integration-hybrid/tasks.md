@@ -87,15 +87,15 @@
 ## Phase 4 — Einheitliche JSON-Import-Pipeline (`TaxoLang` & `Cooklang`)
 
 ### Etappe 4.1 — Binaries (`assets/bin/`) & Runner (`core/import_pipeline.py`)
-- [ ] **T4.1.1** `.specify/memory/constitution.md` (Artikel 3), `pyproject.toml` und `build.ps1` um `Jinja2` (`--include-package=jinja2`) erweitern.
-- [ ] **T4.1.2** `core/import_pipeline.py` anlegen: Nuitka-sicherer Binary-Resolver für `taxolang.exe` und `cook2json.exe` (`assets/bin/` + `get_user_data_dir() / "bin"`), `subprocess.run(..., creationflags=CREATE_NO_WINDOW)` + JSON-Extraktion.
-- [ ] **T4.1.3** Cooklang-Aufbereitung: Portionsskalierung, Einheiten-Normalisierung und optionales Warenkunde-Alias-/Synonym-Matching gegen TaxoLang-JSON-Index.
+- [x] **T4.1.1** `.specify/memory/constitution.md` (Artikel 3), `pyproject.toml` und `build.ps1` um `Jinja2` (`--include-package=jinja2`) erweitern.
+- [x] **T4.1.2** `core/import_pipeline.py` anlegen: Nuitka-sicherer Binary-Resolver für `taxolang.exe` / `taxo.exe` und `cook2json.exe` (`assets/bin/` + `get_user_data_dir() / "bin"`), `subprocess.run(..., creationflags=CREATE_NO_WINDOW)` + JSON-Extraktion.
+- [x] **T4.1.3** Cooklang-Aufbereitung: Portionsskalierung, Einheiten-Normalisierung und optionales Warenkunde-Alias-/Synonym-Matching gegen TaxoLang-JSON-Index.
 
 ### Etappe 4.2 — Jinja2-Templates (`assets/import_templates/`) & Import-Dialog
-- [ ] **T4.2.1** Basis-Templates anlegen: `assets/import_templates/taxolang/botanik.dj.j2`, `warenkunde.dj.j2` sowie `assets/import_templates/cooklang/kochbuch.dj.j2` + User-Override-Loader (`get_user_data_dir() / "import_templates"`).
-- [ ] **T4.2.2** Import-Dialog (`ui/fach_import_dialog.py`) mit Dateiauswahl (`.taxo`/`.cook`), Profil-/Template-Wahl, Cooklang-Optionen (Portionen, Warenkunde-Index), Live-Djot-Vorschau und Einfügen im Editor.
-- [ ] **T4.2.3** Menü- & Befehlspaletten-Eintrag in `ui/main_window.py` verdrahten.
-- [ ] **Test 4:** `tests/test_import_pipeline.py` (Mock-JSON-Ausgaben, Portionsskalierung, Synonym-Matching, Template-Rendering inkl. User-Override, Fehlerfall bei fehlendem Binary).
+- [x] **T4.2.1** Basis-Templates anlegen: `assets/import_templates/taxolang/botanik.dj.j2`, `warenkunde.dj.j2` sowie `assets/import_templates/cooklang/kochbuch.dj.j2` + User-Override-Loader (`get_user_data_dir() / "import_templates"`).
+- [x] **T4.2.2** Import-Dialog (`ui/fach_import_dialog.py`) mit Dateiauswahl (`.taxo`/`.cook`), Profil-/Template-Wahl, Cooklang-Optionen (Portionen, Warenkunde-Index), Live-Djot-Vorschau und Einfügen im Editor.
+- [x] **T4.2.3** Menü- & Befehlspaletten-Eintrag in `ui/main_window.py` verdrahten.
+- [x] **Test 4:** `tests/test_import_pipeline.py` (Mock-JSON-Ausgaben, Portionsskalierung, Synonym-Matching, Template-Rendering inkl. User-Override, Fehlerfall bei fehlendem Binary sowie echter End-to-End-Test gegen `taxo.exe`).
 
 ---
 

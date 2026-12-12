@@ -15,7 +15,7 @@ Diese Verfassung legt die unveränderlichen Architektur- und Qualitätsprinzipie
 * **Defensives Online-Verhalten:** Optionale Netz-Funktionen (z. B. `url_to_bib.py`, Online-Bild-Caching vor dem Typst-Lauf, Ressourcen-Downloader) müssen Fehler und fehlende Internetverbindung sauber abfangen und dürfen den Schreib- oder Export-Workflow niemals blockieren.
 
 ## Artikel 3 — Schlanker Nuitka-Kern & Sidecar-Prinzip
-* **Minimale Kern-Abhängigkeiten:** Der mit Nuitka (`--standalone`) kompilierte Kern darf ausschließlich auf die Python-Standardbibliothek, die fest gebündelten Basis-Pakete (`PySide6`, `PyYAML`, `spylls`) sowie das eigene lokale MIT-Parser-Modul `djot_core` (Rust/PyO3 auf Basis von `jotdown`, mit vollständigem Graceful Fallback bei fehlendem Modul) angewiesen sein.
+* **Minimale Kern-Abhängigkeiten:** Der mit Nuitka (`--standalone`) kompilierte Kern darf ausschließlich auf die Python-Standardbibliothek, die fest gebündelten Basis-Pakete (`PySide6`, `PyYAML`, `spylls`, `Jinja2` für Import-Templates) sowie das eigene lokale MIT-Parser-Modul `djot_core` (Rust/PyO3 auf Basis von `jotdown`, mit vollständigem Graceful Fallback bei fehlendem Modul) angewiesen sein.
 * **Schwergewichte strikt als Sidecar:** ML-, KI- oder Audio-Pakete (z. B. `fastembed`, `numpy`, `ollama`, `whisper.cpp`, WhisperX/FFmpeg) gehören niemals in den Nuitka-Kern. Sie werden ausschließlich über leichtgewichtige Brücken-Plugins per HTTP oder `subprocess` angebunden.
 * **Eine Codebasis für zwei Welten:** Der geplante Büro- & Post-Modus (`--mode=office` / `BriefmaschinePY`) wird nicht als getrennter Code-Fork gepflegt, sondern über Modi, Plugins und ein eigenes Build-Ziel (`build.ps1 -Target office`) aus derselben Codebasis bedient.
 

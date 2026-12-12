@@ -56,6 +56,9 @@ _STANDARD_FIELDS = (
 )
 
 
+from core.themes import BUILTIN_THEMES, Theme
+
+
 @dataclass
 class BibRecord:
     entry_type: str
@@ -213,9 +216,10 @@ class BibEditorDialog(QDialog):
 
     citationInserted = Signal(str)
 
-    def __init__(self, bib_path: Path | None, parent=None) -> None:
+    def __init__(self, bib_path: Path | None, parent=None, theme: Theme | None = None) -> None:
         super().__init__(parent)
         self.bib_path = bib_path
+        self._theme: Theme = theme or getattr(parent, "theme", None) or BUILTIN_THEMES["papier"]
         self._records: list[BibRecord] = []
         self._filtered: list[BibRecord] = []
         self._active_record: BibRecord | None = None
@@ -236,7 +240,7 @@ class BibEditorDialog(QDialog):
 
         path_txt = str(self.bib_path) if self.bib_path else "Kein Projekt geöffnet"
         self.lbl_path = QLabel(f"Datei: {path_txt}")
-        self.lbl_path.setStyleSheet("color: #6E6A62; font-size: 11px;")
+        self.lbl_path.setObjectName("bibMutedLabel")
         root.addWidget(self.lbl_path)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -275,7 +279,7 @@ class BibEditorDialog(QDialog):
 
         left_btns.addStretch()
         self.lbl_count = QLabel("0 Einträge")
-        self.lbl_count.setStyleSheet("color: #6E6A62; font-size: 11px;")
+        self.lbl_count.setObjectName("bibMutedLabel")
         left_btns.addWidget(self.lbl_count)
         left_lay.addLayout(left_btns)
 
@@ -288,7 +292,7 @@ class BibEditorDialog(QDialog):
         right_lay.setSpacing(8)
 
         self.lbl_form_head = QLabel("Eintrag auswählen oder neu anlegen")
-        self.lbl_form_head.setStyleSheet("font-weight: bold; font-size: 13px; color: #2B2A27;")
+        self.lbl_form_head.setObjectName("bibFormHead")
         right_lay.addWidget(self.lbl_form_head)
 
         scroll = QScrollArea()
@@ -376,7 +380,7 @@ class BibEditorDialog(QDialog):
         right_lay.addWidget(scroll, stretch=1)
 
         lbl_prev = QLabel("BibTeX-Vorschau:")
-        lbl_prev.setStyleSheet("font-weight: bold; color: #3B3934;")
+        lbl_prev.setObjectName("bibPreviewLabel")
         right_lay.addWidget(lbl_prev)
 
         self.preview_box = QPlainTextEdit()
@@ -415,7 +419,7 @@ class BibEditorDialog(QDialog):
         # Status + Schließen
         foot_row = QHBoxLayout()
         self.lbl_status = QLabel("Bereit.")
-        self.lbl_status.setStyleSheet("color: #55524B; font-size: 12px;")
+        self.lbl_status.setObjectName("bibStatusLabel")
         foot_row.addWidget(self.lbl_status, stretch=1)
 
         btn_reload = QPushButton("Neu laden")
@@ -428,29 +432,78 @@ class BibEditorDialog(QDialog):
         root.addLayout(foot_row)
 
     def _apply_styles(self) -> None:
-        self.setStyleSheet("""
-            QDialog { background-color: #EFECE2; color: #2B2A27; }
-            QLineEdit, QComboBox, QPlainTextEdit, QTableWidget {
-                background-color: #F7F4EC;
-                color: #2B2A27;
-                border: 1px solid #D2C8B2;
+        t = self._theme
+        self.setStyleSheet(f"""
+            QDialog, QWidget, QScrollArea {{
+                background-color: {t.toolbar_bg};
+                color: {t.toolbar_fg};
+            }}
+            QLabel {{
+                color: {t.toolbar_fg};
+                background-color: transparent;
+            }}
+            QLabel#bibMutedLabel {{
+                color: {t.comment_fg};
+                font-size: 11px;
+            }}
+            QLabel#bibFormHead {{
+                font-weight: bold;
+                font-size: 13px;
+                color: {t.heading_fg};
+            }}
+            QLabel#bibPreviewLabel {{
+                font-weight: bold;
+                color: {t.toolbar_fg};
+            }}
+            QLabel#bibStatusLabel {{
+                color: {t.comment_fg};
+                font-size: 12px;
+            }}
+            QLineEdit, QComboBox, QPlainTextEdit, QTableWidget {{
+                background-color: {t.paper_bg};
+                color: {t.text_fg};
+                border: 1px solid {t.toolbar_border};
                 border-radius: 4px;
                 padding: 4px 6px;
-            }
-            QPlainTextEdit { font-family: "Consolas", "Cascadia Mono", monospace; font-size: 11px; }
-            QTableWidget::item:selected {
-                background-color: #DED6C3;
-                color: #1A1917;
-            }
-            QPushButton {
-                background-color: #E5DFD0;
-                color: #2B2A27;
-                border: 1px solid #CFC7B4;
+                selection-background-color: {t.selection_bg};
+                selection-color: {t.text_fg};
+            }}
+            QComboBox QAbstractItemView {{
+                background-color: {t.paper_bg};
+                color: {t.text_fg};
+                selection-background-color: {t.selection_bg};
+                selection-color: {t.text_fg};
+            }}
+            QPlainTextEdit {{
+                font-family: "Consolas", "Cascadia Mono", monospace;
+                font-size: 11px;
+                background-color: {t.code_bg};
+                color: {t.code_fg};
+            }}
+            QTableWidget {{
+                gridline-color: {t.toolbar_border};
+            }}
+            QTableWidget::item:selected {{
+                background-color: {t.selection_bg};
+                color: {t.text_fg};
+            }}
+            QHeaderView::section {{
+                background-color: {t.toolbar_bg};
+                color: {t.toolbar_fg};
+                border: 1px solid {t.toolbar_border};
+                padding: 4px 6px;
+                font-weight: bold;
+            }}
+            QPushButton {{
+                background-color: {t.paper_bg};
+                color: {t.toolbar_fg};
+                border: 1px solid {t.toolbar_border};
                 border-radius: 4px;
                 padding: 5px 11px;
-            }
-            QPushButton:hover { background-color: #D8CEB8; }
-            QPushButton:disabled { color: #8A857B; }
+            }}
+            QPushButton:hover {{ background-color: {t.button_hover}; }}
+            QPushButton:checked {{ background-color: {t.button_checked}; }}
+            QPushButton:disabled {{ color: {t.comment_fg}; }}
         """)
 
     def _reload_file(self, keep_key: str = "") -> None:
@@ -582,7 +635,7 @@ class BibEditorDialog(QDialog):
         self.extra_fields_edit.setPlainText("\n".join(extra_lines))
 
         self.lbl_form_head.setText(f"✎ Bearbeiten: @{rec.key}")
-        self.lbl_form_head.setStyleSheet("font-weight: bold; font-size: 13px; color: #2B2A27;")
+        self.lbl_form_head.setStyleSheet(f"font-weight: bold; font-size: 13px; color: {self._theme.heading_fg};")
         self._loading_form = False
         self._dirty = False
         self._refresh_preview()
@@ -597,7 +650,7 @@ class BibEditorDialog(QDialog):
         self.urldate_edit.setText(date.today().isoformat())
         self._loading_form = False
         self.lbl_form_head.setText("✦ Neuer BibTeX-Eintrag (rechts ausfüllen & speichern)")
-        self.lbl_form_head.setStyleSheet("font-weight: bold; font-size: 13px; color: #2E5A36;")
+        self.lbl_form_head.setStyleSheet(f"font-weight: bold; font-size: 13px; color: {self._theme.insert_fg};")
         self.key_edit.setFocus()
         self._refresh_preview()
 
@@ -754,7 +807,7 @@ class BibEditorDialog(QDialog):
 
 
 def _open_bib_editor(ctx, select_key: str = "") -> None:
-    dlg = BibEditorDialog(ctx.bib_path, parent=ctx.window)
+    dlg = BibEditorDialog(ctx.bib_path, parent=ctx.window, theme=getattr(ctx, "theme", None))
     if select_key:
         dlg._apply_filter(select_key=select_key)
     dlg.citationInserted.connect(ctx.insert_text)

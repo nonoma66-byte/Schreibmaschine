@@ -54,6 +54,7 @@ if (-not $SkipNuitka) {
         "--include-qt-plugins=sensible,multimedia",
         "--include-module=PySide6.QtSvg",
         "--include-package=spylls",
+        "--include-package=jinja2",
         "--include-package=djot_core",
         "--include-data-dir=assets=assets",
         "--output-dir=build_nuitka",

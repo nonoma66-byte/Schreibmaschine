@@ -36,6 +36,7 @@ from ui.bib_dialog import BibDialog
 from ui.command_palette import CommandPalette, PaletteCommand
 from ui.editor import TypewriterEditor
 from ui.export_dialog import ExportDialog
+from ui.fach_import_dialog import FachImportDialog
 from ui.glyph_picker import GlyphPickerPopup
 from ui.help_dialogs import AboutDialog, SyntaxHelpDialog
 from ui.import_dialog import ImportDialog
@@ -272,6 +273,7 @@ class MainWindow(QMainWindow):
         m_file.addAction("Meilenstein sichern…", self.save_milestone)
         m_file.addSeparator()
         m_file.addAction("Importieren… (Strg+Umschalt+I)", self.open_import_dialog)
+        m_file.addAction("Fachdaten importieren (TaxoLang / Cooklang)…", self.open_fach_import_dialog)
         m_file.addAction("Exportieren… (Strg+E)", self.open_export_dialog)
         m_file.addSeparator()
         m_file.addAction("Beenden", self.close)
@@ -1309,6 +1311,30 @@ class MainWindow(QMainWindow):
             plugin_manager=getattr(self, "plugin_manager", None),
         ).html_to_djot(html_snippet)
 
+    def open_fach_import_dialog(self):
+        """Öffnet den JSON-Fach-Import-Dialog für TaxoLang (.taxo) & Cooklang (.cook)."""
+        init_dir = None
+        if self.project is not None:
+            init_dir = getattr(self.project, "root_dir", None) or getattr(self.project, "root", None)
+        elif self.current_doc is not None and getattr(self.current_doc, "path", None):
+            init_dir = Path(self.current_doc.path).parent
+
+        dlg = FachImportDialog(self, initial_dir=init_dir)
+        if not dlg.exec() or not dlg.result_djot.strip():
+            return
+
+        if dlg.insert_mode == "new_doc":
+            if not self._confirm_discard_or_save():
+                return
+            self.current_doc = None
+            self.editor.setPlainText(dlg.result_djot)
+            self._is_dirty = True
+            self._update_window_title()
+        else:
+            self._insert_block_at_cursor(dlg.result_djot)
+
+        self.statusBar().showMessage("Fachdaten als Djot übernommen.", 4000)
+
     def open_import_dialog(self):
         dlg = ImportDialog(
             settings=self.settings,
@@ -1570,6 +1596,7 @@ class MainWindow(QMainWindow):
             PaletteCommand("Tabelle einfügen / bearbeiten…", "Strg+Umschalt+T", self.open_table_dialog, "tabelle grid spalten zeilen"),
             PaletteCommand("Quellensammlung & Zitat einfügen (.bib)", "", self.open_bib_dialog, "bibtex literatur quelle zitat citeproc"),
             PaletteCommand("Dokument importieren (.docx, .odt, .html, .md)", "Strg+Umschalt+I", self.open_import_dialog, "pandoc import word"),
+            PaletteCommand("Fachdaten importieren (TaxoLang / Cooklang)", "", self.open_fach_import_dialog, "taxolang cooklang rezept botanik warenkunde jinja import"),
             PaletteCommand("Zwischenablage bereinigt einfügen (Djot / Reintext)", "Strg+Umschalt+V", self.editor.paste_special_dialog, "paste html clipboard"),
             PaletteCommand("Exportieren (PDF, DIN-5008-Brief, ePub, HTML…)", "Strg+E", self.open_export_dialog, "pandoc typst druck"),
             PaletteCommand("Programmeinstellungen", "Strg+,", self.open_app_settings, "pandoc typst wörterbuch"),
