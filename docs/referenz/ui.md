@@ -8,15 +8,15 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
 - [`ui/__init__.py`](#ui-init-py) (0 Z.)
 - [`ui/bib_dialog.py`](#uibib-dialogpy) (442 Z.)
-- [`ui/capsule_manager.py`](#uicapsule-managerpy) (741 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
+- [`ui/capsule_manager.py`](#uicapsule-managerpy) (776 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
-- [`ui/editor.py`](#uieditorpy) (2116 Z.)
+- [`ui/editor.py`](#uieditorpy) (2148 Z.)
 - [`ui/export_dialog.py`](#uiexport-dialogpy) (1773 Z.)
 - [`ui/fach_import_dialog.py`](#uifach-import-dialogpy) (338 Z.) — Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
 - [`ui/help_dialogs.py`](#uihelp-dialogspy) (115 Z.)
 - [`ui/highlighter.py`](#uihighlighterpy) (1150 Z.)
-- [`ui/hover_preview.py`](#uihover-previewpy) (562 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
+- [`ui/hover_preview.py`](#uihover-previewpy) (588 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
 - [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
 - [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
 - [`ui/main_window.py`](#uimain-windowpy) (1915 Z.)
@@ -95,6 +95,8 @@ Verwaltet eingeklappte Djot-Kapseln für einen `TypewriterEditor` (`QTextEdit`).
 - **`capsules(self) -> list[CapsuleItem]`**
 - **`set_enabled(self, enabled: bool) -> None`**
 - **`toggle_enabled(self) -> bool`**
+- **`set_plugin_providers(self, providers: dict[str, dict[str, Any]]) -> None`**
+  > Registriert Plugin-Kapsel-Provider für beliebige `::: <klasse>`-Divs (z. B. `einblendung`, `rezept`).
 - **`set_analyzer(self, analyzer) -> None`**
 - **`rebuild_from_analyzer(self) -> None`**
 - **`rebuild(self, spans: list[Any]) -> None`**
@@ -191,7 +193,7 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`toggle_capsules_enabled(self) -> bool`**
 - **`toggle_capsule_at_cursor(self) -> bool | None`**
 - **`set_plugin_manager(self, plugin_manager) -> None`**
-  > Injiziert den PluginManager für hover_providers & element_handlers (Artikel 5).
+  > Injiziert den PluginManager für hover_providers, element_handlers & capsule_providers (Artikel 5).
 - **`set_resource_resolvers(self, *, base_dirs_provider: Callable[[], list[Path]] | None = None, typst_exe_provider: Callable[[], str | None] | None = None) -> None`**
 - **`hide_hover_preview(self) -> None`**
 - **`trigger_hover_at(self, viewport_pos: QPointF, global_pos: QPoint | None = None) -> bool`**
@@ -411,7 +413,7 @@ und erfüllt damit gemeinsam Spec 005 (Etappe 3.2) und Spec 004 (AP 1):
 
 ### Klassen
 
-#### `class TypstSvgPreviewCache(QObject)` *(Z. 247)*
+#### `class TypstSvgPreviewCache(QObject)` *(Z. 273)*
 
 Asynchroner, SHA-256-gecachter SVG-Renderer für Typst-Snippets (`typst compile --format svg`).
 
@@ -423,7 +425,7 @@ Asynchroner, SHA-256-gecachter SVG-Renderer für Typst-Snippets (`typst compile 
 - **`request_svg(self, snippet: str, *, root_dir: Path | None = None) -> tuple[str, bytes | None]`**
   > Liefert `(hash_key, cached_svg_or_None)` und startet bei Cache-Miss einen Hintergrund-Build.
 
-#### `class HoverPreviewPopup(QFrame)` *(Z. 363)*
+#### `class HoverPreviewPopup(QFrame)` *(Z. 389)*
 
 Fokusschonendes, Theme-konformes Hover-Popup für SVGs, Thumbnails & HTML-Tooltips.
 
@@ -448,7 +450,7 @@ Fokusschonendes, Theme-konformes Hover-Popup für SVGs, Thumbnails & HTML-Toolti
   > Erkennt das interaktive Djot-Element an einer Dokument-Position (UTF-16) oder Kapsel.
   >
   > Gibt `(element_type, info_dict)` zurück oder `None`.
-- **`resolve_image_file(url: str, base_dirs: list[Path] | None = None) -> Path | None`** *(Z. 227)*
+- **`resolve_image_file(url: str, base_dirs: list[Path] | None = None) -> Path | None`** *(Z. 253)*
   > Löst einen relativen oder absoluten Bildpfad sicher lokal auf.
 
 ---

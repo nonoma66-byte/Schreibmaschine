@@ -895,8 +895,14 @@ class TypewriterEditor(QTextEdit):
     # Interaktives Papier: Hover-Provider & Element-Handler (Spec 005 3.2 / Spec 004 AP 1)
     # ------------------------------------------------------------------
     def set_plugin_manager(self, plugin_manager) -> None:
-        """Injiziert den PluginManager für hover_providers & element_handlers (Artikel 5)."""
+        """Injiziert den PluginManager für hover_providers, element_handlers & capsule_providers (Artikel 5)."""
         self._plugin_manager = plugin_manager
+        if (
+            plugin_manager is not None
+            and hasattr(plugin_manager, "capsule_providers")
+            and getattr(self, "capsule_manager", None) is not None
+        ):
+            self.capsule_manager.set_plugin_providers(plugin_manager.capsule_providers)
 
     def set_resource_resolvers(
         self,
@@ -948,22 +954,24 @@ class TypewriterEditor(QTextEdit):
         etype, info = hit
         gpos = global_pos if global_pos is not None else self.viewport().mapToGlobal(viewport_pos.toPoint())
 
-        # 1. Plugin-Hover-Provider zuerst (API v2.1)
+        # 1. Plugin-Hover-Provider zuerst (API v2.1; bei 'div:<cls>' auch generisches 'div' prüfen)
         pm = self._plugin_manager
         if pm is not None and hasattr(pm, "hover_providers"):
-            for cb in pm.hover_providers.get(etype, ()):
-                try:
-                    res = cb(info)
-                except TypeError:
+            lookup_keys = [etype, "div"] if etype.startswith("div:") else [etype]
+            for lkey in lookup_keys:
+                for cb in pm.hover_providers.get(lkey, ()):
                     try:
-                        res = cb(info.get("text", ""))
+                        res = cb(info)
+                    except TypeError:
+                        try:
+                            res = cb(info.get("text", ""))
+                        except Exception:
+                            res = None
                     except Exception:
                         res = None
-                except Exception:
-                    res = None
-                if isinstance(res, str) and res.strip():
-                    self._hover_popup.show_html(res, gpos, hint="Strg+Klick: Öffnen / Bearbeiten")
-                    return True
+                    if isinstance(res, str) and res.strip():
+                        self._hover_popup.show_html(res, gpos, hint="Doppelklick / Strg+Klick: Öffnen / Bearbeiten")
+                        return True
 
         # 2. Eingebaute Standard-Vorschauen
         if etype in ("table", "raw_block") and info.get("attrs", {}).get("format", "").lower() == "typst":
@@ -1048,21 +1056,23 @@ class TypewriterEditor(QTextEdit):
 
         etype, info = hit
 
-        # 1. Plugin-Element-Handler zuerst (API v2.1)
+        # 1. Plugin-Element-Handler zuerst (API v2.1; bei 'div:<cls>' auch generisches 'div' prüfen)
         pm = self._plugin_manager
         if pm is not None and hasattr(pm, "element_handlers"):
-            for cb in pm.element_handlers.get(etype, ()):
-                try:
-                    handled = cb(info)
-                except TypeError:
+            lookup_keys = [etype, "div"] if etype.startswith("div:") else [etype]
+            for lkey in lookup_keys:
+                for cb in pm.element_handlers.get(lkey, ()):
                     try:
-                        handled = cb(info.get("text", ""))
+                        handled = cb(info)
+                    except TypeError:
+                        try:
+                            handled = cb(info.get("text", ""))
+                        except Exception:
+                            handled = False
                     except Exception:
                         handled = False
-                except Exception:
-                    handled = False
-                if handled is not False:
-                    return True
+                    if handled is not False:
+                        return True
 
         # 2. Eingebauter Sprung für Fußnoten
         if etype == "footnote":
@@ -1074,7 +1084,16 @@ class TypewriterEditor(QTextEdit):
                 self.ensureCursorVisible()
                 return True
 
-        # 3. Kern-Signal für MainWindow (z. B. TableEditorDialog)
+        # 3. Generische Divs ohne registrierten Plugin-Handler:
+        #    - auf gefalteter Plugin-Kapsel: freundlich aufklappen
+        #    - im normalen Layout-Div (z. B. ::: zentriert): Klick nicht verschlucken
+        if etype.startswith("div:"):
+            if capsule is not None and capsule.folded and getattr(self, "capsule_manager", None) is not None:
+                self.capsule_manager.toggle_capsule(capsule)
+                return True
+            return False
+
+        # 4. Kern-Signal für MainWindow (z. B. TableEditorDialog)
         self.elementActivated.emit(etype, info)
         return True
 
@@ -1617,7 +1636,20 @@ class TypewriterEditor(QTextEdit):
             elif any(r.contains(pos) for r in self.capsule_manager._badge_rects.values()):
                 want_hand = True
         if not want_hand and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
-            want_hand = self._detect_interactive_at(pos) is not None
+            hit = self._detect_interactive_at(pos)
+            if hit is not None:
+                htype = hit[0]
+                if htype.startswith("div:"):
+                    pm = self._plugin_manager
+                    if pm is not None:
+                        want_hand = bool(
+                            pm.element_handlers.get(htype)
+                            or pm.element_handlers.get("div")
+                            or pm.hover_providers.get(htype)
+                            or pm.hover_providers.get("div")
+                        )
+                else:
+                    want_hand = True
 
         self.viewport().setCursor(
             Qt.CursorShape.PointingHandCursor if want_hand else Qt.CursorShape.IBeamCursor

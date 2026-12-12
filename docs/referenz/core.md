@@ -17,7 +17,7 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/import_pipeline.py`](#coreimport-pipelinepy) (734 Z.) — Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`core/lexicon.py`](#corelexiconpy) (261 Z.)
 - [`core/pagination.py`](#corepaginationpy) (83 Z.)
-- [`core/plugins.py`](#corepluginspy) (984 Z.)
+- [`core/plugins.py`](#corepluginspy) (1015 Z.)
 - [`core/project.py`](#coreprojectpy) (506 Z.)
 - [`core/regex_store.py`](#coreregex-storepy) (292 Z.) — Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
 - [`core/settings.py`](#coresettingspy) (517 Z.)
@@ -539,7 +539,9 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`register_element_handler(self, element_type: str, callback: Callable[..., Any]) -> None`**
   > Registriert einen Bearbeitungs-Handler für Djot-Elemente ('image', 'citation', 'footnote', ...).
 - **`register_hover_provider(self, element_type: str, callback: Callable[..., str | None]) -> None`**
-  > Registriert einen Hover-Tooltip-Provider (liefert HTML/Text) für ein Djot-Element.
+  > Registriert einen Hover-Tooltip-Provider (liefert HTML/Text) für ein Djot-Element (z. B. 'citation', 'div:rezept').
+- **`register_capsule_provider(self, div_class: str, *, label_fn: Callable[[str, Any], tuple[str, str]] | None = None, icon: str = '◆') -> None`**
+  > Registriert eine ::: <div_class>-Klasse für automatisches Kapsel-Folding im Editor (z. B. 'einblendung', 'rezept').
 - **`register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None`**
   > Wandelt Plugin-Blöcke (z. B. ::: rezept) vor Pandoc in Djot oder Raw-Typst um.
 - **`register_import_postprocessor(self, fn: Callable[[str, str], str], priority: int = 50) -> None`**
@@ -581,7 +583,7 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`save_project_config(self, data: dict[str, Any]) -> bool`**
   > Speichert projektbezogene Plugin-Daten unter plugins.<plugin_id> in projekt.yaml.
 
-#### `class PluginManager` *(Z. 558)*
+#### `class PluginManager` *(Z. 568)*
 
 Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & Rechte.
 
@@ -597,6 +599,7 @@ Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & R
 - **`register_typebar_renderer(self, style_name: str, draw_fn: Callable[..., Any]) -> None`**
 - **`register_element_handler(self, element_type: str, callback: Callable[..., Any]) -> None`**
 - **`register_hover_provider(self, element_type: str, callback: Callable[..., str | None]) -> None`**
+- **`register_capsule_provider(self, div_class: str, *, label_fn: Callable[[str, Any], tuple[str, str]] | None = None, icon: str = '◆') -> None`**
 - **`register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None`**
 - **`register_import_postprocessor(self, fn: Callable[[str, str], str], priority: int = 50) -> None`**
 - **`run_export_preprocessors(self, djot_text: str, options: Any) -> str`**

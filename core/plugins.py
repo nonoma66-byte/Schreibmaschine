@@ -293,8 +293,18 @@ class AppContext:
         self._manager.register_element_handler(element_type, callback)
 
     def register_hover_provider(self, element_type: str, callback: Callable[..., str | None]) -> None:
-        """Registriert einen Hover-Tooltip-Provider (liefert HTML/Text) für ein Djot-Element."""
+        """Registriert einen Hover-Tooltip-Provider (liefert HTML/Text) für ein Djot-Element (z. B. 'citation', 'div:rezept')."""
         self._manager.register_hover_provider(element_type, callback)
+
+    def register_capsule_provider(
+        self,
+        div_class: str,
+        *,
+        label_fn: Callable[[str, Any], tuple[str, str]] | None = None,
+        icon: str = "◆",
+    ) -> None:
+        """Registriert eine ::: <div_class>-Klasse für automatisches Kapsel-Folding im Editor (z. B. 'einblendung', 'rezept')."""
+        self._manager.register_capsule_provider(div_class, label_fn=label_fn, icon=icon)
 
     # --- Export-, Import- & Metadaten-Hooks (v2.1) ---
     def register_export_preprocessor(
@@ -575,6 +585,7 @@ class PluginManager:
         self.typebar_renderers: dict[str, Callable[..., Any]] = {}
         self.element_handlers: dict[str, list[Callable[..., Any]]] = {}
         self.hover_providers: dict[str, list[Callable[..., str | None]]] = {}
+        self.capsule_providers: dict[str, dict[str, Any]] = {}
         self._export_preprocessors: list[tuple[int, Callable[[str, Any], str]]] = []
         self._import_postprocessors: list[tuple[int, Callable[[str, str], str]]] = []
         self.metadata_schemas: dict[str, dict[str, Any]] = {}
@@ -639,6 +650,9 @@ class PluginManager:
         self.typebar_renderers.clear()
         self.element_handlers.clear()
         self.hover_providers.clear()
+        self.capsule_providers.clear()
+        if hasattr(self.window, "editor") and hasattr(self.window.editor, "capsule_manager"):
+            self.window.editor.capsule_manager.set_plugin_providers({})
         self._export_preprocessors.clear()
         self._import_postprocessors.clear()
         self.metadata_schemas.clear()
@@ -689,6 +703,23 @@ class PluginManager:
         etype = str(element_type).strip().lower()
         if etype and callable(callback):
             self.hover_providers.setdefault(etype, []).append(callback)
+
+    def register_capsule_provider(
+        self,
+        div_class: str,
+        *,
+        label_fn: Callable[[str, Any], tuple[str, str]] | None = None,
+        icon: str = "◆",
+    ) -> None:
+        cls_key = str(div_class or "").strip().lstrip(".").lower()
+        if not cls_key:
+            return
+        self.capsule_providers[cls_key] = {
+            "label_fn": label_fn,
+            "icon": str(icon or "◆"),
+        }
+        if hasattr(self.window, "editor") and hasattr(self.window.editor, "capsule_manager"):
+            self.window.editor.capsule_manager.set_plugin_providers(self.capsule_providers)
 
     def register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None:
         if callable(fn):

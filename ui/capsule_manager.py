@@ -23,7 +23,7 @@ from typing import Any
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QTextCursor
 
-from core.djot_engine import span_has_class
+from core.djot_engine import span_classes, span_has_class
 
 _RE_TYPST_CAPTION = re.compile(r"caption\s*:\s*\[([^\]]{1,80})\]")
 _RE_TYPST_COLS_INT = re.compile(r"columns\s*:\s*(\d+)")
@@ -82,6 +82,7 @@ class CapsuleManager(QObject):
         self._enabled: bool = True
         self._capsules: list[CapsuleItem] = []
         self._expanded_keys: set[str] = set()
+        self._plugin_providers: dict[str, dict[str, Any]] = {}
         self._badge_rects: dict[str, QRectF] = {}
         self._capsule_rects: dict[str, QRectF] = {}
         self._applying_visibility: bool = False
@@ -118,6 +119,16 @@ class CapsuleManager(QObject):
     def toggle_enabled(self) -> bool:
         self.set_enabled(not self._enabled)
         return self._enabled
+
+    def set_plugin_providers(self, providers: dict[str, dict[str, Any]]) -> None:
+        """Registriert Plugin-Kapsel-Provider für beliebige `::: <klasse>`-Divs (z. B. `einblendung`, `rezept`)."""
+        self._plugin_providers = {
+            str(k).strip().lstrip(".").lower(): dict(v)
+            for k, v in (providers or {}).items()
+            if str(k).strip()
+        }
+        if self._enabled:
+            self.rebuild_from_analyzer()
 
     def set_analyzer(self, analyzer) -> None:
         if self._analyzer is analyzer:
@@ -222,14 +233,21 @@ class CapsuleManager(QObject):
         candidates: list[CapsuleItem] = []
         covered_blocks: set[int] = set()
 
-        # 1. Mehrzeilige Blöcke zuerst (raw_block =typst, ::: bildreihe)
+        # 1. Mehrzeilige Blöcke zuerst (raw_block =typst, ::: bildreihe, Plugin-Div-Kapseln)
         for sp in spans:
             kind = getattr(sp, "kind", "")
             attrs = getattr(sp, "attrs", None) or {}
 
             is_typst_raw = kind == "raw_block" and str(attrs.get("format", "")).strip().lower() == "typst"
             is_img_row = kind == "div" and span_has_class(sp, "bildreihe")
-            if not (is_typst_raw or is_img_row):
+            plugin_div_cls = ""
+            if kind == "div" and not is_img_row and self._plugin_providers:
+                for cls_tok in span_classes(sp):
+                    if cls_tok.lower() in self._plugin_providers:
+                        plugin_div_cls = cls_tok.lower()
+                        break
+
+            if not (is_typst_raw or is_img_row or plugin_div_cls):
                 continue
 
             s_pos = max(0, min(sp.start, doc_char_max))
@@ -250,9 +268,26 @@ class CapsuleManager(QObject):
             line_count = eb_num - sb_num + 1
             if is_typst_raw:
                 cap_kind, label, sub = self._describe_typst_block(raw_text, line_count)
-            else:
+            elif is_img_row:
                 cap_kind = "image_row"
                 label, sub = self._describe_image_row(raw_text, line_count)
+            else:
+                cap_kind = f"div:{plugin_div_cls}"
+                prov = self._plugin_providers.get(plugin_div_cls, {})
+                icon = str(prov.get("icon", "◆") or "◆")
+                label = f"{icon} {plugin_div_cls.capitalize()}"
+                sub = f"{line_count} Zeilen"
+                label_fn = prov.get("label_fn")
+                if callable(label_fn):
+                    try:
+                        res = label_fn(raw_text, sp)
+                        if isinstance(res, tuple) and len(res) >= 2:
+                            label = str(res[0]) or label
+                            sub = str(res[1])
+                        elif isinstance(res, str) and res.strip():
+                            label = res.strip()
+                    except Exception:
+                        pass
 
             key = self._make_capsule_key(cap_kind, sb_num, s_blk.text())
             # Steht der Cursor aktuell auf einer inneren Zeile des Blocks -> nicht unter den Fingern zuklappen!
@@ -642,7 +677,7 @@ class CapsuleManager(QObject):
                 continue
 
             is_selected = cap.start_block <= cur_blk <= cap.end_block
-            accent = accent_img if cap.kind in ("image", "image_row") else accent_typst
+            accent = accent_img if (cap.kind in ("image", "image_row") or cap.kind.startswith("div:")) else accent_typst
 
             if cap.folded:
                 row_h = max(22.0, float(c_rect.height()) + 2.0)

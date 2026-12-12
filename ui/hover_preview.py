@@ -29,7 +29,7 @@ from PySide6.QtCore import QByteArray, QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap, QTextCursor
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
-from core.djot_engine import span_has_class
+from core.djot_engine import span_classes, span_has_class
 from core.themes import BUILTIN_THEMES, Theme
 
 try:
@@ -100,6 +100,8 @@ def detect_element_at(editor, pos: int, *, capsule=None) -> tuple[str, dict[str,
             etype = "raw_block"
         elif capsule.kind == "image_row":
             etype = "image_row"
+        elif capsule.kind.startswith("div:"):
+            etype = capsule.kind
         else:
             etype = "image"
         return etype, {
@@ -116,6 +118,7 @@ def detect_element_at(editor, pos: int, *, capsule=None) -> tuple[str, dict[str,
         }
 
     # 2. AST-Spans aus DocumentAnalyzer (innen -> außen)
+    deferred_div_hit: tuple[str, dict[str, Any]] | None = None
     if analyzer is not None and getattr(analyzer, "is_native", False):
         active = analyzer.spans_at(pos)
         for sp in reversed(active):
@@ -195,11 +198,31 @@ def detect_element_at(editor, pos: int, *, capsule=None) -> tuple[str, dict[str,
                     "key": "",
                 }
 
+            if kind == "div" and deferred_div_hit is None:
+                classes = span_classes(sp)
+                if classes:
+                    div_etype = f"div:{classes[0].lower()}"
+                    raw = _slice_doc(doc, sp.start, sp.end)
+                    deferred_div_hit = (
+                        div_etype,
+                        {
+                            "type": div_etype,
+                            "start": sp.start,
+                            "end": sp.end,
+                            "text": raw,
+                            "content": _slice_doc(doc, sp.content_start, sp.content_end),
+                            "attrs": attrs,
+                            "span": sp,
+                            "capsule": None,
+                            "key": classes[0].lower(),
+                        },
+                    )
+
             # Codeblöcke nicht nach [@key]-Zitaten durchsuchen
             if kind in ("code_block", "verbatim", "frontmatter"):
                 return None
 
-    # 3. BibTeX-Zitate ([@key] / [@key, S. 12]) in der aktuellen Zeile
+    # 3. BibTeX-Zitate ([@key] / [@key, S. 12]) in der aktuellen Zeile (vor generischem Div-Treffer)
     blk = doc.findBlock(pos)
     if blk.isValid():
         line = blk.text()
@@ -220,6 +243,9 @@ def detect_element_at(editor, pos: int, *, capsule=None) -> tuple[str, dict[str,
                         "capsule": None,
                         "key": cite_key,
                     }
+
+    if deferred_div_hit is not None:
+        return deferred_div_hit
 
     return None
 
