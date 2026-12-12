@@ -190,11 +190,52 @@ class MainWindow(QMainWindow):
         )
         self.refresh_themes(reload_disk=False)
 
+        # Interaktives Papier: Plugin-Hooks (hover_providers, element_handlers) & Ressourcen-Resolver
+        if hasattr(self.editor, "set_plugin_manager"):
+            self.editor.set_plugin_manager(self.plugin_manager)
+        if hasattr(self.editor, "set_resource_resolvers"):
+            self.editor.set_resource_resolvers(
+                base_dirs_provider=self._editor_base_dirs,
+                typst_exe_provider=self._resolve_typst_for_preview,
+            )
+        if hasattr(self.editor, "elementActivated"):
+            self.editor.elementActivated.connect(self._on_editor_element_activated)
+
         if getattr(self.editor, "analyzer", None) is not None:
             self.editor.analyzer.context_changed.connect(self._on_cursor_context_changed)
             self._on_cursor_context_changed(
                 self.editor.analyzer.spans_at(self.editor.textCursor().position())
             )
+
+    def _editor_base_dirs(self) -> list[Path]:
+        dirs: list[Path] = []
+        if self.current_doc is not None and getattr(self.current_doc, "path", None):
+            dirs.append(Path(self.current_doc.path).parent)
+        if self.project is not None:
+            root = getattr(self.project, "root_dir", None) or getattr(self.project, "root", None)
+            if root:
+                dirs.append(Path(root))
+        return dirs
+
+    def _resolve_typst_for_preview(self) -> str | None:
+        try:
+            return Exporter(self.settings).typst_exe()
+        except Exception:
+            return None
+
+    def _on_editor_element_activated(self, element_type: str, info: dict):
+        """Standard-Handler für interaktive Djot-Elemente (Tabellen-Kapseln & Raw-Blöcke)."""
+        if element_type == "table":
+            start = info.get("start")
+            if isinstance(start, int):
+                cur = self.editor.textCursor()
+                cur.setPosition(min(start, max(0, self.editor.document().characterCount() - 1)))
+                self.editor.setTextCursor(cur)
+            self.open_table_dialog()
+        elif element_type == "raw_block":
+            cap = info.get("capsule")
+            if cap is not None and getattr(self.editor, "capsule_manager", None) is not None:
+                self.editor.capsule_manager.toggle_capsule(cap)
 
     def _on_cursor_context_changed(self, spans: list):
         """Reicht den aktuellen Djot-Span-Kontext am Cursor an ToolsPanel und Plugins weiter."""
@@ -243,16 +284,16 @@ class MainWindow(QMainWindow):
         m_edit.addAction("Suchen & Ersetzen… (Strg+F)", lambda: self.open_search_dialog(project_mode=False))
         m_edit.addAction("Projektweit suchen… (Strg+Umschalt+H)", lambda: self.open_search_dialog(project_mode=True))
         m_edit.addSeparator()
-        m_edit.addAction("Fett (*Text*) — Strg+B", lambda: self.editor.wrap_selection("*", "*"))
-        m_edit.addAction("Kursiv (_Text_) — Strg+I", lambda: self.editor.wrap_selection("_", "_"))
+        m_edit.addAction("Fett (*Text*) — Strg+B", lambda: self.editor.smart_toggle_inline("strong", "*", "*"))
+        m_edit.addAction("Kursiv (_Text_) — Strg+I", lambda: self.editor.smart_toggle_inline("emphasis", "_", "_"))
         m_edit.addAction("Fußnote einfügen — Strg+Umschalt+F", self.editor.insert_footnote)
         m_edit.addAction("Tabelle einfügen / bearbeiten… (Strg+Umschalt+T)", self.open_table_dialog)
         m_edit.addAction("Glyphen & Sonderzeichen… (Strg+G)", self.open_glyph_picker)
 
         m_editorial = mb.addMenu(tr("menu.editorial"))
-        m_editorial.addAction("Eingefügt {+…+} (Strg+Umschalt+E)", lambda: self.editor.wrap_selection("{+", "+}"))
-        m_editorial.addAction("Gestrichen {-…-} (Strg+Umschalt+X)", lambda: self.editor.wrap_selection("{-", "-}"))
-        m_editorial.addAction("Markiert {=…=} (Strg+Umschalt+M)", lambda: self.editor.wrap_selection("{=", "=}"))
+        m_editorial.addAction("Eingefügt {+…+} (Strg+Umschalt+E)", lambda: self.editor.smart_toggle_inline("insert", "{+", "+}"))
+        m_editorial.addAction("Gestrichen {-…-} (Strg+Umschalt+X)", lambda: self.editor.smart_toggle_inline("delete", "{-", "-}"))
+        m_editorial.addAction("Markiert {=…=} (Strg+Umschalt+M)", lambda: self.editor.smart_toggle_inline("mark", "{=", "=}"))
         m_editorial.addAction("Notiz {% … %} (Strg+Umschalt+N)", lambda: self.editor.wrap_selection("{% ", " %}"))
 
         m_view = mb.addMenu(tr("menu.view"))
@@ -264,6 +305,11 @@ class MainWindow(QMainWindow):
         self.act_page_breaks.setChecked(True)
         self.act_page_breaks.toggled.connect(self.editor.set_page_breaks_visible)
         m_view.addAction(self.act_page_breaks)
+        self.act_capsules = QAction("Block-Kapseln (Tabellen & Bilder einklappen)", self, checkable=True)
+        self.act_capsules.setChecked(True)
+        self.act_capsules.toggled.connect(self.editor.set_capsules_enabled)
+        m_view.addAction(self.act_capsules)
+        m_view.addAction("Kapsel am Cursor auf-/zuklappen (Strg+Umschalt+K)", self.editor.toggle_capsule_at_cursor)
         m_view.addSeparator()
         m_view.addAction("Projektbaum ein/aus (F10)", self.toggle_left_panel)
         m_view.addAction("Rechtes Panel ein/aus (F11)", self.toggle_right_panel)
@@ -1531,8 +1577,10 @@ class MainWindow(QMainWindow):
             PaletteCommand("Glyphen & Sonderzeichen einfügen", "Strg+G", self.open_glyph_picker, "sonderzeichen"),
             PaletteCommand("Suchen & Ersetzen", "Strg+F", lambda: self.open_search_dialog(False), "find"),
             PaletteCommand("Projektweit suchen", "Strg+Umschalt+H", lambda: self.open_search_dialog(True), "projekt"),
-            PaletteCommand("Lektorat: Einfügen ({+Text+})", "Strg+Umschalt+E", lambda: self.editor.wrap_selection("{+", "+}"), "lektorat"),
-            PaletteCommand("Lektorat: Streichen ({-Text-})", "Strg+Umschalt+X", lambda: self.editor.wrap_selection("{-", "-}"), "lektorat"),
+            PaletteCommand("Lektorat: Einfügen ({+Text+})", "Strg+Umschalt+E", lambda: self.editor.smart_toggle_inline("insert", "{+", "+}"), "lektorat"),
+            PaletteCommand("Lektorat: Streichen ({-Text-})", "Strg+Umschalt+X", lambda: self.editor.smart_toggle_inline("delete", "{-", "-}"), "lektorat"),
+            PaletteCommand("Block-Kapseln ein-/ausschalten", "", lambda: self.act_capsules.toggle(), "kapsel folding tabelle bild"),
+            PaletteCommand("Kapsel am Cursor auf-/zuklappen", "Strg+Umschalt+K", self.editor.toggle_capsule_at_cursor, "kapsel folding quelltext"),
             PaletteCommand("Zeilenlineal umschalten", "F6", self.toggle_ruler, "mechanik"),
             PaletteCommand("Typenwerk umschalten", "F7", self.toggle_typebars, "mechanik"),
             PaletteCommand("Fokus-Modus umschalten", "F8", self.toggle_focus_mode, "focus"),

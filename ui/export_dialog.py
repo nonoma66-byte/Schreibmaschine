@@ -58,6 +58,7 @@ FORMAT_SPECS: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("epub", "eBook — ePub 3 (Pandoc)", ".epub", ("pandoc",)),
     ("html", "HTML — Einzelseite (Pandoc)", ".html", ("pandoc",)),
     ("html_site", "HTML — Projekt / Mini-CMS mit Navigation", "", ("pandoc",)),
+    ("docx", "Microsoft Word — DOCX (Pandoc)", ".docx", ("pandoc",)),
     ("odt", "LibreOffice / Word — ODT (Pandoc)", ".odt", ("pandoc",)),
     ("latex", "LaTeX-Quelltext — .tex (Pandoc)", ".tex", ("pandoc",)),
     ("icml", "Adobe InDesign — ICML (Pandoc)", ".icml", ("pandoc",)),

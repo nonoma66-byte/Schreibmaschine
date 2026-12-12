@@ -61,26 +61,26 @@
 ## Phase 3 — Kapseln (Folding), Spec-004-Hooks & Typst-Brücke
 
 ### Etappe 3.1 — Kapsel-Folding im `TypewriterEditor` (`ui/capsule_manager.py`)
-- [ ] **T3.1.1** `ui/capsule_manager.py` erstellen: Folding für mehrzeilige `raw_block` (`=typst` Tabellen) und `image`/Reihenbild-Blöcke via `QTextBlock.setVisible(False)` + Layout-Refresh (einstellbar / umschaltbar).
-- [ ] **T3.1.2** Theme-konformes Kapsel-Rendering auf der sichtbaren Kopfzeile (Tabellentitel/Dimensionen bzw. Bild-Alt-Text/Pfad) inkl. Aufklappen zum Rohtext-Bearbeiten.
-- [ ] **T3.1.3** Cursor-Navigation (Pfeiltasten überspringen ausgeblendete Zeilen) und **atomares Löschen** per Backspace/Entf in einem einzelnen Undo-Schritt (`beginEditBlock`/`endEditBlock`).
-- [ ] **Test 3.1:** `tests/test_capsules.py` prüft Ein-/Ausklappen, Navigation, atomares Löschen + `Strg+Z`-Wiederherstellung sowie Datei-Integrität (`.dj`-Text bleibt 100 % unverändert).
+- [x] **T3.1.1** `ui/capsule_manager.py` erstellen: Folding für mehrzeilige `raw_block` (`=typst` Tabellen) und `image`/Reihenbild-Blöcke via `QTextBlock.setVisible(False)` + Layout-Refresh (einstellbar / umschaltbar).
+- [x] **T3.1.2** Theme-konformes Kapsel-Rendering auf der sichtbaren Kopfzeile (Tabellentitel/Dimensionen bzw. Bild-Alt-Text/Pfad) inkl. Aufklappen zum Rohtext-Bearbeiten.
+- [x] **T3.1.3** Cursor-Navigation (Pfeiltasten überspringen ausgeblendete Zeilen) und **atomares Löschen** per Backspace/Entf in einem einzelnen Undo-Schritt (`beginEditBlock`/`endEditBlock`).
+- [x] **Test 3.1:** `tests/test_capsules.py` prüft Ein-/Ausklappen, Navigation, atomares Löschen + `Strg+Z`-Wiederherstellung sowie Datei-Integrität (`.dj`-Text bleibt 100 % unverändert).
 
 ### Etappe 3.2 — Hover-Vorschau & Doppelklick / `Strg+Klick` (erfüllt zugleich Spec 004 AP 1)
-- [ ] **T3.2.1** `ui/editor.py` wertet `DocumentAnalyzer.spans_at(pos)` bei Maus-Hover (Debounce ~250 ms) und Doppelklick / `Strg+Klick` aus und ruft `PluginManager.hover_providers` & `PluginManager.element_handlers` auf.
-- [ ] **T3.2.2** Eingebaute Hover-Vorschauen:
+- [x] **T3.2.1** `ui/editor.py` wertet `DocumentAnalyzer.spans_at(pos)` bei Maus-Hover (Debounce ~250 ms) und Doppelklick / `Strg+Klick` aus und ruft `PluginManager.hover_providers` & `PluginManager.element_handlers` auf.
+- [x] **T3.2.2** Eingebaute Hover-Vorschauen (`ui/hover_preview.py`):
   * Typst-Tabellen-Kapsel → gecachtes SVG via `typst compile --format svg - -` + `QSvgRenderer` (asynchron, nicht-blockierend)
-  * Bilder → Thumbnail-Vorschau
+  * Bilder & Bildreihen → Thumbnail-Vorschau
   * Fußnoten (`[^id]`) & Zitate (`[@key]`) → Kurztext / BibTeX-Vorschau
-- [ ] **T3.2.3** Standard-Element-Handler anbinden: Tabelle → `TableEditorDialog` (Doppelklick & `Strg+Umschalt+T`), Bild → `plugins/bilder.py`, Zitat → `plugins/bib_editor.py`.
-- [ ] **T3.2.4** `build.ps1` für `PySide6.QtSvg` / SVG-Plugin prüfen.
-- [ ] **Test 3.2:** Hover-/Klick-Tests + manueller Test mit Typst-Tabelle, Bild, Fußnote und BibTeX-Zitat.
+- [x] **T3.2.3** Standard-Element-Handler anbinden: Tabelle → `TableEditorDialog` (Doppelklick & `Strg+Umschalt+T`), Bild/Bildreihe → `plugins/bilder.py`, Zitat → `plugins/bib_editor.py`, Fußnote → Sprung zur Definition.
+- [x] **T3.2.4** `build.ps1` um `--include-module=PySide6.QtSvg` abgesichert.
+- [x] **Test 3.2:** Hover-/Klick-Tests inkl. echtem Typst-SVG-Compile & `QSvgRenderer` (`tests/test_hover_and_handlers.py`).
 
 ### Etappe 3.3 — Typst-zu-HTML-Pre-Processor für Pandoc-Exporte (`core/typst_bridge.py`)
-- [ ] **T3.3.1** `core/typst_bridge.py` implementieren: findet `raw_block` (`format == "typst"`) über `djot_core.parse_spans()`, ersetzt rückwärts (`reverse=True`) via `typst compile --features html --format html - -` in ```` ```=html ````-Blöcke (inkl. `CREATE_NO_WINDOW`).
-- [ ] **T3.3.2** Defensiven Fallback auf `convert_typst_tables_for_fallback()` (`core/tables.py`) beibehalten, falls `typst` fehlt oder ein Block fehlschlägt.
-- [ ] **T3.3.3** In `core/exporter.py` für Nicht-PDF-Formate (`docx`, `odt`, `epub`, `html`, `icml`) einbinden und ggf. fehlendes `docx`-Exportziel in `_export_pandoc_direct` vervollständigen.
-- [ ] **Test 3.3:** `tests/test_typst_bridge.py` prüft Rückwärts-Ersetzung, intakte Fußnoten/Zitate (`[@key]`), HTML-Wrapping und Fallback bei fehlendem/fehlerhaftem Typst.
+- [x] **T3.3.1** `core/typst_bridge.py` implementieren: findet `raw_block` (`format == "typst"`) über `djot_core.parse_spans()`, ersetzt rückwärts (`reverse=True`) via `typst compile --features html --format html - -` in ```` ```=html ````-Blöcke (inkl. `CREATE_NO_WINDOW`).
+- [x] **T3.3.2** Defensiven Fallback auf `convert_typst_tables_for_fallback()` (`core/tables.py`) beibehalten, falls `typst` fehlt oder ein Block fehlschlägt.
+- [x] **T3.3.3** In `core/exporter.py`, `assets/lua/djot_figures.lua` und `ui/export_dialog.py` für Nicht-PDF-Formate (`docx`, `odt`, `epub`, `html`, `icml`) eingebunden inkl. neuem `docx`-Exportziel.
+- [x] **Test 3.3:** `tests/test_typst_bridge.py` prüft Rückwärts-Ersetzung, intakte Fußnoten/Zitate (`[@key]`), HTML-Wrapping, Fallback bei fehlendem/fehlerhaftem Typst sowie echten End-to-End-DOCX-/HTML-Export.
 
 ---
 

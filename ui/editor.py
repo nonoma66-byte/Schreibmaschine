@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import quote, quote_plus
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
@@ -33,7 +33,16 @@ from core.pagination import PageProfile, PaginationStats, compute_pagination
 from core.sound import TypewriterSound
 from core.themes import BUILTIN_THEMES, Theme, get_app_root, resolve_theme_asset
 from core.typography import PROFILES, TypographyEngine, TypographyProfile
+from ui.capsule_manager import CapsuleManager
 from ui.highlighter import DjotHighlighter
+from ui.hover_preview import (
+    HoverPreviewPopup,
+    TypstSvgPreviewCache,
+    detect_element_at,
+    find_footnote_definition_pos,
+    find_footnote_definition_text,
+    resolve_image_file,
+)
 
 try:
     from PySide6.QtSvg import QSvgRenderer
@@ -645,6 +654,7 @@ class TypewriterEditor(QTextEdit):
     DEFAULT_FONT_PT = 14
 
     fontSizeChanged = Signal(int)
+    elementActivated = Signal(str, dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -705,6 +715,29 @@ class TypewriterEditor(QTextEdit):
         self.analyzer = DocumentAnalyzer(self)
         if hasattr(self.highlighter, "set_analyzer"):
             self.highlighter.set_analyzer(self.analyzer)
+        self.capsule_manager = CapsuleManager(self, self.analyzer)
+
+        # Interaktives Papier: Hover-Vorschau, Typst-SVG-Cache & Plugin-Hooks (Spec 005 3.2 / Spec 004 AP 1)
+        self._plugin_manager = None
+        self._base_dirs_provider: Callable[[], list[Path]] | None = None
+        self._typst_exe_provider: Callable[[], str | None] | None = None
+        self._hover_viewport_pos: QPointF | None = None
+        self._hover_global_pos: QPoint | None = None
+        self._hover_last_anchor: QPointF | None = None
+        self._hover_popup = HoverPreviewPopup(self, theme=self.theme)
+        self._typst_svg_cache = TypstSvgPreviewCache(
+            typst_exe_resolver=self._resolve_typst_exe,
+            templates_dir=get_app_root() / "assets" / "templates",
+            parent=self,
+        )
+        self._typst_svg_cache.svgReady.connect(self._hover_popup.update_pending_svg)
+        self._typst_svg_cache.svgFailed.connect(self._hover_popup.update_pending_error)
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.setInterval(250)
+        self._hover_timer.timeout.connect(self._trigger_hover_preview)
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
 
     # ------------------------------------------------------------------
     # Plugin-Brücke für Mechanik-Renderer (A2.2)
@@ -776,6 +809,8 @@ class TypewriterEditor(QTextEdit):
             self.overlay.reload_theme_assets(theme)
 
         self.highlighter.apply_theme(theme)
+        if getattr(self, "_hover_popup", None) is not None:
+            self._hover_popup.apply_theme(theme)
         if self.focus_mode:
             self._update_focus_dimming()
         self.viewport().update()
@@ -841,6 +876,207 @@ class TypewriterEditor(QTextEdit):
     def set_page_breaks_visible(self, enabled: bool):
         self.show_page_breaks = enabled
         self.viewport().update()
+
+    def set_capsules_enabled(self, enabled: bool):
+        if getattr(self, "capsule_manager", None) is not None:
+            self.capsule_manager.set_enabled(enabled)
+
+    def toggle_capsules_enabled(self) -> bool:
+        if getattr(self, "capsule_manager", None) is not None:
+            return self.capsule_manager.toggle_enabled()
+        return False
+
+    def toggle_capsule_at_cursor(self) -> bool | None:
+        if getattr(self, "capsule_manager", None) is not None:
+            return self.capsule_manager.toggle_at_cursor()
+        return None
+
+    # ------------------------------------------------------------------
+    # Interaktives Papier: Hover-Provider & Element-Handler (Spec 005 3.2 / Spec 004 AP 1)
+    # ------------------------------------------------------------------
+    def set_plugin_manager(self, plugin_manager) -> None:
+        """Injiziert den PluginManager für hover_providers & element_handlers (Artikel 5)."""
+        self._plugin_manager = plugin_manager
+
+    def set_resource_resolvers(
+        self,
+        *,
+        base_dirs_provider: Callable[[], list[Path]] | None = None,
+        typst_exe_provider: Callable[[], str | None] | None = None,
+    ) -> None:
+        self._base_dirs_provider = base_dirs_provider
+        self._typst_exe_provider = typst_exe_provider
+
+    def _resolve_base_dirs(self) -> list[Path]:
+        if callable(self._base_dirs_provider):
+            try:
+                return [Path(p) for p in self._base_dirs_provider() if p]
+            except Exception:
+                return []
+        return []
+
+    def _resolve_typst_exe(self) -> str | None:
+        if callable(self._typst_exe_provider):
+            try:
+                return self._typst_exe_provider()
+            except Exception:
+                return None
+        return None
+
+    def hide_hover_preview(self) -> None:
+        if getattr(self, "_hover_timer", None) is not None and self._hover_timer.isActive():
+            self._hover_timer.stop()
+        if getattr(self, "_hover_popup", None) is not None and self._hover_popup.isVisible():
+            self._hover_popup.hide()
+
+    def _detect_interactive_at(self, viewport_pos: QPointF):
+        cap = (
+            self.capsule_manager.capsule_at_point(viewport_pos)
+            if getattr(self, "capsule_manager", None) is not None and self.capsule_manager.enabled
+            else None
+        )
+        doc_pos = self.cursorForPosition(viewport_pos.toPoint()).position()
+        return detect_element_at(self, doc_pos, capsule=cap)
+
+    def trigger_hover_at(self, viewport_pos: QPointF, global_pos: QPoint | None = None) -> bool:
+        """Zeigt die passende Hover-Vorschau an `viewport_pos` an. Gibt True bei Treffer zurück."""
+        hit = self._detect_interactive_at(viewport_pos)
+        if hit is None:
+            self.hide_hover_preview()
+            return False
+
+        etype, info = hit
+        gpos = global_pos if global_pos is not None else self.viewport().mapToGlobal(viewport_pos.toPoint())
+
+        # 1. Plugin-Hover-Provider zuerst (API v2.1)
+        pm = self._plugin_manager
+        if pm is not None and hasattr(pm, "hover_providers"):
+            for cb in pm.hover_providers.get(etype, ()):
+                try:
+                    res = cb(info)
+                except TypeError:
+                    try:
+                        res = cb(info.get("text", ""))
+                    except Exception:
+                        res = None
+                except Exception:
+                    res = None
+                if isinstance(res, str) and res.strip():
+                    self._hover_popup.show_html(res, gpos, hint="Strg+Klick: Öffnen / Bearbeiten")
+                    return True
+
+        # 2. Eingebaute Standard-Vorschauen
+        if etype in ("table", "raw_block") and info.get("attrs", {}).get("format", "").lower() == "typst":
+            snippet = info.get("content", "")
+            title = info["capsule"].label if info.get("capsule") is not None else "Typst-Vorschau"
+            hint = "Doppelklick oder Strg+Umschalt+T: Bearbeiten"
+            base_dirs = self._resolve_base_dirs()
+            root_dir = base_dirs[0] if base_dirs else None
+            svg_key, cached = self._typst_svg_cache.request_svg(snippet, root_dir=root_dir)
+            if cached:
+                if self._hover_popup.show_svg(cached, gpos, title=title, hint=hint):
+                    return True
+            self._hover_popup.show_svg_loading(svg_key, gpos, title=title, hint=hint)
+            return True
+
+        if etype == "image":
+            url = info.get("attrs", {}).get("url", "")
+            alt = info.get("content", "")
+            img_file = resolve_image_file(url, self._resolve_base_dirs())
+            title = f"🖼 {alt or Path(url).name}" if (alt or url) else "🖼 Bild"
+            hint = f"{url} · Doppelklick / Strg+Klick: Bearbeiten" if url else "Doppelklick / Strg+Klick: Bearbeiten"
+            if img_file is not None and self._hover_popup.show_image_file(img_file, gpos, title=title, hint=hint):
+                return True
+            self._hover_popup.show_html(
+                f"<b>Pfad:</b> {url or '(unbekannt)'}",
+                gpos,
+                title=title,
+                hint="Doppelklick / Strg+Klick: Bearbeiten",
+            )
+            return True
+
+        if etype == "image_row":
+            matches = re.findall(r"!\[([^\]]*)\]\(([^)\s]+)", info.get("text", ""))
+            title = f"🖼 Bildreihe ({len(matches)} Bilder)"
+            hint = "Doppelklick / Strg+Klick: Bildreihe bearbeiten"
+            if matches:
+                first_img = resolve_image_file(matches[0][1], self._resolve_base_dirs())
+                if first_img is not None and self._hover_popup.show_image_file(first_img, gpos, title=title, hint=hint):
+                    return True
+            names = ", ".join(Path(u).name for _a, u in matches[:4]) if matches else "—"
+            self._hover_popup.show_html(f"<b>Bilder:</b> {names}", gpos, title=title, hint=hint)
+            return True
+
+        if etype == "footnote":
+            label = info.get("key", "")
+            fn_text = find_footnote_definition_text(self.toPlainText(), label)
+            body = fn_text if fn_text else "<i>Keine Fußnoten-Definition im Dokument gefunden.</i>"
+            self._hover_popup.show_html(
+                body,
+                gpos,
+                title=f"Fußnote [^{label}]",
+                hint="Strg+Klick: Zur Definition springen",
+            )
+            return True
+
+        if etype == "table":
+            self._hover_popup.show_html(
+                "Djot-Tabelle am Cursor.",
+                gpos,
+                title="⊞ Tabelle",
+                hint="Strg+Klick oder Strg+Umschalt+T: Tabelleneditor öffnen",
+            )
+            return True
+
+        return False
+
+    def _trigger_hover_preview(self) -> None:
+        if self._hover_viewport_pos is None:
+            return
+        self.trigger_hover_at(self._hover_viewport_pos, self._hover_global_pos)
+
+    def activate_element_at(self, viewport_pos: QPointF, *, capsule=None) -> bool:
+        """Löst Plugin-Element-Handler oder eingebaute Aktionen für das Element an `viewport_pos` aus."""
+        self.hide_hover_preview()
+        if capsule is not None:
+            doc_pos = capsule.start_pos
+            hit = detect_element_at(self, doc_pos, capsule=capsule)
+        else:
+            hit = self._detect_interactive_at(viewport_pos)
+        if hit is None:
+            return False
+
+        etype, info = hit
+
+        # 1. Plugin-Element-Handler zuerst (API v2.1)
+        pm = self._plugin_manager
+        if pm is not None and hasattr(pm, "element_handlers"):
+            for cb in pm.element_handlers.get(etype, ()):
+                try:
+                    handled = cb(info)
+                except TypeError:
+                    try:
+                        handled = cb(info.get("text", ""))
+                    except Exception:
+                        handled = False
+                except Exception:
+                    handled = False
+                if handled is not False:
+                    return True
+
+        # 2. Eingebauter Sprung für Fußnoten
+        if etype == "footnote":
+            target_pos = find_footnote_definition_pos(self.toPlainText(), info.get("key", ""))
+            if target_pos is not None:
+                cur = self.textCursor()
+                cur.setPosition(target_pos)
+                self.setTextCursor(cur)
+                self.ensureCursorVisible()
+                return True
+
+        # 3. Kern-Signal für MainWindow (z. B. TableEditorDialog)
+        self.elementActivated.emit(etype, info)
+        return True
 
     def get_pagination_stats(self) -> PaginationStats:
         stats = compute_pagination(
@@ -1168,6 +1404,12 @@ class TypewriterEditor(QTextEdit):
         painter.end()
         super().paintEvent(event)
 
+        # Eingeklappte Block-/Bild-Kapseln (Spec 005 Phase 3)
+        if getattr(self, "capsule_manager", None) is not None and self.capsule_manager.enabled:
+            cp = QPainter(self.viewport())
+            self.capsule_manager.paint_capsules(cp, paper_left, paper_w)
+            cp.end()
+
         # Ghostwriter-Geistertext dezent hinter dem Cursor zeichnen
         if self._ghost_suffix and self.hasFocus():
             gp = QPainter(self.viewport())
@@ -1265,6 +1507,7 @@ class TypewriterEditor(QTextEdit):
     # Eingabe, Zoom, Ghostwriter & Kontextmenü
     # ------------------------------------------------------------------
     def keyPressEvent(self, event):
+        self.hide_hover_preview()
         key = event.key()
         char = event.text()
 
@@ -1291,6 +1534,12 @@ class TypewriterEditor(QTextEdit):
 
         if key == Qt.Key.Key_Escape and self._ghost_suffix:
             self._ghost_suffix = ""
+            self.viewport().update()
+            return
+
+        # Kapseln: Pfeiltasten-Übersprung, atomares Löschen & Strg+Umschalt+K
+        if getattr(self, "capsule_manager", None) is not None and self.capsule_manager.handle_key_press(event):
+            self._align_cursor_to_platen()
             self.viewport().update()
             return
 
@@ -1323,7 +1572,64 @@ class TypewriterEditor(QTextEdit):
                 self.overlay.trigger_strike(char)
             self.sound.play_key()
 
+    def mousePressEvent(self, event):
+        self.hide_hover_preview()
+        if event.button() == Qt.MouseButton.LeftButton:
+            if (
+                getattr(self, "capsule_manager", None) is not None
+                and self.capsule_manager.handle_mouse_press(event.position())
+            ):
+                return
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                if self.activate_element_at(event.position()):
+                    return
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        self.hide_hover_preview()
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and getattr(self, "capsule_manager", None) is not None
+            and self.capsule_manager.enabled
+        ):
+            cap = self.capsule_manager.capsule_at_point(event.position())
+            if cap is not None and cap.folded:
+                if self.activate_element_at(event.position(), capsule=cap):
+                    return
+        super().mouseDoubleClickEvent(event)
+
+    def mouseMoveEvent(self, event):
+        pos = event.position()
+        self._hover_viewport_pos = pos
+        self._hover_global_pos = event.globalPosition().toPoint()
+
+        if self._hover_last_anchor is None or (pos - self._hover_last_anchor).manhattanLength() > 8.0:
+            if getattr(self, "_hover_popup", None) is not None and self._hover_popup.isVisible():
+                self._hover_popup.hide()
+            self._hover_last_anchor = pos
+        self._hover_timer.start()
+
+        # PointingHandCursor bei Strg-Hover über interaktivem Element oder über Kapsel/Badge
+        want_hand = False
+        if getattr(self, "capsule_manager", None) is not None and self.capsule_manager.enabled:
+            if self.capsule_manager.capsule_at_point(pos) is not None:
+                want_hand = True
+            elif any(r.contains(pos) for r in self.capsule_manager._badge_rects.values()):
+                want_hand = True
+        if not want_hand and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            want_hand = self._detect_interactive_at(pos) is not None
+
+        self.viewport().setCursor(
+            Qt.CursorShape.PointingHandCursor if want_hand else Qt.CursorShape.IBeamCursor
+        )
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self.hide_hover_preview()
+        super().leaveEvent(event)
+
     def wheelEvent(self, event):
+        self.hide_hover_preview()
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             if event.angleDelta().y() > 0:
                 self.zoom_in()
@@ -1509,6 +1815,8 @@ class TypewriterEditor(QTextEdit):
         self._align_cursor_to_platen()
         if self.focus_mode:
             self._update_focus_dimming()
+        if getattr(self, "capsule_manager", None) is not None and self.capsule_manager.enabled:
+            self.viewport().update()
         self.overlay.update()
 
     def _on_text_changed(self):

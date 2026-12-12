@@ -169,7 +169,10 @@ function Para(el)
 end
 
 function RawBlock(el)
-  if el.format == "html" and el.text:find("<!-- sm-table-fallback -->", 1, true) then
+  if el.format == "html" and (
+    el.text:find("<!-- sm-table-fallback -->", 1, true)
+    or el.text:find("<!-- sm-typst-html -->", 1, true)
+  ) then
     if FORMAT == "html" or FORMAT == "html5" or FORMAT == "epub" or FORMAT == "epub3" then
       return el
     end

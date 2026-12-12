@@ -5,6 +5,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -752,10 +753,38 @@ class BibEditorDialog(QDialog):
             event.ignore()
 
 
-def _open_bib_editor(ctx) -> None:
+def _open_bib_editor(ctx, select_key: str = "") -> None:
     dlg = BibEditorDialog(ctx.bib_path, parent=ctx.window)
+    if select_key:
+        dlg._apply_filter(select_key=select_key)
     dlg.citationInserted.connect(ctx.insert_text)
     dlg.exec()
+
+
+def _citation_hover_html(ctx, info: Any) -> str | None:
+    key = info.get("key", "").strip() if isinstance(info, dict) else str(info or "").strip().lstrip("@")
+    if not key:
+        return None
+    bib_path = getattr(ctx, "bib_path", None)
+    if not bib_path or not Path(bib_path).is_file():
+        return f"<b>@{key}</b><br><i>Keine literatur.bib im Projekt gefunden.</i>"
+    try:
+        records = load_bib_records(Path(bib_path))
+    except Exception:
+        return None
+    for rec in records:
+        if rec.key == key:
+            author = rec.fields.get("author") or rec.fields.get("editor") or ""
+            year = rec.fields.get("year") or ""
+            title = rec.fields.get("title") or rec.fields.get("shorttitle") or ""
+            parts = [f"<b>@{rec.key}</b> <span style='opacity:0.75'>({rec.entry_type})</span>"]
+            meta = " ".join(p for p in (author, f"({year})" if year else "") if p)
+            if meta:
+                parts.append(meta)
+            if title:
+                parts.append(f"<i>{title}</i>")
+            return "<br>".join(parts)
+    return f"<b>@{key}</b><br><i>Eintrag nicht in literatur.bib gefunden.</i>"
 
 
 def register(ctx) -> None:
@@ -765,4 +794,12 @@ def register(ctx) -> None:
         shortcut="Ctrl+Shift+B",
         keywords="bibtex bib editor literatur quelle bearbeiten kurztitel shorttitle url",
         menu_label="BibTeX-Editor…",
+    )
+    ctx.register_hover_provider("citation", lambda info: _citation_hover_html(ctx, info))
+    ctx.register_element_handler(
+        "citation",
+        lambda info: (
+            _open_bib_editor(ctx, select_key=info.get("key", "") if isinstance(info, dict) else ""),
+            True,
+        )[1],
     )

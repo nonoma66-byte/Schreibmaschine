@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QAction, QIcon, QPixmap
+from PySide6.QtGui import QAction, QIcon, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -1141,6 +1141,47 @@ def register(ctx):
 
     ctx.on("on_export_options", _on_export_options)
     ctx.register_export_preprocessor(preprocess_bilder_djot, priority=35)
+
+    # Interaktives Papier: Doppelklick auf Kapsel / Strg+Klick öffnet Bild-/Bildreihen-Dialog (API v2.1)
+    def _edit_image_element(info: Any, tab_idx: int) -> bool:
+        if not isinstance(info, dict):
+            return False
+        raw_text = str(info.get("text", "")).strip()
+        start = info.get("start")
+        end = info.get("end")
+        dlg = ImageInsertDialog(ctx, initial_text=raw_text, initial_tab=tab_idx, parent=ctx.window)
+        if dlg.exec() and dlg.result_djot:
+            editor = ctx.editor
+            if isinstance(start, int) and isinstance(end, int) and end >= start:
+                cur = editor.textCursor()
+                doc_max = max(0, editor.document().characterCount() - 1)
+                lo = max(0, min(start, doc_max))
+                hi = max(lo, min(end, doc_max))
+                raw_slice = editor.toPlainText()
+                had_trailing_nl = (
+                    hi > lo
+                    and raw_slice[lo:hi].endswith("\n")
+                    if hi <= len(raw_slice)
+                    else False
+                )
+                replacement = dlg.result_djot.strip() + ("\n" if had_trailing_nl else "")
+                cur.beginEditBlock()
+                cur.setPosition(lo)
+                cur.setPosition(hi, QTextCursor.MoveMode.KeepAnchor)
+                cur.insertText(replacement)
+                cur.endEditBlock()
+                editor.setTextCursor(cur)
+                analyzer = getattr(ctx, "analyzer", None)
+                if analyzer is not None:
+                    analyzer.reparse_now()
+            else:
+                ctx.replace_selection(f"\n{dlg.result_djot}\n")
+            labels = ("Einzelbild", "Bildreihe", "Umflossenes Bild")
+            ctx.show_status(f"{labels[dlg.used_tab]} aktualisiert.", 3000)
+        return True
+
+    ctx.register_element_handler("image", lambda info: _edit_image_element(info, 0))
+    ctx.register_element_handler("image_row", lambda info: _edit_image_element(info, 1))
 
     # 3 Befehle für Menü & Befehlspalette (Strg+P)
     ctx.add_command(

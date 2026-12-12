@@ -52,6 +52,7 @@ if (-not $SkipNuitka) {
         "--windows-console-mode=disable",
         "--enable-plugin=pyside6",
         "--include-qt-plugins=sensible,multimedia",
+        "--include-module=PySide6.QtSvg",
         "--include-package=spylls",
         "--include-package=djot_core",
         "--include-data-dir=assets=assets",

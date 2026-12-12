@@ -15,7 +15,7 @@ from pathlib import Path
 from core.document import DjotDocument
 from core.project import BookProject
 from core.settings import AppSettings, is_tool_available
-from core.tables import convert_typst_tables_for_fallback
+from core.typst_bridge import preprocess_typst_blocks_to_html
 from core.typst_runner import TypstError, render_typst
 
 try:
@@ -916,14 +916,41 @@ class Exporter:
                     ]
 
         if fmt not in ("pdf_book", "pdf_letter"):
-            djot_text = convert_typst_tables_for_fallback(djot_text)
+            try:
+                typst_bin: str | None = self.typst_exe()
+            except ExportError:
+                typst_bin = None
+            res_dir = self._resolve_resource_dir(options)
+
+            djot_text = preprocess_typst_blocks_to_html(
+                djot_text,
+                typst_exe=typst_bin,
+                root_dir=res_dir,
+                use_table_fallback=True,
+            )
             if chapters is not None:
                 chapters = [
-                    (ch_title, convert_typst_tables_for_fallback(ch_body))
+                    (
+                        ch_title,
+                        preprocess_typst_blocks_to_html(
+                            ch_body,
+                            typst_exe=typst_bin,
+                            root_dir=res_dir,
+                            use_table_fallback=True,
+                        ),
+                    )
                     for ch_title, ch_body in chapters
                 ]
-            has_tbl_fallback = "<!-- sm-table-fallback -->" in djot_text or (
-                chapters is not None and any("<!-- sm-table-fallback -->" in cb for _t, cb in chapters)
+            has_tbl_fallback = (
+                "<!-- sm-table-fallback -->" in djot_text
+                or "<!-- sm-typst-html -->" in djot_text
+                or (
+                    chapters is not None
+                    and any(
+                        "<!-- sm-table-fallback -->" in cb or "<!-- sm-typst-html -->" in cb
+                        for _t, cb in chapters
+                    )
+                )
             )
             if has_tbl_fallback and fmt in ("html", "html_site", "epub"):
                 if _HTML_TABLE_FALLBACK_CSS not in options.extra_css:
@@ -949,7 +976,7 @@ class Exporter:
             )
         elif fmt == "html_site":
             result = self._export_html_site(djot_text, options, chapters)
-        elif fmt in ("epub", "html", "odt", "latex", "markdown", "icml"):
+        elif fmt in ("epub", "html", "docx", "odt", "latex", "markdown", "icml"):
             result = self._export_pandoc_direct(djot_text, options)
         else:
             raise ExportError(f"Unbekanntes Exportformat: {fmt}")
@@ -1154,13 +1181,14 @@ class Exporter:
         return result.output_pdf
 
     # ------------------------------------------------------------------
-    # Direkt-Export via Pandoc (ePub, HTML, ODT, LaTeX, Markdown, ICML)
+    # Direkt-Export via Pandoc (ePub, HTML, DOCX, ODT, LaTeX, Markdown, ICML)
     # ------------------------------------------------------------------
     def _export_pandoc_direct(self, djot_text: str, opt: ExportOptions) -> Path:
         pandoc = self.pandoc_exe()
         target_map = {
             "epub": "epub3",
             "html": "html5",
+            "docx": "docx",
             "odt": "odt",
             "latex": "latex",
             "markdown": "markdown",
@@ -1177,7 +1205,7 @@ class Exporter:
 
             if opt.format_key in ("epub", "html", "latex", "icml"):
                 cmd.append("--standalone")
-            if opt.include_toc and opt.format_key in ("epub", "html", "latex", "odt"):
+            if opt.include_toc and opt.format_key in ("epub", "html", "latex", "docx", "odt"):
                 cmd.extend(["--toc", "--toc-depth", str(max(1, min(6, opt.toc_depth)))])
 
             if opt.title:
