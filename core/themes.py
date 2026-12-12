@@ -20,12 +20,17 @@ def get_builtin_themes_dir() -> Path:
 
 
 def get_user_themes_dir() -> Path:
-    """Schreibbares Benutzerverzeichnis für eigene Themes (%APPDATA%\\SchreibmaschinePY\\themes)."""
-    appdata = os.environ.get("APPDATA")
-    if appdata:
-        base = Path(appdata) / "SchreibmaschinePY" / "themes"
-    else:
-        base = Path.home() / ".config" / "SchreibmaschinePY" / "themes"
+    """Schreibbares Benutzerverzeichnis für eigene Themes (%APPDATA%\\<APP_NAME>\\themes bzw. portable)."""
+    try:
+        from core.settings import get_user_data_dir
+
+        base = get_user_data_dir() / "themes"
+    except Exception:
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            base = Path(appdata) / "SchreibmaschinePY" / "themes"
+        else:
+            base = Path.home() / ".config" / "SchreibmaschinePY" / "themes"
     base.mkdir(parents=True, exist_ok=True)
     return base
 

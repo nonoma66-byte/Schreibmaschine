@@ -44,7 +44,8 @@ from core.exporter import (
 )
 from core.project import BookProject, resolve_export_defaults
 from core.settings import AppSettings, get_default_documents_dir
-from core.typst_params import TypstParam, group_typst_params, parse_typst_params
+from core.typst_params import TypstParam
+from ui.typst_params_widget import TypstParamsWidget
 
 try:
     from core.settings import get_user_data_dir
@@ -151,7 +152,7 @@ class ExportDialog(QDialog):
             "pdf_letter": {},
         }
         self._dynamic_param_boxes: dict[str, QGroupBox] = {}
-        self._dynamic_param_layouts: dict[str, QVBoxLayout] = {}
+        self._dynamic_param_views: dict[str, TypstParamsWidget] = {}
 
         self.setWindowTitle("Exportieren (Pandoc & Typst)")
         self.resize(680, 560)
@@ -983,27 +984,20 @@ class ExportDialog(QDialog):
             self._load_export_profiles()
 
     # ------------------------------------------------------------------
-    # Dynamische Typst-Vorlagen-Optionen (@param-Rückkanal, D3a)
+    # Dynamische Typst-Vorlagen-Optionen (@param-Rückkanal, D3a / Spec 004 AP 2)
     # ------------------------------------------------------------------
     def _create_dynamic_params_group(self, scope: str) -> QGroupBox:
         box = QGroupBox("Vorlagen-Optionen")
         vbox = QVBoxLayout(box)
         vbox.setContentsMargins(10, 8, 10, 8)
         vbox.setSpacing(6)
+        params_widget = TypstParamsWidget(box)
+        params_widget.valuesChanged.connect(lambda _vals: self._refresh_summary())
+        vbox.addWidget(params_widget)
         box.setVisible(False)
         self._dynamic_param_boxes[scope] = box
-        self._dynamic_param_layouts[scope] = vbox
+        self._dynamic_param_views[scope] = params_widget
         return box
-
-    def _clear_layout(self, layout) -> None:
-        while layout.count():
-            item = layout.takeAt(0)
-            widget = item.widget()
-            child_layout = item.layout()
-            if widget is not None:
-                widget.deleteLater()
-            elif child_layout is not None:
-                self._clear_layout(child_layout)
 
     def _collect_template_metadata(self) -> dict[str, str]:
         meta: dict[str, str] = {}
@@ -1031,144 +1025,38 @@ class ExportDialog(QDialog):
             meta.setdefault("author", self.book_author.text().strip())
         return meta
 
-    def _create_param_widget(self, param: TypstParam, initial_val: str) -> QWidget:
-        if param.param_type == "bool":
-            w = QCheckBox(param.label)
-            w.setChecked(param.format_typst_input(initial_val) == "true")
-            w.toggled.connect(self._refresh_summary)
-        elif param.param_type == "int":
-            w = QSpinBox()
-            lo = int(param.min_value) if param.min_value is not None else -999999
-            hi = int(param.max_value) if param.max_value is not None else 999999
-            w.setRange(lo, hi)
-            try:
-                val = int(float(initial_val)) if initial_val.strip() else param.default_as_int()
-            except ValueError:
-                val = param.default_as_int()
-            w.setValue(max(lo, min(hi, val)))
-            w.valueChanged.connect(self._refresh_summary)
-        elif param.param_type == "float":
-            w = QDoubleSpinBox()
-            lo = float(param.min_value) if param.min_value is not None else -999999.0
-            hi = float(param.max_value) if param.max_value is not None else 999999.0
-            w.setRange(lo, hi)
-            w.setDecimals(2)
-            w.setSingleStep(0.5)
-            try:
-                val = float(initial_val) if initial_val.strip() else param.default_as_float()
-            except ValueError:
-                val = param.default_as_float()
-            w.setValue(max(lo, min(hi, val)))
-            w.valueChanged.connect(self._refresh_summary)
-        elif param.param_type == "choice":
-            w = QComboBox()
-            for ch in param.choices:
-                w.addItem(ch, userData=ch)
-            idx = w.findData(initial_val)
-            w.setCurrentIndex(idx if idx >= 0 else 0)
-            w.currentIndexChanged.connect(self._refresh_summary)
-        else:
-            w = QLineEdit(initial_val)
-            w.textChanged.connect(self._refresh_summary)
-
-        if param.hint:
-            w.setToolTip(param.hint)
-        return w
-
     def _rebuild_dynamic_params(self, scope: str) -> None:
         box = self._dynamic_param_boxes.get(scope)
-        vbox = self._dynamic_param_layouts.get(scope)
-        if box is None or vbox is None:
+        params_view = self._dynamic_param_views.get(scope)
+        if box is None or params_view is None:
             return
-
-        self._clear_layout(vbox)
-        self._dynamic_param_widgets[scope] = {}
 
         combo = self.book_template if scope == "pdf_book" else self.letter_template
         tpl_str = str(combo.currentData() or "").strip()
         if not tpl_str:
-            box.setVisible(False)
-            return
-
-        params = parse_typst_params(tpl_str)
-        if not params:
+            params_view.clear()
+            self._dynamic_param_widgets[scope] = {}
             box.setVisible(False)
             return
 
         meta = self._collect_template_metadata()
+        params = params_view.load_template(tpl_str, metadata=meta)
+        self._dynamic_param_widgets[scope] = params_view.param_widgets
+        if not params:
+            box.setVisible(False)
+            return
+
         box.setTitle(f"Vorlagen-Optionen ({Path(tpl_str).name})")
-
-        grouped = group_typst_params(params, default_group="")
-        show_group_headers = len(grouped) > 1 or any(grp for grp, _ in grouped)
-
-        for grp_name, grp_params in grouped:
-            if show_group_headers and grp_name:
-                grp_lbl = QLabel(grp_name)
-                grp_lbl.setStyleSheet("font-weight: bold; font-size: 11px; margin-top: 4px;")
-                vbox.addWidget(grp_lbl)
-
-            form = QFormLayout()
-            form.setContentsMargins(0, 0, 0, 0)
-            form.setSpacing(6)
-            for param in grp_params:
-                initial_val = param.resolve_initial_value(meta)
-                widget = self._create_param_widget(param, initial_val)
-                if param.param_type == "bool":
-                    form.addRow("", widget)
-                else:
-                    form.addRow(f"{param.label}:", widget)
-                self._dynamic_param_widgets[scope][param.key] = (param, widget)
-            vbox.addLayout(form)
-
         box.setVisible(True)
 
-    @staticmethod
-    def _read_param_widget_value(param: TypstParam, widget: QWidget) -> str:
-        if isinstance(widget, QCheckBox):
-            return param.format_typst_input(widget.isChecked())
-        if isinstance(widget, QSpinBox):
-            return param.format_typst_input(widget.value())
-        if isinstance(widget, QDoubleSpinBox):
-            return param.format_typst_input(widget.value())
-        if isinstance(widget, QComboBox):
-            return param.format_typst_input(widget.currentData() or widget.currentText())
-        if isinstance(widget, QLineEdit):
-            return param.format_typst_input(widget.text().strip())
-        return param.default
-
     def _collect_dynamic_typst_inputs(self, scope: str) -> dict[str, str]:
-        widgets = self._dynamic_param_widgets.get(scope, {})
-        return {
-            key: self._read_param_widget_value(param, widget)
-            for key, (param, widget) in widgets.items()
-        }
+        params_view = self._dynamic_param_views.get(scope)
+        return params_view.get_values() if params_view is not None else {}
 
     def _apply_dynamic_typst_inputs(self, scope: str, values: dict) -> None:
-        widgets = self._dynamic_param_widgets.get(scope, {})
-        for key, raw_val in values.items():
-            entry = widgets.get(str(key))
-            if entry is None:
-                continue
-            param, widget = entry
-            val_str = str(raw_val)
-            if isinstance(widget, QCheckBox):
-                widget.setChecked(param.format_typst_input(val_str) == "true")
-            elif isinstance(widget, QSpinBox):
-                try:
-                    widget.setValue(int(float(val_str)))
-                except ValueError:
-                    pass
-            elif isinstance(widget, QDoubleSpinBox):
-                try:
-                    widget.setValue(float(val_str))
-                except ValueError:
-                    pass
-            elif isinstance(widget, QComboBox):
-                idx = widget.findData(val_str)
-                if idx >= 0:
-                    widget.setCurrentIndex(idx)
-            elif isinstance(widget, QLineEdit):
-                widget.setText(val_str)
+        params_view = self._dynamic_param_views.get(scope)
+        if params_view is not None:
+            params_view.set_values(values)
 
     # ------------------------------------------------------------------
     # Vorlagen & Profile (Absender + Fußzeile)

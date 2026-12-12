@@ -29,7 +29,7 @@ from typing import Any
 
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, StrictUndefined
 
-from core.settings import get_user_data_dir
+from core.settings import APP_NAME, get_user_data_dir
 
 try:
     from core.plugins import get_app_base_dir
@@ -150,7 +150,7 @@ def extract_taxolang_json(
     exe = binary_path or resolve_import_binary("taxolang")
     if exe is None or not Path(exe).is_file():
         raise ImportPipelineError(
-            "Kein TaxoLang-Binary gefunden (`taxolang.exe` / `taxo.exe` in `assets/bin/` oder `%APPDATA%\\SchreibmaschinePY\\bin\\`)."
+            f"Kein TaxoLang-Binary gefunden (`taxolang.exe` / `taxo.exe` in `assets/bin/` oder `%APPDATA%\\{APP_NAME}\\bin\\`)."
         )
 
     cmd = [str(Path(exe).resolve()), "parse", str(src), "--format", "json"]
@@ -176,7 +176,7 @@ def extract_cooklang_json(
     exe = binary_path or resolve_import_binary("cooklang")
     if exe is None or not Path(exe).is_file():
         raise ImportPipelineError(
-            "Kein Cooklang-Binary gefunden (`cook2json.exe` in `assets/bin/` oder `%APPDATA%\\SchreibmaschinePY\\bin\\`)."
+            f"Kein Cooklang-Binary gefunden (`cook2json.exe` in `assets/bin/` oder `%APPDATA%\\{APP_NAME}\\bin\\`)."
         )
 
     data = _run_json_cli([str(Path(exe).resolve()), str(src)], cwd=src.parent)

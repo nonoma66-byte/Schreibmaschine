@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+APP_NAME: str = "SchreibmaschinePY"
 IGNORE_DICT_TOKEN = "__ignore__"
 
 VALID_EXPORT_FORMATS: tuple[str, ...] = (
@@ -17,6 +18,7 @@ VALID_EXPORT_FORMATS: tuple[str, ...] = (
     "epub",
     "html",
     "html_site",
+    "docx",
     "odt",
     "latex",
     "icml",
@@ -134,7 +136,7 @@ def get_app_base_dir() -> Path:
 
 def get_user_data_dir() -> Path:
     r"""
-    Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\SchreibmaschinePY).
+    Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\<APP_NAME>).
     Liegt eine Datei 'portable.flag' im Programmordner, wird portabel dort gespeichert.
     """
     app_dir = get_app_base_dir()
@@ -143,8 +145,8 @@ def get_user_data_dir() -> Path:
 
     appdata = os.environ.get("APPDATA")
     if appdata:
-        return Path(appdata) / "SchreibmaschinePY"
-    return Path.home() / ".config" / "SchreibmaschinePY"
+        return Path(appdata) / APP_NAME
+    return Path.home() / ".config" / APP_NAME
 
 
 def get_default_documents_dir() -> Path:

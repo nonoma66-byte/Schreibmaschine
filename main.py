@@ -9,7 +9,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from core.i18n import init_i18n
-from core.settings import AppSettings, get_app_base_dir, get_user_data_dir
+from core.settings import APP_NAME, AppSettings, get_app_base_dir, get_user_data_dir
 from core.themes import BUILTIN_THEMES, load_all_themes
 from ui.splash import TypewriterSplash
 
@@ -99,6 +99,7 @@ def _extract_startup_target(args: list[str]) -> Path | None:
 def main():
     _setup_error_logging()
     app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setStyle("Fusion")
 

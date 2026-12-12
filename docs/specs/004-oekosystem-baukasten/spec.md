@@ -1,6 +1,6 @@
 # Spec 004: Ökosystem-Baukasten & Transfer-Vorbereitung (Kochmaschine & TaxoLang-Editor)
 
-**Status:** Geplant (Ausgangsbasis: SchreibmaschinePY v4.5.2.0)  
+**Status:** Abgeschlossen (AP 1 in Spec 005 Etappe 3.2, AP 2 & AP 3 direkt im Anschluss — transferbereit für Kochmaschine & TaxoLang-Editor)  
 **Bezug:** GitHub Issue #2 (*Optische Beruhigung*), Geschwisterprojekte `../Kochmaschine` & `../TaxoLang`
 
 ---

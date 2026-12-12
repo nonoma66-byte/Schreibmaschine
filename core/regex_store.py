@@ -44,7 +44,11 @@ def default_regex_store_path() -> Path:
 
         return get_user_data_dir() / REGEX_STORE_FILENAME
     except Exception:
-        return Path.home() / ".config" / "SchreibmaschinePY" / REGEX_STORE_FILENAME
+        try:
+            from core.settings import APP_NAME
+        except Exception:
+            APP_NAME = "SchreibmaschinePY"
+        return Path.home() / ".config" / APP_NAME / REGEX_STORE_FILENAME
 
 
 @dataclass(frozen=True)
