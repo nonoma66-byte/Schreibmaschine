@@ -131,7 +131,9 @@ class DocumentAnalyzer(QObject):
         self._editor = editor
         if editor is None:
             return
-        if hasattr(editor, "textChanged"):
+        if hasattr(editor, "document") and editor.document() is not None and hasattr(editor.document(), "contentsChange"):
+            editor.document().contentsChange.connect(self._on_contents_change)
+        elif hasattr(editor, "textChanged"):
             editor.textChanged.connect(self._on_text_changed)
         if hasattr(editor, "cursorPositionChanged"):
             editor.cursorPositionChanged.connect(self._on_cursor_moved)
@@ -142,6 +144,12 @@ class DocumentAnalyzer(QObject):
         if self._timer.isActive():
             self._timer.stop()
         if self._editor is not None:
+            try:
+                doc = self._editor.document() if hasattr(self._editor, "document") else None
+                if doc is not None:
+                    doc.contentsChange.disconnect(self._on_contents_change)
+            except Exception:
+                pass
             try:
                 self._editor.textChanged.disconnect(self._on_text_changed)
             except Exception:
@@ -175,6 +183,13 @@ class DocumentAnalyzer(QObject):
     # ------------------------------------------------------------------
     # Parsing & Events
     # ------------------------------------------------------------------
+    def _on_contents_change(self, _pos: int, chars_removed: int, chars_added: int) -> None:
+        # Reine Format- oder Highlighter-Änderungen (removed == added == 0) ignorieren!
+        if chars_removed == 0 and chars_added == 0:
+            return
+        self._dirty = True
+        self._timer.start(self._debounce_ms)
+
     def _on_text_changed(self) -> None:
         self._dirty = True
         self._timer.start(self._debounce_ms)

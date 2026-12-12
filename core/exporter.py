@@ -26,285 +26,16 @@ except Exception:
 
 TEMPLATES_DIR = _BASE_DIR / "assets" / "templates"
 CSL_DIR = _BASE_DIR / "assets" / "csl"
+LUA_DIR = _BASE_DIR / "assets" / "lua"
 
-_DJOT_CITATIONS_LUA = r"""
-local function parse_citation(raw)
-  local doc = pandoc.read(raw, "markdown+citations")
-  if doc and #doc.blocks == 1 then
-    local blk = doc.blocks[1]
-    if blk.t == "Para" or blk.t == "Plain" then
-      local has_cite = false
-      for _, el in ipairs(blk.content) do
-        if el.t == "Cite" then
-          has_cite = true
-          for _, cit in ipairs(el.citations) do
-            cit.note_num = 0
-            cit.hash = 0
-          end
-        end
-      end
-      if has_cite then
-        return blk.content
-      end
-    end
-  end
-  return nil
-end
 
-function Inlines(inlines)
-  local out = pandoc.List()
-  local i = 1
-  local n = #inlines
+def resolve_lua_filter(filename: str) -> Path:
+    """Löst einen Pandoc-Lua-Filter Nuitka-sicher aus assets/lua/ auf."""
+    path = LUA_DIR / filename
+    if not path.is_file():
+        raise ExportError(f"Pandoc-Lua-Filter fehlt: {path}")
+    return path
 
-  while i <= n do
-    local el = inlines[i]
-    if el.t == "Str" then
-      local open_pos = el.text:find("%[")
-      if open_pos then
-        local prefix = el.text:sub(1, open_pos - 1)
-        local buf = { el.text:sub(open_pos) }
-        local j = i
-        local close_pos = buf[1]:find("%]")
-        local rest_after = ""
-
-        if close_pos then
-          rest_after = buf[1]:sub(close_pos + 1)
-          buf[1] = buf[1]:sub(1, close_pos)
-        else
-          while j < n and not close_pos do
-            j = j + 1
-            local nxt = inlines[j]
-            if nxt.t == "Str" then
-              local cp = nxt.text:find("%]")
-              if cp then
-                table.insert(buf, nxt.text:sub(1, cp))
-                rest_after = nxt.text:sub(cp + 1)
-                close_pos = cp
-              else
-                table.insert(buf, nxt.text)
-              end
-            elseif nxt.t == "Space" or nxt.t == "SoftBreak" then
-              table.insert(buf, " ")
-            else
-              break
-            end
-          end
-        end
-
-        local candidate = table.concat(buf)
-        if close_pos and candidate:find("@[A-Za-z0-9_:-]+") then
-          local parsed = parse_citation(candidate)
-          if parsed then
-            if prefix ~= "" then
-              out:insert(pandoc.Str(prefix))
-            end
-            for _, p in ipairs(parsed) do
-              out:insert(p)
-            end
-            if rest_after ~= "" then
-              inlines[j] = pandoc.Str(rest_after)
-              i = j
-            else
-              i = j + 1
-            end
-            goto continue
-          end
-        end
-      end
-    end
-
-    out:insert(el)
-    i = i + 1
-    ::continue::
-  end
-
-  return out
-end
-"""
-
-_DJOT_FIGURES_LUA = r"""
-local function split_caption_breaks(inlines)
-  local out = pandoc.List()
-  for _, inl in ipairs(inlines) do
-    if inl.t == "Str" and inl.text:find("\\", 1, true) then
-      local pos = 1
-      local len = #inl.text
-      while pos <= len do
-        local s = inl.text:find("\\", pos, true)
-        if s then
-          local chunk = inl.text:sub(pos, s - 1)
-          if chunk ~= "" then
-            out:insert(pandoc.Str(chunk))
-          end
-          out:insert(pandoc.LineBreak())
-          pos = s + 1
-        else
-          local chunk = inl.text:sub(pos)
-          if chunk ~= "" then
-            out:insert(pandoc.Str(chunk))
-          end
-          break
-        end
-      end
-    elseif inl.t == "Emph" or inl.t == "Strong" or inl.t == "SmallCaps"
-        or inl.t == "Strikeout" or inl.t == "Superscript" or inl.t == "Subscript"
-        or inl.t == "Span" or inl.t == "Quoted" or inl.t == "Link" then
-      inl.content = split_caption_breaks(inl.content)
-      out:insert(inl)
-    else
-      out:insert(inl)
-    end
-  end
-  return out
-end
-
-local function parse_quelle_inlines(raw)
-  local fmt = raw:find("%[[^%]]*@[A-Za-z0-9_:-]+") and "markdown+citations" or "djot"
-  local doc = pandoc.read(raw, fmt)
-  if doc and #doc.blocks > 0 then
-    local blk = doc.blocks[1]
-    if blk.t == "Para" or blk.t == "Plain" then
-      return split_caption_breaks(blk.content)
-    end
-  end
-  return split_caption_breaks(pandoc.List({ pandoc.Str(raw) }))
-end
-
-function Para(el)
-  local img = nil
-  local trailing = pandoc.List()
-
-  for i, inl in ipairs(el.content) do
-    if i == 1 and inl.t == "Image" then
-      img = inl
-    elseif img ~= nil and (inl.t == "Cite" or inl.t == "Note" or inl.t == "Space" or inl.t == "SoftBreak") then
-      trailing:insert(inl)
-    else
-      return nil
-    end
-  end
-
-  if not img then
-    return nil
-  end
-
-  local align = nil
-  local no_frame = false
-  local kept_classes = pandoc.List()
-  for _, cls in ipairs(img.classes) do
-    if cls == "zentriert" or cls == "center" then
-      align = "center"
-    elseif cls == "links" or cls == "left" then
-      align = "left"
-    elseif cls == "rechts" or cls == "right" then
-      align = "right"
-    elseif cls == "ohne-rahmen" or cls == "no-frame" then
-      no_frame = true
-    else
-      kept_classes:insert(cls)
-    end
-  end
-
-  local rahmen_attr = img.attributes["rahmen"]
-  if rahmen_attr then
-    if rahmen_attr:lower():match("^%s*false%s*$") then
-      no_frame = true
-    end
-    img.attributes["rahmen"] = nil
-  end
-
-  local quelle_raw = img.attributes["quelle"]
-  if quelle_raw then
-    quelle_raw = quelle_raw:match("^%s*(.-)%s*$")
-    img.attributes["quelle"] = nil
-  end
-
-  local cap_inlines = split_caption_breaks(img.caption)
-
-  local has_trailing_cite = false
-  for _, inl in ipairs(trailing) do
-    if inl.t == "Cite" or inl.t == "Note" then
-      has_trailing_cite = true
-      break
-    end
-  end
-
-  if has_trailing_cite then
-    if #cap_inlines > 0 and trailing[1].t ~= "Space" then
-      cap_inlines:insert(pandoc.Space())
-    end
-    for _, inl in ipairs(trailing) do
-      cap_inlines:insert(inl)
-    end
-  end
-
-  if quelle_raw and quelle_raw ~= "" then
-    local q_inlines = parse_quelle_inlines(quelle_raw)
-    if #cap_inlines > 0 then
-      cap_inlines:insert(pandoc.LineBreak())
-    end
-    if FORMAT == "typst" then
-      cap_inlines:insert(pandoc.RawInline("typst", '#text(size: 0.88em, style: "normal")['))
-      for _, qi in ipairs(q_inlines) do
-        cap_inlines:insert(qi)
-      end
-      cap_inlines:insert(pandoc.RawInline("typst", "]"))
-    else
-      cap_inlines:insert(pandoc.Span(q_inlines, pandoc.Attr("", { "bild-quelle" }, {})))
-    end
-  end
-
-  if #cap_inlines == 0 and align == nil and not no_frame then
-    return nil
-  end
-
-  local fig_attr = pandoc.Attr(img.identifier, img.classes, {})
-  img.identifier = ""
-  img.classes = kept_classes
-
-  local caption = #cap_inlines > 0
-    and pandoc.Caption({ pandoc.Plain(cap_inlines) })
-    or pandoc.Caption({})
-
-  local fig = pandoc.Figure({ pandoc.Plain({ img }) }, caption, fig_attr)
-
-  if FORMAT == "typst" then
-    local blocks = pandoc.List()
-    if no_frame then
-      blocks:insert(pandoc.RawBlock("typst", '#state("sm-no-frame", false).update(true)'))
-    end
-    if align ~= nil then
-      blocks:insert(pandoc.RawBlock("typst", "#align(" .. align .. ")["))
-      blocks:insert(fig)
-      blocks:insert(pandoc.RawBlock("typst", "]"))
-    else
-      blocks:insert(fig)
-    end
-    if no_frame then
-      blocks:insert(pandoc.RawBlock("typst", '#state("sm-no-frame", false).update(false)'))
-    end
-    if #blocks == 1 then
-      return blocks[1]
-    end
-    return blocks
-  end
-
-  return fig
-end
-
-function RawBlock(el)
-  if el.format == "html" and el.text:find("<!-- sm-table-fallback -->", 1, true) then
-    if FORMAT == "html" or FORMAT == "html5" or FORMAT == "epub" or FORMAT == "epub3" then
-      return el
-    end
-    local doc = pandoc.read(el.text, "html")
-    if doc and #doc.blocks > 0 then
-      return doc.blocks
-    end
-  end
-  return nil
-end
-"""
 
 _HTML_TABLE_FALLBACK_CSS = """
 table.sm-table { border-collapse: collapse; width: 100%; margin: 1em 0; }
@@ -320,112 +51,6 @@ table.sm-table.sm-border-booktabs, table.sm-table:not([class*="sm-border-"]) { b
 table.sm-table.sm-border-booktabs thead, table.sm-table:not([class*="sm-border-"]) thead { border-bottom: 0.65pt solid #505050; }
 table.sm-table.sm-zebra-rows tbody tr:nth-child(even) { background: var(--sm-tbl-zebra-bg, #f5f3ee); }
 table.sm-table.sm-zebra-cols td:nth-child(even), table.sm-table.sm-zebra-cols th:nth-child(even) { background: var(--sm-tbl-zebra-bg, #f5f3ee); }
-"""
-
-_DJOT_ENDNOTES_POS_LUA = r"""
-function Pandoc(doc)
-  if FORMAT ~= "typst" then
-    return nil
-  end
-  local blocks = doc.blocks
-  local lang = pandoc.utils.stringify(doc.meta.lang or "de")
-  local bib_title = lang:sub(1, 2) == "en" and "References" or "Literaturverzeichnis"
-
-  for i = 1, #blocks do
-    local blk = blocks[i]
-    if blk.t == "Div" and blk.identifier == "refs" then
-      local has_heading = (i > 1 and blocks[i - 1].t == "Header" and blocks[i - 1].level <= 2)
-      if has_heading then
-        table.insert(blocks, i - 1, pandoc.RawBlock("typst", '#metadata("ENDNOTES_HERE")'))
-      else
-        table.insert(blocks, i, pandoc.Header(1, { pandoc.Str(bib_title) }))
-        table.insert(blocks, i, pandoc.RawBlock("typst", '#metadata("ENDNOTES_HERE")'))
-      end
-      return doc
-    end
-  end
-  return nil
-end
-"""
-
-_DJOT_ICML_DIVS_LUA = r"""
-local function sanitize_style_name(name)
-  return (name or ""):gsub('[<>&"\']', "")
-end
-
-function Div(el)
-  if FORMAT ~= "icml" then
-    return nil
-  end
-  if el.identifier == "refs" or not el.classes or #el.classes == 0 then
-    return nil
-  end
-
-  local style_name = sanitize_style_name(el.classes[1])
-  if style_name == "" then
-    return nil
-  end
-
-  local fragment = pandoc.write(pandoc.Pandoc(el.content), "icml")
-  if not fragment or fragment == "" then
-    return nil
-  end
-
-  local target = 'AppliedParagraphStyle="ParagraphStyle/' .. style_name .. '"'
-  local replaced, count = fragment:gsub('AppliedParagraphStyle="ParagraphStyle/Paragraph"', target)
-  if count == 0 then
-    replaced = fragment:gsub('AppliedParagraphStyle="ParagraphStyle/[^"]+"', target)
-  end
-
-  return pandoc.RawBlock("icml", replaced)
-end
-"""
-
-_CLEAN_IMPORT_LUA = r"""
-function Div(el)
-  local blocks = pandoc.List()
-  for _, blk in ipairs(el.content) do
-    if blk.t == "Plain" then
-      blocks:insert(pandoc.Para(blk.content))
-    else
-      blocks:insert(blk)
-    end
-  end
-  return blocks
-end
-
-function Span(el)
-  return el.content
-end
-
-local function strip_attr(el)
-  el.attr = pandoc.Attr()
-  return el
-end
-
-Header = strip_attr
-Link = strip_attr
-Image = strip_attr
-Table = strip_attr
-Code = strip_attr
-
-function CodeBlock(el)
-  el.identifier = ""
-  el.attributes = {}
-  return el
-end
-
-function RawBlock(el)
-  if el.format == "html" then
-    return {}
-  end
-end
-
-function RawInline(el)
-  if el.format == "html" then
-    return {}
-  end
-end
 """
 
 
@@ -1162,10 +787,9 @@ class Exporter:
                 return cand
         return None
 
-    def _append_citation_args(self, cmd: list[str], opt: ExportOptions, tmp_dir: Path) -> None:
+    def _append_citation_args(self, cmd: list[str], opt: ExportOptions, tmp_dir: Path | None = None) -> None:
         """Aktiviert Bildunterschriften/Ausrichtung, Plugin-Lua-Filter sowie [@key]-Zitate (--citeproc)."""
-        fig_filter = tmp_dir / "djot_figures.lua"
-        fig_filter.write_text(_DJOT_FIGURES_LUA, encoding="utf-8")
+        fig_filter = resolve_lua_filter("djot_figures.lua")
 
         bib_file = None
         if opt.citeproc:
@@ -1180,8 +804,7 @@ class Exporter:
                         break
 
         if bib_file and bib_file.exists():
-            cite_filter = tmp_dir / "djot_citations.lua"
-            cite_filter.write_text(_DJOT_CITATIONS_LUA, encoding="utf-8")
+            cite_filter = resolve_lua_filter("djot_citations.lua")
 
             # Reihenfolge: 1. [@key] erkennen -> 2. Bilder + Zitate zu Figure bauen -> 3. --citeproc
             cmd.extend(["--lua-filter", str(cite_filter)])
@@ -1203,16 +826,14 @@ class Exporter:
                 cmd.extend(["--csl", str(csl)])
 
             if opt.include_bibliography:
-                pos_filter = tmp_dir / "djot_endnotes_pos.lua"
-                pos_filter.write_text(_DJOT_ENDNOTES_POS_LUA, encoding="utf-8")
+                pos_filter = resolve_lua_filter("djot_endnotes_pos.lua")
                 cmd.extend(["--lua-filter", str(pos_filter)])
         else:
             cmd.extend(["--lua-filter", str(fig_filter)])
 
         # InDesign-ICML: Eigene Djot-DIVs (::: stil) als benannte Absatzformate durchreichen
         if opt.format_key == "icml":
-            icml_filter = tmp_dir / "djot_icml_divs.lua"
-            icml_filter.write_text(_DJOT_ICML_DIVS_LUA, encoding="utf-8")
+            icml_filter = resolve_lua_filter("djot_icml_divs.lua")
             cmd.extend(["--lua-filter", str(icml_filter)])
 
         # Zusätzliche Lua-Filter aus Plugins (API v2.1)
@@ -1724,8 +1345,7 @@ class Exporter:
         with tempfile.TemporaryDirectory(prefix="schreibmaschine_import_") as tmp_str:
             tmp_dir = Path(tmp_str)
             media_stage = tmp_dir / "_media"
-            lua_filter = tmp_dir / "clean_import.lua"
-            lua_filter.write_text(_CLEAN_IMPORT_LUA, encoding="utf-8")
+            lua_filter = resolve_lua_filter("clean_import.lua")
 
             cmd = [
                 pandoc,
@@ -1820,22 +1440,20 @@ class Exporter:
     def html_to_djot(self, html_snippet: str) -> str:
         """Wandelt HTML aus der Zwischenablage sauber in Djot um (entfernt CSS-, Div- & Span-Ballast)."""
         pandoc = self.pandoc_exe()
-        with tempfile.TemporaryDirectory(prefix="schreibmaschine_paste_") as tmp_str:
-            lua_filter = Path(tmp_str) / "clean_import.lua"
-            lua_filter.write_text(_CLEAN_IMPORT_LUA, encoding="utf-8")
-            djot = _run_cmd(
-                [
-                    pandoc,
-                    "-f",
-                    "html",
-                    "-t",
-                    "djot",
-                    "--wrap=none",
-                    "--lua-filter",
-                    str(lua_filter),
-                ],
-                input_text=html_snippet,
-            )
+        lua_filter = resolve_lua_filter("clean_import.lua")
+        djot = _run_cmd(
+            [
+                pandoc,
+                "-f",
+                "html",
+                "-t",
+                "djot",
+                "--wrap=none",
+                "--lua-filter",
+                str(lua_filter),
+            ],
+            input_text=html_snippet,
+        )
         cleaned = re.sub(r"\n{3,}", "\n\n", djot).strip()
         if self.plugin_manager is not None and hasattr(self.plugin_manager, "run_import_postprocessors"):
             cleaned = self.plugin_manager.run_import_postprocessors(cleaned, "paste")

@@ -703,6 +703,8 @@ class TypewriterEditor(QTextEdit):
 
         # Nativer Djot-Analyzer (Spec 005 — mit sicherem Fallback bei fehlendem djot_core)
         self.analyzer = DocumentAnalyzer(self)
+        if hasattr(self.highlighter, "set_analyzer"):
+            self.highlighter.set_analyzer(self.analyzer)
 
     # ------------------------------------------------------------------
     # Plugin-Brücke für Mechanik-Renderer (A2.2)

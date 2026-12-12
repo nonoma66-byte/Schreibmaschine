@@ -40,21 +40,21 @@
 ## Phase 2 — Optik (`DjotHighlighter` auf Spans) & Lua-Filter-Auslagerung
 
 ### Etappe 2.1 — `DjotHighlighter` auf `jotdown`-Spans & präzises Syntax-Concealing
-- [ ] **T2.1.1** `DjotHighlighter` (`ui/highlighter.py`) an `DocumentAnalyzer.spans_updated` koppeln (`spans_in_range` pro Block), mit nahtlosem Fallback auf bestehende Regex-Regeln bei `djot_core is None`.
-- [ ] **T2.1.2** Präzises Syntax-Concealing im `quiet_mode`: exakte Marker (`start..content_start`, `content_end..end`) in inaktiven Zeilen abdimmen; aktive Cursor-Zeile bzw. aktiver Block in voller Deckkraft.
-- [ ] **T2.1.3** Sicherstellen, dass Rechtschreibprüfung (`spylls`), Feinsatz-Klassen (`.sperren`, `.versalien`, `.kapitaelchen`, `.eng`), Fußnoten/Zitate und geschützte Leerzeichen vollständig erhalten bleiben.
-- [ ] **T2.1.4** Optional `core/djot_parser.py` (`extract_headings`, `extract_footnotes`) auf `djot_core` mit Regex-Fallback umstellen, damit Codeblöcke die Gliederung nicht mehr verfälschen.
-- [ ] **Test 2.1:** Highlighting- & Regressions-Tests (inkl. Performance-Check bei langem Manuskript > 50.000 Zeichen und aktivem `quiet_mode`).
+- [x] **T2.1.1** `DjotHighlighter` (`ui/highlighter.py`) an `DocumentAnalyzer.spans_updated` koppeln (`spans_in_range` pro Block), mit nahtlosem Fallback auf bestehende Regex-Regeln bei `djot_core is None`.
+- [x] **T2.1.2** Präzises Syntax-Concealing im `quiet_mode`: exakte Marker (`start..content_start`, `content_end..end`) in inaktiven Zeilen abdimmen; aktive Cursor-Zeile bzw. aktiver Block in voller Deckkraft.
+- [x] **T2.1.3** Sicherstellen, dass Rechtschreibprüfung (`spylls`), Feinsatz-Klassen (`.sperren`, `.versalien`, `.kapitaelchen`, `.eng`), Fußnoten/Zitate und geschützte Leerzeichen vollständig erhalten bleiben.
+- [x] **T2.1.4** Optional `core/djot_parser.py` (`extract_headings`, `extract_footnotes`) auf `djot_core` mit Regex-Fallback umstellen, damit Codeblöcke die Gliederung nicht mehr verfälschen.
+- [x] **Test 2.1:** Highlighting- & Regressions-Tests (inkl. Performance-Check bei langem Manuskript > 55.000 Zeichen und aktivem `quiet_mode`, `tests/test_highlighter_and_parser.py`).
 
 ### Etappe 2.2 — Auslagerung der 5 Lua-Filter nach `assets/lua/`
-- [ ] **T2.2.1** Alle 5 Filter aus `core/exporter.py` in eigene Dateien auslagern:
+- [x] **T2.2.1** Alle 5 Filter aus `core/exporter.py` in eigene Dateien auslagern:
   * `assets/lua/djot_citations.lua`
   * `assets/lua/djot_figures.lua`
   * `assets/lua/djot_endnotes_pos.lua`
   * `assets/lua/djot_icml_divs.lua`
   * `assets/lua/clean_import.lua`
-- [ ] **T2.2.2** `core/exporter.py` auf Nuitka-sicheres `LUA_DIR = BASE_DIR / "assets" / "lua"` umstellen (kein Schreiben mehr in Temp-Dateien); dynamische Werte ggf. per `-M key=value` übergeben.
-- [ ] **Test 2.2:** `tests/test_lua_filters.py` + bestehende Import-/Export-Tests (`test_import_media.py`, `test_tables.py`) gegen die ausgelagerten `.lua`-Dateien prüfen.
+- [x] **T2.2.2** `core/exporter.py` auf Nuitka-sicheres `LUA_DIR = _BASE_DIR / "assets" / "lua"` (`resolve_lua_filter`) umstellen (kein Schreiben mehr in Temp-Dateien); dynamische Werte per Pandoc-Metadaten (`doc.meta.lang`).
+- [x] **Test 2.2:** `tests/test_lua_filters.py` + bestehende Import-/Export-Tests (`test_import_media.py`, `test_tables.py`) gegen die ausgelagerten `.lua`-Dateien und echtes Pandoc geprüft.
 
 ---
 
