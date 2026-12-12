@@ -1,6 +1,6 @@
 # Code-Referenz: Assets & Typst-Vorlagen (`assets/`)
 
-> **Version:** `v4.5.2.0` | **Typst-Vorlagen:** 9 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.0.0` | **Typst-Vorlagen:** 9 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstruktur unter `assets/` generiert.
 
@@ -370,10 +370,13 @@ Unterstützt ein- und mehrzeilige Tabellenköpfe (table.header), verbundene Zell
 
 | Unterordner | Anzahl Dateien | Beispiele |
 | :--- | ---: | :--- |
+| `assets/bin/` | 2 | `cook2json.exe`, `README.txt` |
 | `assets/chassis/` | 9 | `daisywheel_chassis.jpg`, `daisywheel_chassis.png`, `krimi_chassis.jpg`, `krimi_chassis.png`, `scifi_chassis.jpg`, … (+4) |
 | `assets/csl/` | 4 | `deutsche-sprache.csl`, `deutsches-archaologisches-institut-romisch-germanische-kommission-author-date.csl`, `stadtarchiv.csl`, `stadtarchiv_lang.csl` |
 | `assets/dicts/` | 8 | `de_DE.aff`, `de_DE.dic`, `en_GB.aff`, `en_GB.dic`, `fr_FR.aff`, … (+3) |
 | `assets/i18n/` | 2 | `de.json`, `en.json` |
+| `assets/import_templates/` | 3 | `kochbuch.dj.j2`, `botanik.dj.j2`, `warenkunde.dj.j2` |
+| `assets/lua/` | 5 | `clean_import.lua`, `djot_citations.lua`, `djot_endnotes_pos.lua`, `djot_figures.lua`, `djot_icml_divs.lua` |
 | `assets/sounds/` | 14 | `bell.wav`, `buero_bell.wav`, `buero_key.wav`, `daisywheel_bell.wav`, `daisywheel_key.wav`, … (+9) |
 | `assets/splash/` | 3 | `splash_buero.jpg`, `splash_buero80.jpg`, `splash_scifi.jpg` |
 | `assets/templates/` | 10 | `brief_din5008.typ`, `brief_geschaeftlich.typ`, `buch_artikel_a4.typ`, `buch_druck.typ`, `buch_jahrbuch.typ`, … (+5) |

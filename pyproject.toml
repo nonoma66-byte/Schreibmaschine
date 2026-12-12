@@ -1,6 +1,6 @@
 [project]
 name = "schreibmaschinepy"
-version = "4.5.2"
+version = "5.0.0"
 description = "Ablenkungsarmer Djot-Editor und modulare Buch-, Schreib- und Briefwerkstatt"
 readme = "README.md"
 requires-python = ">=3.12"

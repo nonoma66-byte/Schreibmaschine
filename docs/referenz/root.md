@@ -1,13 +1,13 @@
 # Code-Referenz: Einstieg & Werkzeuge (`root` / `tools/`)
 
-> **Version:** `v4.5.2.0` | **Module:** 3 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.0.0` | **Module:** 3 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Startskripte im Projektstamm sowie Entwickler-Werkzeuge unter `tools/`.
 
 ## Inhaltsverzeichnis
 
 - [`generate_theme_sounds.py`](#generate-theme-soundspy) (194 Z.)
-- [`main.py`](#mainpy) (148 Z.)
+- [`main.py`](#mainpy) (149 Z.)
 - [`tools/generate_docs.py`](#toolsgenerate-docspy) (889 Z.) — AST- & Typst-Dokumentationsgenerator für SchreibmaschinePY.
 
 ---

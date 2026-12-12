@@ -2,7 +2,7 @@
 
 > 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English**
 
-![Version](https://img.shields.io/badge/Version-4.5.2.0-blue)
+![Version](https://img.shields.io/badge/Version-5.0.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,7 +33,7 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 
 ---
 
-## ✨ Highlights & Features (v4.5.2.0)
+## ✨ Highlights & Features (v5.0.0.0)
 
 ### 🆕 What’s New in v4.5.2.0 (2026-12-11)
 * **Shortcut Overlay Plugin (`shortcut_drawer.py`):** Searchable keyboard shortcut cheat sheet (`Shift+F1`) with live filtering, click-to-execute actions, and a semi-transparent left-docked pin mode flush with the paper edge (without shifting the right panel).

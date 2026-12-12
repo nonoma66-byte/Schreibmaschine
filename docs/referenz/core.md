@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v4.5.2.0` | **Module:** 20 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.0.0` | **Module:** 24 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
@@ -8,22 +8,26 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 
 - [`core/__init__.py`](#core-init-py) (0 Z.)
 - [`core/completer.py`](#corecompleterpy) (87 Z.)
-- [`core/djot_parser.py`](#coredjot-parserpy) (119 Z.)
+- [`core/djot_engine.py`](#coredjot-enginepy) (85 Z.) — Zentrale Python-Brücke zum nativen Rust/PyO3-Djot-Parser (`djot_core` auf Basis von `jotdown`).
+- [`core/djot_parser.py`](#coredjot-parserpy) (213 Z.)
 - [`core/document.py`](#coredocumentpy) (100 Z.)
-- [`core/exporter.py`](#coreexporterpy) (1842 Z.)
+- [`core/document_analyzer.py`](#coredocument-analyzerpy) (324 Z.) — Zentrale Editor-Analyse-Schicht (`DocumentAnalyzer`) für SchreibmaschinePY.
+- [`core/exporter.py`](#coreexporterpy) (1488 Z.)
 - [`core/i18n.py`](#corei18npy) (93 Z.)
+- [`core/import_pipeline.py`](#coreimport-pipelinepy) (734 Z.) — Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`core/lexicon.py`](#corelexiconpy) (261 Z.)
 - [`core/pagination.py`](#corepaginationpy) (83 Z.)
-- [`core/plugins.py`](#corepluginspy) (979 Z.)
+- [`core/plugins.py`](#corepluginspy) (984 Z.)
 - [`core/project.py`](#coreprojectpy) (506 Z.)
-- [`core/regex_store.py`](#coreregex-storepy) (288 Z.) — Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
-- [`core/settings.py`](#coresettingspy) (515 Z.)
+- [`core/regex_store.py`](#coreregex-storepy) (292 Z.) — Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
+- [`core/settings.py`](#coresettingspy) (517 Z.)
 - [`core/sound.py`](#coresoundpy) (113 Z.)
 - [`core/spellchecker.py`](#corespellcheckerpy) (197 Z.)
 - [`core/tables.py`](#coretablespy) (1966 Z.) — Reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Schicht für Tabellen
-- [`core/themes.py`](#corethemespy) (463 Z.)
+- [`core/themes.py`](#corethemespy) (468 Z.)
 - [`core/timeline.py`](#coretimelinepy) (236 Z.)
 - [`core/typography.py`](#coretypographypy) (96 Z.)
+- [`core/typst_bridge.py`](#coretypst-bridgepy) (173 Z.) — Typst-zu-HTML-Brücke (`core/typst_bridge.py`) für Pandoc-Exporte (DOCX, ODT, ePub, HTML, ICML).
 - [`core/typst_params.py`](#coretypst-paramspy) (377 Z.) — Deklarativer Typst-Rückkanal-Parser (// @param ...).
 - [`core/typst_runner.py`](#coretypst-runnerpy) (116 Z.)
 
@@ -56,35 +60,83 @@ aus dem aktuellen Manuskript und liefert den fehlenden Wortrest als Geistertext.
 
 ---
 
+## `core/djot_engine.py`
+
+Zentrale Python-Brücke zum nativen Rust/PyO3-Djot-Parser (`djot_core` auf Basis von `jotdown`).
+
+Stellt einen 100 % sicheren Graceful Fallback bereit: Fehlt die kompilierte
+Erweiterung `djot_core`, liefert `is_native_available()` False und
+`parse_spans(...)` eine leere Liste, sodass Editor und Highlighter ohne
+Absturz im klassischen Modus weiterlaufen.
+
+### Klassen
+
+#### `class DjotSpanLike(Protocol)` *(Z. 23)*
+
+Struktur-Protokoll für einen geparsten Djot-Span (nativ oder Mock).
+
+- **`kind(self) -> str`**
+- **`start(self) -> int`**
+- **`end(self) -> int`**
+- **`content_start(self) -> int`**
+- **`content_end(self) -> int`**
+- **`attrs(self) -> dict[str, str]`**
+
+### Funktionen
+
+- **`is_native_available() -> bool`** *(Z. 45)*
+  > Gibt True zurück, wenn das kompilierte Rust-Modul `djot_core` geladen ist.
+- **`parse_spans(text: str, *, utf16: bool = False) -> list[Any]`** *(Z. 50)*
+  > Parst Djot-Text über `djot_core` und liefert deterministisch sortierte Spans.
+  >
+  > * `utf16=False` (Standard): Unicode-Zeichen-Indizes (exakt für `text[s.start:s.end]`).
+  > * `utf16=True`: UTF-16-Code-Unit-Indizes (exakt für Qt `QTextCursor.position()`).
+  > * Fehlt `djot_core` oder ist `text` leer, wird eine leere Liste zurückgegeben.
+- **`span_classes(span: Any) -> tuple[str, ...]`** *(Z. 62)*
+  > Liefert alle CSS-Klassen eines Spans als Tupel (ohne führenden Punkt).
+- **`span_has_class(span: Any, class_name: str) -> bool`** *(Z. 70)*
+  > Prüft, ob der Span die angegebene Klasse besitzt (mit oder ohne führenden Punkt).
+- **`slice_span(text: str, span: Any) -> str`** *(Z. 78)*
+  > Extrahiert den vollständigen Djot-Quelltext eines Spans (nur für `utf16=False`).
+- **`slice_span_content(text: str, span: Any) -> str`** *(Z. 83)*
+  > Extrahiert den inneren Inhalt eines Spans ohne äußere Marker (nur für `utf16=False`).
+
+---
+
 ## `core/djot_parser.py`
 
 ### Klassen
 
-#### `class Heading` *(dataclass)* *(Z. 8)*
+#### `class Heading` *(dataclass)* *(Z. 10)*
 
 - **Felder:** `level: int`, `text: str`, `line: int`, `offset: int`
 
-#### `class EditorialNote` *(dataclass)* *(Z. 16)*
+#### `class EditorialNote` *(dataclass)* *(Z. 18)*
 
 - **Felder:** `text: str`, `line: int`, `start: int`, `end: int`
 
-#### `class EditorialItem` *(dataclass)* *(Z. 24)*
+#### `class EditorialItem` *(dataclass)* *(Z. 26)*
 
 - **Felder:** `kind: str`, `text: str`, `line: int`, `start: int`, `end: int`
 
-#### `class FootnoteRef` *(dataclass)* *(Z. 33)*
+#### `class FootnoteRef` *(dataclass)* *(Z. 35)*
 
 - **Felder:** `label: str`, `line: int`, `start: int`, `end: int`, `is_definition: bool`
 
 ### Funktionen
 
-- **`extract_headings(text: str) -> list[Heading]`** *(Z. 57)*
+- **`_protected_ranges(text: str) -> list[tuple[int, int]]`** *(Z. 63)*
+  > Liefert Code-, Raw- und Frontmatter-Bereiche über `djot_core` (leer bei Fallback).
+- **`extract_headings(text: str) -> list[Heading]`** *(Z. 81)*
   > Liest alle Djot-Überschriften (# bis ######) inkl. Zeile und Position aus.
-- **`extract_notes(text: str) -> list[EditorialNote]`** *(Z. 72)*
-  > Liest alle Lektorats-Kommentare ({% ... %}) aus.
-- **`extract_editorial_items(text: str) -> list[EditorialItem]`** *(Z. 87)*
+  >
+  > Nutzt `djot_core`, wenn verfügbar (ignoriert dabei `#`-Kommentare in Codeblöcken
+  > und YAML-Frontmatter), und fällt sonst auf Regex zurück.
+- **`extract_notes(text: str) -> list[EditorialNote]`** *(Z. 125)*
+  > Liest alle Lektorats-Kommentare ({% ... %}) aus (ohne Treffer in Code-/Raw-Blöcken).
+- **`extract_editorial_items(text: str) -> list[EditorialItem]`** *(Z. 145)*
   > Liest alle Lektorats-Markierungen ({% %}, {= =}, {+ +}, {- -}) chronologisch aus.
-- **`extract_footnotes(text: str) -> list[FootnoteRef]`** *(Z. 106)*
+- **`extract_footnotes(text: str) -> list[FootnoteRef]`** *(Z. 169)*
   > Liest alle Fußnoten-Verweise ([^1]) und Definitionen ([^1]:) aus.
 
 ---
@@ -117,35 +169,86 @@ Repräsentiert eine einzelne .dj-Datei (YAML-Metadaten + reiner Djot-Text).
 
 ---
 
+## `core/document_analyzer.py`
+
+Zentrale Editor-Analyse-Schicht (`DocumentAnalyzer`) für SchreibmaschinePY.
+
+Koppelt sich als `QObject` an einen `QTextEdit` (z. B. `TypewriterEditor`),
+entprellt Textänderungen (120 ms) und stellt exakte `jotdown`-Spans (mit
+Qt-kompatiblen UTF-16-Offsets) für Lineal-Buttons, Smart-Toggles,
+Syntax-Highlighter, Kapseln sowie Plugin-Hover-/Klick-Handler bereit.
+
+### Klassen
+
+#### `class DocumentAnalyzer(QObject)` *(Z. 93)*
+
+Entprellter Djot-Span-Analyzer für `QTextEdit` / `TypewriterEditor`.
+
+- **`__init__(self, editor = None, *, debounce_ms: int = 120, parent: QObject | None = None)`**
+- **`attach(self, editor) -> None`**
+  > Verbindet den Analyzer mit einem `QTextEdit` (oder trennt den vorigen).
+- **`detach(self) -> None`**
+  > Trennt alle Signalverbindungen vom aktuellen Editor.
+- **`editor(self)`**
+- **`is_native(self) -> bool`**
+- **`is_dirty(self) -> bool`**
+- **`spans(self) -> list[Any]`**
+- **`reparse_now(self) -> list[Any]`**
+  > Parst den aktuellen Editor-Text sofort synchron und sendet Signale.
+- **`analyze_text(self, text: str) -> list[Any]`**
+  > Parst einen beliebigen Text (UTF-16-Offsets für Qt) und aktualisiert den Cache.
+- **`spans_at(self, pos: int, *, include_document: bool = False) -> list[Any]`**
+  > Liefert alle aktiven Spans an `pos`, sortiert außen → innen.
+- **`find_enclosing(self, pos: int, kind: str, *, css_class: str | None = None, raw_format: str | None = None) -> Any | None`**
+  > Findet den innersten umschließenden Span an `pos` nach Typ und optionalen Filtern.
+  >
+  > * `kind="heading"` akzeptiert `heading_1` bis `heading_6`.
+  > * `css_class` prüft Leerzeichen-getrennte Klassen (mit oder ohne führenden Punkt).
+  > * `raw_format` prüft `attrs["format"]` (Groß-/Kleinschreibung ignoriert).
+- **`spans_in_range(self, start: int, end: int, *, include_document: bool = False) -> list[Any]`**
+  > Liefert alle Spans, die sich mit `[start, end]` überschneiden (für Highlighter & Kapseln).
+
+### Funktionen
+
+- **`_utf16_end_char_is_newline(text: str, utf16_end: int, *, char_ends_with_nl_cache: dict[int, bool] | None = None) -> bool`** *(Z. 51)*
+  > Prüft für ein UTF-16-Endoffset, ob das unmittelbar vorangehende Zeichen '\n' ist.
+  >
+  > Da '\n' ein 1-Unit-BMP-Zeichen ist, lässt sich das effizient über eine
+  > vorberechnete Menge der UTF-16-Positionen direkt nach '\n' prüfen.
+- **`_build_newline_end_positions(text: str) -> set[int]`** *(Z. 72)*
+  > Sammelt alle UTF-16-Offsets unmittelbar nach einem '\n'-Zeichen in O(N).
+
+---
+
 ## `core/exporter.py`
 
 ### Klassen
 
-#### `class ExportOptions` *(dataclass)* *(Z. 507)*
+#### `class ExportOptions` *(dataclass)* *(Z. 132)*
 
 Konfiguration für einen einzelnen Export-Lauf.
 
 - **Felder:** `format_key: str`, `output_path: Path`, `title: str`, `subtitle: str`, `author: str`, `imprint: str`, `lang: str`, `paper: str`, `columns: int`, `font_size: float`, `margin_inside: float`, `margin_outside: float`, `include_frontmatter: bool | None`, `include_toc: bool`, `toc_depth: int`, `template_path: Path | None`, `sender_name: str`, `sender_address: str`, `sender_contact: str`, `recipient: str`, `subject: str`, `letter_date: str`, `reference: str`, `footer_text: str`, `logo_path: Path | None`, `fold_marks: bool`, `cover_path: Path | None`, `css_path: Path | None`, `resource_dir: Path | None`, `extra_meta: dict[str, str]`, `typst_extra_inputs: dict[str, str]`, `extra_typst_files: list[Path]`, `typst_imports: list[str]`, `extra_css: list[str]`, `extra_lua_filters: list[Path]`, `bibliography_path: Path | None`, `csl_path: Path | None`, `auto_csl: bool`, `citeproc: bool`, `include_bibliography: bool`
 
-#### `class TypstErrorLocation` *(dataclass)* *(Z. 558)*
+#### `class TypstErrorLocation` *(dataclass)* *(Z. 183)*
 
 Strukturierte Ortsangabe für einen Typst-Kompilierungsfehler.
 
 - **Felder:** `source_file: str`, `typst_line: int`, `typst_col: int`, `message: str`, `is_template_error: bool`, `typst_snippet: str`, `djot_line: int | None`, `matched_text: str`, `chapter_index: int | None`, `chapter_title: str`, `chapter_path: Path | None`
 
-#### `class ExportError(RuntimeError)` *(Z. 574)*
+#### `class ExportError(RuntimeError)` *(Z. 199)*
 
 Wird geworfen, wenn Pandoc oder Typst einen Fehler meldet.
 
 - **`__init__(self, message: str, *, location: TypstErrorLocation | None = None)`**
 
-#### `class ImportMediaResult` *(dataclass)* *(Z. 1014)*
+#### `class ImportMediaResult` *(dataclass)* *(Z. 639)*
 
 Ergebnis eines Dokument-Imports inkl. extrahierter Medien (noch nicht auf Platte geschrieben).
 
 - **Felder:** `djot_text: str`, `media_files: dict[str, bytes]`
 
-#### `class Exporter` *(Z. 1134)*
+#### `class Exporter` *(Z. 759)*
 
 Zentrale Export- und Import-Engine für Pandoc & Typst.
 
@@ -154,7 +257,7 @@ Zentrale Export- und Import-Engine für Pandoc & Typst.
 - **`typst_exe(self) -> str`**
 - **`_resolve_resource_dir(opt: ExportOptions) -> Path | None`**
   > Ermittelt das Basisverzeichnis für relative Medienpfade (z. B. bilder/).
-- **`_append_citation_args(self, cmd: list[str], opt: ExportOptions, tmp_dir: Path) -> None`**
+- **`_append_citation_args(self, cmd: list[str], opt: ExportOptions, tmp_dir: Path | None = None) -> None`**
   > Aktiviert Bildunterschriften/Ausrichtung, Plugin-Lua-Filter sowie [@key]-Zitate (--citeproc).
 - **`collect_project_chapters(project: BookProject) -> list[tuple[str, str]]`**
   > Liest alle Kapitel eines Projekts als [(Titel, Djot-Text), ...] ein.
@@ -175,40 +278,42 @@ Zentrale Export- und Import-Engine für Pandoc & Typst.
 
 ### Funktionen
 
-- **`is_helper_typst_file(filename: str) -> bool`** *(Z. 442)*
+- **`resolve_lua_filter(filename: str) -> Path`** *(Z. 32)*
+  > Löst einen Pandoc-Lua-Filter Nuitka-sicher aus assets/lua/ auf.
+- **`is_helper_typst_file(filename: str) -> bool`** *(Z. 67)*
   > Prüft, ob eine .typ-Datei ein internes Hilfsmodul statt einer Hauptvorlage ist.
-- **`list_available_typst_templates(prefix: str = '') -> list[Path]`** *(Z. 450)*
+- **`list_available_typst_templates(prefix: str = '') -> list[Path]`** *(Z. 75)*
   > Listet alle nutzbaren Typst-Hauptvorlagen aus assets/templates/ (ohne Hilfsmodule).
-- **`list_available_csl_files(project_root: Path | None = None) -> list[tuple[str, Path]]`** *(Z. 461)*
+- **`list_available_csl_files(project_root: Path | None = None) -> list[tuple[str, Path]]`** *(Z. 86)*
   > Listet verfügbare .csl-Dateien auf (Projektordner vor assets/csl vor assets/templates).
-- **`resolve_csl_path(csl_ref: str, project_root: Path | None = None) -> Path | None`** *(Z. 484)*
+- **`resolve_csl_path(csl_ref: str, project_root: Path | None = None) -> Path | None`** *(Z. 109)*
   > Löst einen CSL-Dateinamen oder Pfad (z. B. aus projekt.yaml) zu einer echten Datei auf.
-- **`parse_typst_error_location(stderr: str) -> tuple[str, int, int, str] | None`** *(Z. 610)*
+- **`parse_typst_error_location(stderr: str) -> tuple[str, int, int, str] | None`** *(Z. 235)*
   > Extrahiert (Dateiname, Zeile, Spalte, Kurztext) aus einer Typst-Fehlermeldung.
-- **`_extract_probe_tokens(typst_line_text: str) -> list[str]`** *(Z. 626)*
+- **`_extract_probe_tokens(typst_line_text: str) -> list[str]`** *(Z. 251)*
   > Gewinnt saubere Such-Tokens (Wörter/Pfade/Zitate) aus einer Typst-Codezeile.
-- **`locate_typst_error_in_djot(content_typ_text: str, typst_line: int, djot_source: str, *, summary_msg: str = '', chapters: list[tuple[str, str]] | None = None, chapter_paths: list[Path | None] | None = None) -> tuple[int | None, str, int | None, str, Path | None]`** *(Z. 732)*
+- **`locate_typst_error_in_djot(content_typ_text: str, typst_line: int, djot_source: str, *, summary_msg: str = '', chapters: list[tuple[str, str]] | None = None, chapter_paths: list[Path | None] | None = None) -> tuple[int | None, str, int | None, str, Path | None]`** *(Z. 357)*
   > Ordnet eine Zeilennummer in content.typ der wahrscheinlichsten Stelle im .dj-Manuskript zu.
   >
   > Liefert (djot_line_1based, matched_text, chapter_index, chapter_title, chapter_path).
-- **`_run_cmd(cmd: list[str], cwd: Path | None = None, input_text: str | None = None) -> str`** *(Z. 809)*
+- **`_run_cmd(cmd: list[str], cwd: Path | None = None, input_text: str | None = None) -> str`** *(Z. 434)*
   > Führt ein externes CLI-Werkzeug sauber (unter Windows ohne Konsolenfenster) aus.
-- **`_localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None`** *(Z. 866)*
+- **`_localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None`** *(Z. 491)*
   > Lädt http(s)-Bilder in content.typ lokal in tmp_dir herunter (Typst blockt Netzwerkzugriff).
-- **`_localize_typst_local_images(content_typ: Path, tmp_dir: Path, res_dir: Path | None) -> None`** *(Z. 920)*
+- **`_localize_typst_local_images(content_typ: Path, tmp_dir: Path, res_dir: Path | None) -> None`** *(Z. 545)*
   > Kopiert lokale Bilder außerhalb von tmp_dir (z. B. absolute Pfade oder ../...) in den Typst-Root.
   >
   > Verhindert Typst-Fehler vom Typ 'access denied: cannot read outside of root',
   > ohne das eigentliche .dj-Manuskript zu verändern.
-- **`save_imported_media(djot_text: str, media_files: dict[str, bytes], target_base_dir: Path) -> tuple[str, int]`** *(Z. 1021)*
+- **`save_imported_media(djot_text: str, media_files: dict[str, bytes], target_base_dir: Path) -> tuple[str, int]`** *(Z. 646)*
   > Speichert importierte Medien kollisionsfrei nach <target_base_dir>/bilder/ und aktualisiert Pfade im Djot.
   >
   > Liefert (aktualisierter_djot_text, anzahl_gespeicherter_oder_wiederverwendeter_bilder).
-- **`_prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None`** *(Z. 1066)*
+- **`_prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None`** *(Z. 691)*
   > Schreibt angeforderte Typst-Modul-Imports (#import "<modul>.typ": *) an den Kopf von content.typ.
-- **`_register_icml_custom_styles(icml_path: Path) -> None`** *(Z. 1100)*
+- **`_register_icml_custom_styles(icml_path: Path) -> None`** *(Z. 725)*
   > Trägt eigene Div-Absatzformate (ParagraphStyle/...) sauber in <RootParagraphStyleGroup> der ICML ein.
-- **`_prefix_chapter_footnotes(body: str, prefix: str) -> str`** *(Z. 1126)*
+- **`_prefix_chapter_footnotes(body: str, prefix: str) -> str`** *(Z. 751)*
   > Macht Fußnoten-Labels ([^1], [^1]:) pro Kapitel eindeutig, damit sie beim Projekt-Export nicht kollidieren.
 
 ---
@@ -234,6 +339,77 @@ Schlanke JSON-Übersetzungsverwaltung mit automatischem Fallback auf Deutsch.
 - **`set_language(language: str) -> None`** *(Z. 84)*
 - **`available_languages() -> list[tuple[str, str]]`** *(Z. 88)*
 - **`tr(key: str, **kwargs) -> str`** *(Z. 92)*
+
+---
+
+## `core/import_pipeline.py`
+
+Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
+
+Architektur (Spec 005, Phase 4):
+1. Extraktion: Externe MIT-Binaries (`taxolang.exe` / `taxo.exe`, `cook2json.exe`)
+   werden per `subprocess.run(..., creationflags=CREATE_NO_WINDOW)` aufgerufen und
+   liefern strukturiertes JSON auf `stdout`.
+2. Aufbereitung (Python):
+   - TaxoLang: Aufbereitung von `meta`, `sections`, `aliases`, `attributes`, `relations`.
+   - Cooklang: Portionsskalierung, Einheiten-Vereinheitlichung sowie optionaler Abgleich
+     gegen einen Warenkunde-JSON-Index (inkl. normalisiertem Alias-/Synonym-Matching).
+3. Rendering (Jinja2):
+   - Rendert das aufbereitete JSON über Templates aus `assets/import_templates/<format>/`
+     mit Vorrang für Benutzer-Vorlagen aus `get_user_data_dir() / "import_templates/<format>/"`.
+
+### Klassen
+
+#### `class ImportPipelineError(RuntimeError)` *(Z. 46)*
+
+Fehler bei der JSON-Extraktion, Aufbereitung oder dem Template-Rendering.
+
+
+#### `class TemplateEntry` *(dataclass)* *(Z. 51)*
+
+- **Felder:** `name: str`, `path: Path`, `is_user_override: bool`
+
+#### `class WarenkundeIndex` *(Z. 543)*
+
+Schneller Synonym-/Alias-Index aus TaxoLang-Warenkunde-JSON-Daten.
+
+- **`__init__(self, entries: list[dict[str, Any]] | None = None)`**
+- **`add_entry(self, entry: dict[str, Any]) -> None`**
+- **`from_json_file(cls, json_path: Path) -> 'WarenkundeIndex'`**
+- **`match(self, ingredient_name: str) -> dict[str, Any] | None`**
+
+### Funktionen
+
+- **`get_user_bin_dir() -> Path`** *(Z. 57)*
+- **`get_user_import_templates_dir() -> Path`** *(Z. 61)*
+- **`resolve_import_binary(tool_key: str) -> Path | None`** *(Z. 68)*
+  > Sucht das passende MIT-CLI-Binary für `'taxolang'` oder `'cooklang'`.
+- **`extract_taxolang_json(taxo_path: Path, *, profile_path: Path | None = None, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 139)*
+  > Parst eine `.taxo`-Datei über `taxolang.exe` / `taxo.exe` und liefert das JSON-Dict.
+- **`extract_cooklang_json(cook_path: Path, *, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 166)*
+  > Parst eine `.cook`-Datei über `cook2json.exe` und liefert das JSON-Dict.
+- **`prepare_taxolang_context(data: dict[str, Any], *, source_name: str = '') -> dict[str, Any]`** *(Z. 218)*
+  > Bereitet rohes TaxoLang-JSON komfortabel für Djot-Jinja2-Templates auf.
+- **`normalize_unit(unit: str | None) -> str`** *(Z. 365)*
+  > Vereinheitlicht gängige Koch-Einheiten (z. B. `tbsp` → `EL`, `gramm` → `g`).
+- **`parse_quantity(value: Any) -> float | None`** *(Z. 373)*
+  > Parst Zahlen, Dezimal-Strings (`1,5` / `1.5`) und Brüche (`1/2`, `1 1/2`) zu float.
+- **`format_quantity(value: float | None, *, decimal_comma: bool = True) -> str`** *(Z. 395)*
+  > Formatiert skalierte Mengen sauber ohne Floating-Point-Artefakte.
+- **`extract_base_servings(metadata: dict[str, Any]) -> float | None`** *(Z. 406)*
+  > Liest die Ausgangs-Portionenzahl aus Cooklang-Metadaten (`servings` / `portionen`).
+- **`scale_cooklang_recipe(data: dict[str, Any], *, target_servings: float | None = None, scale_factor: float | None = None, normalize_units: bool = True, source_name: str = '') -> dict[str, Any]`** *(Z. 447)*
+  > Skaliert ein Cooklang-JSON-Rezept auf Wunschportionen und vereinheitlicht Einheiten.
+- **`normalize_term(term: str) -> str`** *(Z. 526)*
+  > Normalisiert einen Zutatennamen für fehlertolerantes Alias-/Synonym-Matching.
+- **`enrich_cooklang_with_warenkunde(recipe: dict[str, Any], index: WarenkundeIndex | None) -> dict[str, Any]`** *(Z. 635)*
+  > Gleicht alle Zutaten gegen den Warenkunde-Index ab und hängt Treffer an.
+- **`list_import_templates(fmt: str, *, builtin_dir: Path | None = None, user_dir: Path | None = None) -> list[TemplateEntry]`** *(Z. 667)*
+  > Listet alle Jinja2-Templates für `'taxolang'` oder `'cooklang'` (User-Overrides gewinnen).
+- **`escape_djot_inline(value: Any) -> str`** *(Z. 692)*
+  > Escapet Djot-Steuerzeichen (z. B. '*' bei Rote-Liste-Status '*') in rohen Datenwerten.
+- **`render_import_template(fmt: str, template_name: str, context: dict[str, Any], *, builtin_dir: Path | None = None, user_dir: Path | None = None) -> str`** *(Z. 698)*
+  > Rendert den aufbereiteten JSON-Kontext per Jinja2 zu sauberem Djot.
 
 ---
 
@@ -321,6 +497,8 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`__init__(self, manager: PluginManager, plugin_id: str, category: str = 'Sonstiges')`**
 - **`window(self)`**
 - **`editor(self)`**
+- **`analyzer(self)`**
+  > Liefert den DocumentAnalyzer des Editors (oder None).
 - **`project(self)`**
 - **`current_doc(self)`**
 - **`theme(self)`**
@@ -403,7 +581,7 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`save_project_config(self, data: dict[str, Any]) -> bool`**
   > Speichert projektbezogene Plugin-Daten unter plugins.<plugin_id> in projekt.yaml.
 
-#### `class PluginManager` *(Z. 553)*
+#### `class PluginManager` *(Z. 558)*
 
 Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & Rechte.
 
@@ -524,7 +702,7 @@ Standard-Ablage:
 
 ### Klassen
 
-#### `class RegexHistoryEntry` *(dataclass)* *(Z. 51)*
+#### `class RegexHistoryEntry` *(dataclass)* *(Z. 55)*
 
 Ein automatisch gemerkter Such-/Ersetzungs-Eintrag im Verlauf.
 
@@ -532,7 +710,7 @@ Ein automatisch gemerkter Such-/Ersetzungs-Eintrag im Verlauf.
 - **`to_dict(self) -> dict[str, Any]`**
 - **`from_dict(cls, raw: Any) -> RegexHistoryEntry | None`**
 
-#### `class RegexFavorite` *(dataclass)* *(Z. 83)*
+#### `class RegexFavorite` *(dataclass)* *(Z. 87)*
 
 Ein benannter, dauerhaft gespeicherter Such-/Ersetzungs-Favorit.
 
@@ -540,7 +718,7 @@ Ein benannter, dauerhaft gespeicherter Such-/Ersetzungs-Favorit.
 - **`to_dict(self) -> dict[str, Any]`**
 - **`from_dict(cls, raw: Any) -> RegexFavorite | None`**
 
-#### `class RegexPatternStore` *(Z. 121)*
+#### `class RegexPatternStore` *(Z. 125)*
 
 Verwaltet Suchverlauf (max. 20) und benannte Regex-Favoriten als JSON.
 
@@ -573,7 +751,7 @@ Verwaltet Suchverlauf (max. 20) und benannte Regex-Favoriten als JSON.
 
 ### Klassen
 
-#### `class AppSettings` *(dataclass)* *(Z. 334)*
+#### `class AppSettings` *(dataclass)* *(Z. 336)*
 
 Globale Programmeinstellungen (gespeichert in settings.json).
 
@@ -597,35 +775,35 @@ Globale Programmeinstellungen (gespeichert in settings.json).
 
 ### Funktionen
 
-- **`normalize_export_defaults(raw: dict[str, Any] | None, *, partial: bool = False) -> dict[str, Any]`** *(Z. 45)*
+- **`normalize_export_defaults(raw: dict[str, Any] | None, *, partial: bool = False) -> dict[str, Any]`** *(Z. 47)*
   > Normalisiert und validiert ein Export-Defaults-Dictionary defensiv gegen fehlende
   > oder ungültige Werte.
   > - partial=False: liefert immer alle Schlüssel mit sicheren Fallbacks (für settings.json).
   > - partial=True: liefert nur explizit gesetzte, gültige Überschreibungen (für projekt.yaml).
-- **`get_app_base_dir() -> Path`** *(Z. 128)*
+- **`get_app_base_dir() -> Path`** *(Z. 130)*
   > Liefert das Programmverzeichnis – sowohl im Dev-Modus als auch unter Nuitka (--standalone).
-- **`get_user_data_dir() -> Path`** *(Z. 135)*
-  > Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\SchreibmaschinePY).
+- **`get_user_data_dir() -> Path`** *(Z. 137)*
+  > Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\<APP_NAME>).
   > Liegt eine Datei 'portable.flag' im Programmordner, wird portabel dort gespeichert.
-- **`get_default_documents_dir() -> Path`** *(Z. 150)*
+- **`get_default_documents_dir() -> Path`** *(Z. 152)*
   > Liefert den echten Dokumente-Ordner des Benutzers (auch bei verschobenen
   > Windows-Bibliotheken wie D:\Users\...\Dokumente oder OneDrive).
   > Fällt defensiv auf ~/Documents bzw. das Home-Verzeichnis zurück.
-- **`_is_working_executable(exe_path: str) -> bool`** *(Z. 204)*
+- **`_is_working_executable(exe_path: str) -> bool`** *(Z. 206)*
   > Prüft einmalig (gecacht), ob eine ausführbare Datei wirklich startet (--version -> Exit 0).
-- **`_iter_tool_candidates(tool_key: str) -> list[str]`** *(Z. 227)*
+- **`_iter_tool_candidates(tool_key: str) -> list[str]`** *(Z. 229)*
   > Sammelt alle möglichen Fundorte (kompletter PATH + typische Windows-Installationsordner).
-- **`detect_tool_path(tool_key: str) -> str`** *(Z. 272)*
+- **`detect_tool_path(tool_key: str) -> str`** *(Z. 274)*
   > Sucht externe Programme (Pandoc, Typst, LaTeX) und überspringt defekte Shims.
-- **`is_tool_available(path_str: str) -> bool`** *(Z. 280)*
+- **`is_tool_available(path_str: str) -> bool`** *(Z. 282)*
   > Prüft, ob ein konfigurierter Programmpfad existiert und tatsächlich ausführbar ist.
-- **`get_dict_dirs() -> list[Path]`** *(Z. 294)*
+- **`get_dict_dirs() -> list[Path]`** *(Z. 296)*
   > Liefert alle Suchordner für Hunspell-Wörterbücher (.dic/.aff):
   > zuerst das Benutzerverzeichnis (%APPDATA%\SchreibmaschinePY\dicts),
   > danach assets/dicts im Programmverzeichnis (Nuitka- & Portable-sicher).
-- **`list_installed_dicts(dicts_dir: Path | None = None) -> list[str]`** *(Z. 311)*
+- **`list_installed_dicts(dicts_dir: Path | None = None) -> list[str]`** *(Z. 313)*
   > Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) aus Benutzer- und App-Ordner auf.
-- **`_norm_path_key(path_str: str) -> str`** *(Z. 324)*
+- **`_norm_path_key(path_str: str) -> str`** *(Z. 326)*
   > Normalisiert einen Pfad für dublettenfreie Vergleiche (unter Windows case-insensitive).
 
 ---
@@ -787,7 +965,7 @@ Repräsentiert eine Djot- oder erweiterte Typst-Tabelle (inkl. verbundener Zelle
 
 ### Klassen
 
-#### `class Theme` *(dataclass)* *(Z. 64)*
+#### `class Theme` *(dataclass)* *(Z. 69)*
 
 - **Felder:** `key: str`, `name: str`, `desk_bg: str`, `paper_bg: str`, `paper_border: str`, `text_fg: str`, `dim_fg: str`, `marker_fg: str`, `heading_fg: str`, `footnote_fg: str`, `comment_fg: str`, `highlight_bg: str`, `sup_sub_fg: str`, `container_fg: str`, `code_fg: str`, `code_bg: str`, `selection_bg: str`, `toolbar_bg: str`, `toolbar_border: str`, `toolbar_fg: str`, `button_hover: str`, `button_checked: str`, `insert_fg: str`, `delete_fg: str`, `spellcheck_fg: str`, `nbsp_bg: str`, `thinspace_bg: str`, `ruler_tint: str`, `ribbon_accent: str`, `typebar_style: str`, `typebar_color: str`, `font_family: str`, `chassis_image: str`, `typebar_image: str`, `paper_texture: str`, `desk_texture: str`, `splash_image: str`, `sound_key: str`, `sound_bell: str`
 
@@ -797,23 +975,23 @@ Repräsentiert eine Djot- oder erweiterte Typst-Tabelle (inkl. verbundener Zelle
   > Nuitka- (--standalone) und dev-sicherer Projekt-/Programmordner.
 - **`get_builtin_themes_dir() -> Path`** *(Z. 18)*
 - **`get_user_themes_dir() -> Path`** *(Z. 22)*
-  > Schreibbares Benutzerverzeichnis für eigene Themes (%APPDATA%\SchreibmaschinePY\themes).
-- **`resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ('',)) -> Path | None`** *(Z. 33)*
+  > Schreibbares Benutzerverzeichnis für eigene Themes (%APPDATA%\<APP_NAME>\themes bzw. portable).
+- **`resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ('',)) -> Path | None`** *(Z. 38)*
   > Löst einen Dateinamen oder relativen Pfad aus einem Theme Nuitka-sicher auf.
   > Suchreihenfolge: absoluter Pfad -> Benutzer-Themes -> Projekt/assets/<subdir> -> Projektordner.
-- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 383)*
+- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 388)*
   > Erstellt ein Theme mit sicheren Fallbacks für fehlende oder leere Standardfelder.
-- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 411)*
+- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 416)*
   > Lädt Themes in der Reihenfolge:
   > 1. Eingebaute Themes
   > 2. Mitgelieferte .json-Themes aus assets/themes/
   > 3. Benutzer-Themes aus %APPDATA%\SchreibmaschinePY\themes\ (dürfen überschreiben)
-- **`sanitize_theme_key(name: str) -> str`** *(Z. 435)*
+- **`sanitize_theme_key(name: str) -> str`** *(Z. 440)*
   > Erzeugt aus einem Theme-Namen einen sicheren Dateinamen (ohne .json).
-- **`save_user_theme(theme: Theme) -> Path`** *(Z. 441)*
+- **`save_user_theme(theme: Theme) -> Path`** *(Z. 446)*
   > Speichert ein Theme als .json im schreibbaren Benutzer-Theme-Ordner.
-- **`is_user_theme(key: str) -> bool`** *(Z. 453)*
-- **`delete_user_theme(key: str) -> bool`** *(Z. 457)*
+- **`is_user_theme(key: str) -> bool`** *(Z. 458)*
+- **`delete_user_theme(key: str) -> bool`** *(Z. 462)*
   > Löscht eine Benutzer-Theme-Datei (eingebaute Themes bleiben erhalten).
 
 ---
@@ -863,6 +1041,48 @@ Prüft beim Tippen, ob ein Zeichen typografisch ersetzt werden soll.
 - **`process(self, typed_char: str, text_before: str) -> tuple[int, str] | None`**
   > Gibt (anzahl_zu_loeschender_zeichen, ersatztext) zurück
   > oder None, wenn das Zeichen normal getippt werden soll.
+
+---
+
+## `core/typst_bridge.py`
+
+Typst-zu-HTML-Brücke (`core/typst_bridge.py`) für Pandoc-Exporte (DOCX, ODT, ePub, HTML, ICML).
+
+Lokalisiert alle ```` ```=typst ````-Raw-Blöcke über `djot_core.parse_spans()`
+(mit Regex-Fallback, falls `djot_core` nicht geladen ist), ersetzt sie von
+hinten nach vorne (`reverse=True`) via `typst compile --features html --format html - -`
+in ```` ```=html ````-Blöcke (markiert mit `<!-- sm-typst-html -->`), sodass:
+- HTML & ePub sauberes HTML5 erhalten,
+- DOCX, ODT, ICML, LaTeX & Markdown über `assets/lua/djot_figures.lua` echte
+  native, weiterbearbeitbare Tabellen/Blöcke erhalten,
+- Fußnoten (`[^1]`) und BibTeX/CSL-Zitate (`[@key]`) im restlichen Djot-Text
+  vollständig intakt bleiben.
+
+Bei fehlendem `typst` oder einem Compile-Fehler greift defensiv der bestehende
+Offline-Fallback aus `core/tables.py` (`convert_typst_tables_for_fallback`).
+
+### Klassen
+
+#### `class TypstBridgeError(RuntimeError)` *(Z. 45)*
+
+Wird geworfen, wenn ein einzelner Typst-Block nicht nach HTML kompiliert werden konnte.
+
+
+### Funktionen
+
+- **`extract_html_body(full_html: str) -> str`** *(Z. 49)*
+  > Extrahiert den inneren `<body>`-Inhalt aus der Typst-HTML-Ausgabe.
+- **`compile_typst_snippet_to_html(snippet: str, *, typst_exe: str | None = None, root_dir: Path | None = None, timeout: int = 15) -> str`** *(Z. 55)*
+  > Kompiliert einen einzelnen Typst-Quellblock per `typst compile --features html --format html - -` zu HTML.
+- **`_find_typst_raw_blocks(djot_text: str) -> list[tuple[int, int, str]]`** *(Z. 100)*
+  > Findet alle `(start, end, inner_typst)`-Blöcke mit Python-Zeichen-Offsets.
+- **`preprocess_typst_blocks_to_html(djot_text: str, *, typst_exe: str | None = None, root_dir: Path | None = None, use_table_fallback: bool = True) -> str`** *(Z. 121)*
+  > Ersetzt ```` ```=typst ````-Blöcke rückwärts durch ```` ```=html ```` für Pandoc-Exporte.
+  >
+  > * Verwendet `djot_core.parse_spans()` und ersetzt von hinten nach vorne (`reverse=True`),
+  >   sodass alle Offsets stabil bleiben und Zitate/Fußnoten im Text unberührt bleiben.
+  > * Scheitert die Typst-Kompilierung (oder fehlt `typst`), bleibt der Block unberührt und
+  >   kann anschließend durch `convert_typst_tables_for_fallback()` aufgefangen werden.
 
 ---
 

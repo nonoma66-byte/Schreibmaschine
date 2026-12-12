@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v4.5.2.0` | **Module:** 22 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.0.0` | **Module:** 26 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -8,15 +8,18 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
 - [`ui/__init__.py`](#ui-init-py) (0 Z.)
 - [`ui/bib_dialog.py`](#uibib-dialogpy) (442 Z.)
+- [`ui/capsule_manager.py`](#uicapsule-managerpy) (741 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
-- [`ui/editor.py`](#uieditorpy) (1666 Z.)
-- [`ui/export_dialog.py`](#uiexport-dialogpy) (1884 Z.)
+- [`ui/editor.py`](#uieditorpy) (2116 Z.)
+- [`ui/export_dialog.py`](#uiexport-dialogpy) (1773 Z.)
+- [`ui/fach_import_dialog.py`](#uifach-import-dialogpy) (338 Z.) — Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
 - [`ui/help_dialogs.py`](#uihelp-dialogspy) (115 Z.)
-- [`ui/highlighter.py`](#uihighlighterpy) (692 Z.)
+- [`ui/highlighter.py`](#uihighlighterpy) (1150 Z.)
+- [`ui/hover_preview.py`](#uihover-previewpy) (562 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
 - [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
 - [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
-- [`ui/main_window.py`](#uimain-windowpy) (1827 Z.)
+- [`ui/main_window.py`](#uimain-windowpy) (1915 Z.)
 - [`ui/notes_panel.py`](#uinotes-panelpy) (292 Z.)
 - [`ui/plugin_dialog.py`](#uiplugin-dialogpy) (185 Z.)
 - [`ui/project_settings_panel.py`](#uiproject-settings-panelpy) (589 Z.)
@@ -26,7 +29,8 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/splash.py`](#uisplashpy) (248 Z.)
 - [`ui/table_dialog.py`](#uitable-dialogpy) (1237 Z.) — PySide6-Tabelleneditor für SchreibmaschinePY.
 - [`ui/timeline_dialog.py`](#uitimeline-dialogpy) (571 Z.)
-- [`ui/tools_panel.py`](#uitools-panelpy) (213 Z.)
+- [`ui/tools_panel.py`](#uitools-panelpy) (252 Z.)
+- [`ui/typst_params_widget.py`](#uitypst-params-widgetpy) (259 Z.) — Wiederverwendbares Qt-Formular-Widget für Typst-`@param`-Vorlagenfelder (`ui/typst_params_widget.py`).
 - [`ui/view_panel.py`](#uiview-panelpy) (188 Z.)
 
 ---
@@ -56,6 +60,65 @@ Durchsucht projektbezogene literatur.bib, legt Einträge an und fügt [@key] ein
 
 ---
 
+## `ui/capsule_manager.py`
+
+Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
+
+Klappt komplexe, mehrzeilige Djot-Blöcke (`raw_block` mit `=typst`, `::: bildreihe`)
+sowie alleinstehende Bildzeilen (`![Alt](pfad){...}`) rein optisch auf eine ruhige,
+Theme-konforme Kapsel-Zeile ein, ohne den zugrunde liegenden `.dj`-Plaintext jemals
+zu verändern (Artikel 1 der Verfassung).
+
+Funktionen:
+- Block-Folding via `QTextBlock.setVisible(False)` + sauberer Layout-Invalidierung
+- Auf-/Zuklappen einzelner Kapseln zum Rohtext-Bearbeiten (`Strg+Umschalt+K` oder Badge-Klick)
+- Globales Ein-/Ausschalten der Kapseln (`set_enabled`)
+- Pfeiltasten-Navigation überspringt eingeklappte Zeilen sauber
+- Atomares Löschen per Backspace/Entf in einem einzigen Undo-Schritt (`Strg+Z`)
+
+### Klassen
+
+#### `class CapsuleItem` *(dataclass)* *(Z. 50)*
+
+Repräsentiert eine einzelne Block- oder Bild-Kapsel im Editor.
+
+- **Felder:** `key: str`, `kind: str`, `start_pos: int`, `end_pos: int`, `start_block: int`, `end_block: int`, `label: str`, `subtitle: str`, `span: Any`, `folded: bool`
+- **`line_count(self) -> int`**
+- **`is_multiline(self) -> bool`**
+
+#### `class CapsuleManager(QObject)` *(Z. 73)*
+
+Verwaltet eingeklappte Djot-Kapseln für einen `TypewriterEditor` (`QTextEdit`).
+
+- **`__init__(self, editor, analyzer = None, parent: QObject | None = None)`**
+- **`enabled(self) -> bool`**
+- **`capsules(self) -> list[CapsuleItem]`**
+- **`set_enabled(self, enabled: bool) -> None`**
+- **`toggle_enabled(self) -> bool`**
+- **`set_analyzer(self, analyzer) -> None`**
+- **`rebuild_from_analyzer(self) -> None`**
+- **`rebuild(self, spans: list[Any]) -> None`**
+  > Berechnet alle Kapseln aus den aktuellen Spans und setzt die Block-Sichtbarkeit.
+- **`capsule_at_block(self, block_num: int) -> CapsuleItem | None`**
+- **`capsule_ending_before(self, block_num: int) -> CapsuleItem | None`**
+- **`capsule_at_point(self, viewport_pos: QPointF) -> CapsuleItem | None`**
+- **`toggle_capsule(self, cap: CapsuleItem) -> bool`**
+  > Schaltet eine einzelne Kapsel zwischen eingeklappt (True) und Quelltext (False) um.
+- **`toggle_at_cursor(self) -> bool | None`**
+  > Klappt die Kapsel an der aktuellen Cursor-Position auf oder zu (z. B. Strg+Umschalt+K).
+- **`handle_mouse_press(self, viewport_pos: QPointF) -> bool`**
+  > Behandelt Klick auf das `[▸ Quelltext]` / `[▾ Einklappen]`-Badge einer Kapsel.
+- **`delete_capsule_atomically(self, cap: CapsuleItem) -> bool`**
+  > Löscht den gesamten Quelltext-Span einer Kapsel in einem einzigen Undo-Schritt.
+- **`handle_key_press(self, event) -> bool`**
+  > Fängt Navigation & atomares Löschen rund um eingeklappte Kapseln ab.
+  >
+  > Gibt True zurück, wenn das Ereignis vollständig behandelt wurde.
+- **`paint_capsules(self, painter: QPainter, paper_left: float, paper_w: float) -> None`**
+  > Zeichnet eingeklappte Kapseln (und dezente Randlinien für aufgeklappte Blöcke).
+
+---
+
 ## `ui/command_palette.py`
 
 ### Klassen
@@ -79,11 +142,11 @@ Mauslose Befehlspalette (Strg+P) zum schnellen Auslösen aller App-Aktionen.
 
 ### Klassen
 
-#### `class TypebarStrike` *(dataclass)* *(Z. 71)*
+#### `class TypebarStrike` *(dataclass)* *(Z. 81)*
 
 - **Felder:** `char: str`, `start_x: float`, `start_y: float`, `target_x: float`, `target_y: float`, `created_at: float`, `duration_s: float`
 
-#### `class FixedTypewriterOverlay(QWidget)` *(Z. 81)*
+#### `class FixedTypewriterOverlay(QWidget)` *(Z. 91)*
 
 Fest in der App verankertes Mechanik-Overlay (V4: Caching, Stile & Plugin-Renderer).
 
@@ -105,7 +168,7 @@ Fest in der App verankertes Mechanik-Overlay (V4: Caching, Stile & Plugin-Render
 - **`_draw_image_strike(self, painter: QPainter, strike: TypebarStrike, extend: float, impact: float, alpha: float)`**
   > Dreht und skaliert eine senkrechte Typenhebel-Grafik (Kopf oben, Stange unten).
 
-#### `class TypewriterEditor(QTextEdit)` *(Z. 635)*
+#### `class TypewriterEditor(QTextEdit)` *(Z. 645)*
 
 Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik & Normseiten.
 
@@ -124,6 +187,17 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`set_typography_profile(self, profile: TypographyProfile)`**
 - **`set_page_profile(self, profile: PageProfile)`**
 - **`set_page_breaks_visible(self, enabled: bool)`**
+- **`set_capsules_enabled(self, enabled: bool)`**
+- **`toggle_capsules_enabled(self) -> bool`**
+- **`toggle_capsule_at_cursor(self) -> bool | None`**
+- **`set_plugin_manager(self, plugin_manager) -> None`**
+  > Injiziert den PluginManager für hover_providers & element_handlers (Artikel 5).
+- **`set_resource_resolvers(self, *, base_dirs_provider: Callable[[], list[Path]] | None = None, typst_exe_provider: Callable[[], str | None] | None = None) -> None`**
+- **`hide_hover_preview(self) -> None`**
+- **`trigger_hover_at(self, viewport_pos: QPointF, global_pos: QPoint | None = None) -> bool`**
+  > Zeigt die passende Hover-Vorschau an `viewport_pos` an. Gibt True bei Treffer zurück.
+- **`activate_element_at(self, viewport_pos: QPointF, *, capsule = None) -> bool`**
+  > Löst Plugin-Element-Handler oder eingebaute Aktionen für das Element an `viewport_pos` aus.
 - **`get_pagination_stats(self) -> PaginationStats`**
 - **`set_project_context(self, dict_path: Path, doc_paths: list[Path])`**
 - **`set_spellcheck_enabled(self, enabled: bool)`**
@@ -149,6 +223,10 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`_draw_page_breaks(self, painter: QPainter, paper_left: float, paper_w: float, vh: float)`**
   > Zeichnet optische Normseiten-/Brief-Trenner direkt auf das Papierblatt.
 - **`keyPressEvent(self, event)`**
+- **`mousePressEvent(self, event)`**
+- **`mouseDoubleClickEvent(self, event)`**
+- **`mouseMoveEvent(self, event)`**
+- **`leaveEvent(self, event)`**
 - **`wheelEvent(self, event)`**
 - **`contextMenuEvent(self, event)`**
 - **`add_context_menu_hook(self, hook_fn)`**
@@ -159,6 +237,16 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`set_typewriter_mode(self, enabled: bool)`**
 - **`set_focus_mode(self, enabled: bool)`**
 - **`wrap_selection(self, prefix: str, suffix: str | None = None)`**
+- **`smart_toggle_inline(self, kind: str, prefix: str, suffix: str | None = None) -> bool`**
+  > Schaltet eine Djot-Inline-Formatierung kontextsensitiv um (entpackt statt doppelt zu verschachteln).
+  >
+  > Gibt True zurück, wenn die Formatierung angewendet wurde, und False, wenn sie entfernt wurde.
+- **`smart_toggle_div(self, class_name: str = 'brief', *, wrap_current_line: bool = False) -> bool`**
+  > Schaltet einen Djot-Div-Container (::: klasse) kontextsensitiv um.
+  >
+  > Steht der Cursor bereits in einem passenden ::: klasse-Block, werden die
+  > umschließenden Rahmenzeilen sauber entfernt statt doppelt zu verschachteln.
+  > Gibt True zurück, wenn eingefügt/umschlossen wurde, und False, wenn entfernt wurde.
 - **`set_heading_level(self, level: int)`**
   > Setzt die aktuelle Zeile auf H1–H6 (erneutes Drücken entfernt die Überschrift wieder).
 - **`insert_div_block(self, class_name: str = 'brief')`**
@@ -168,7 +256,7 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`toggle_blockquote(self)`**
   > Setzt oder entfernt '>' am Zeilenanfang der markierten Zeilen.
 - **`insert_scene_break(self)`**
-  > Fügt eine saubere Djot-Trennlinie (Szenenwechsel) ein.
+  > Fügt eine saubere Djot-Trennlinie (Szenenwechsel) ein, ohne markierten Text zu löschen.
 - **`insert_definition_item(self)`**
   > Fügt eine Djot-Definitionsliste (: Begriff) ein.
 - **`insert_footnote(self)`**
@@ -179,7 +267,7 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 
 ### Klassen
 
-#### `class ExportDialog(QDialog)` *(Z. 120)*
+#### `class ExportDialog(QDialog)` *(Z. 122)*
 
 Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Quellen).
 
@@ -188,6 +276,27 @@ Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Q
   > Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor.
 - **`_handle_export_error(self, exc: ExportError) -> None`**
   > Zeigt Exportfehler verständlich an und bietet bei Typst-Fehlern einen Sprung ins Dokument.
+
+---
+
+## `ui/fach_import_dialog.py`
+
+Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang (.taxo) & Cooklang (.cook).
+
+Nutzt die einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) und rendert
+das Ergebnis über Jinja2-Templates aus `assets/import_templates/` (inkl. Benutzer-Overrides
+in `%APPDATA%\SchreibmaschinePY\import_templates\`) direkt zu sauberem Djot.
+
+### Klassen
+
+#### `class FachImportDialog(QDialog)` *(Z. 49)*
+
+Import-Dialog für strukturierte Fachdaten (.taxo / .cook) über JSON + Jinja2 -> Djot.
+
+- **`__init__(self, parent = None, *, initial_dir: Path | None = None)`**
+- **`current_format(self) -> str`**
+- **`generate_preview(self) -> bool`**
+  > Führt Extraktion, Aufbereitung und Jinja2-Rendering aus und füllt die Vorschau.
 
 ---
 
@@ -236,25 +345,34 @@ Kompakte Djot-Syntax- und Shortcut-Referenz (F1).
 
 ### Klassen
 
-#### `class DjotHighlighter(QSyntaxHighlighter)` *(Z. 40)*
+#### `class DjotHighlighter(QSyntaxHighlighter)` *(Z. 57)*
 
-Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
-- Minimiert Djot-Marker (#, *, _, ^, ~, {=}, {+}, {-}, {%}, Spans), Div-Rahmen (:::)
-  und rohe Export-Einsprengsel (```=typst ... ```) in inaktiven Zeilen.
-- Expandiert die aktive Cursor-Zeile (und den aktiven Roh-Block) automatisch auf volle Größe.
-- Stellt Inline-Fußnoten ([^1]) und Zitate ([@key]) in inaktiven Zeilen dezent hochgestellt dar.
-- Zeigt Feinsatz-Klassen (.sperren, .versalien, .kapitaelchen, .eng) direkt visuell an.
+Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Spec 005 Phase 2 / Block F1):
+- Nutzt bei angebundenem `DocumentAnalyzer` + `djot_core` die exakten `jotdown`-Spans
+  inkl. mehrzeiliger Formatierungen, präzisem Syntax-Concealing (Marker-Grenzen)
+  und effizientem Block-Diff-Rehighlighting.
+- Fällt ohne `djot_core` oder während eines laufenden Debounce-Tipps nahtlos auf
+  die bewährten Zeilen-Regex-Regeln zurück.
+- Erhält Feinsatz-Klassen (.sperren, .versalien, .kapitaelchen, .eng, .kein-umbruch),
+  hochgestellte Fußnoten & BibTeX-Zitate, Sonder-Leerzeichen und `spylls`-Rechtschreibung.
 
 - **`__init__(self, document, theme: Theme | None = None, base_font_size: int = 12, spellchecker = None)`**
 - **`_attach_to_editor(self, document)`**
   > Verbindet sich automatisch mit cursorPositionChanged des QTextEdit (falls vorhanden).
+- **`set_analyzer(self, analyzer) -> None`**
+  > Verbindet den Highlighter mit einem `DocumentAnalyzer` für AST-basiertes Highlighting.
+- **`uses_native_spans(self) -> bool`**
+- **`_block_signature(self, blk_pos: int, blk_end: int, spans: list[Any]) -> tuple`**
+  > Erzeugt eine kompakte, relative Signatur der Spans eines Blocks fürs Diff-Rehighlighting.
+- **`_refresh_changed_blocks(self) -> None`**
+  > Rehighlightet nach einem Analyzer-Update nur Blöcke mit veränderten Spans.
 - **`set_quiet_mode(self, enabled: bool)`**
   > Aktiviert oder deaktiviert die optische Beruhigung inaktiver Zeilen.
 - **`toggle_quiet_mode(self) -> bool`**
 - **`set_active_block(self, block_number: int)`**
   > Erlaubt explizites Nachführen der aktiven Zeile (falls kein Editor-Parent existiert).
 - **`_find_raw_block_range(self, block_num: int) -> tuple[int, int] | None`**
-  > Ermittelt Anfangs- und Endzeile eines ```=typst ... ```-Blocks, falls block_num darin liegt.
+  > Ermittelt Anfangs- und Endzeile eines ```=typst ... ```- oder Frontmatter-Blocks.
 - **`set_theme(self, theme: Theme)`**
 - **`apply_theme(self, theme: Theme)`**
 - **`refresh_font_scale(self)`**
@@ -263,12 +381,75 @@ Theme-fähiges Djot-Highlighting mit optischer Beruhigung (Block F1):
 - **`set_spellcheck_enabled(self, enabled: bool)`**
 - **`set_default_language(self, lang: str)`**
 - **`set_show_special_spaces(self, enabled: bool)`**
+- **`_merge_range_format(self, start: int, length: int, extra_fmt: QTextCharFormat) -> None`**
+  > Mischt ein Format in einen Zeilenbereich, ohne bestehende Attribute (z. B. Fett + Kursiv) zu löschen.
+- **`_clip_to_block(self, start: int, end: int, blk_pos: int, blk_len: int) -> tuple[int, int]`**
+  > Projiziert Dokument-Offsets auf lokale Block-Indizes `[0..blk_len]`.
 - **`highlightBlock(self, text: str)`**
+- **`_highlight_block_legacy(self, text: str) -> None`**
+  > Bewährter Zeilen-Regex-Pfad als 100 %-Fallback (ohne djot_core oder während Debounce).
 
 ### Funktionen
 
-- **`_blend_color(fg_hex: str, bg_hex: str, toward_bg: float) -> QColor`** *(Z. 24)*
+- **`_blend_color(fg_hex: str, bg_hex: str, toward_bg: float) -> QColor`** *(Z. 41)*
   > Mischt eine Vordergrundfarbe sanft in Richtung Papierfarbe (funktioniert in hellen & dunklen Themes).
+
+---
+
+## `ui/hover_preview.py`
+
+Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
+
+Ermöglicht interaktives Papier im `TypewriterEditor` auf Basis von `DocumentAnalyzer`-Spans
+und erfüllt damit gemeinsam Spec 005 (Etappe 3.2) und Spec 004 (AP 1):
+- Erkennt Djot-Elemente an Cursor-/Mausposition (`raw_block`, `table`, `image`, `image_row`,
+  `footnote`, `citation`).
+- Rendert Typst-Snippets asynchron über `typst compile --format svg` (SHA-256-Cache,
+  `CREATE_NO_WINDOW`, `QSvgRenderer`).
+- Zeigt Bild-Thumbnails, Fußnotentexte, BibTeX-Kurzinfos und beliebige Plugin-Hover-Provider
+  in einem fokusschonenden, Theme-konformen Popup an.
+
+### Klassen
+
+#### `class TypstSvgPreviewCache(QObject)` *(Z. 247)*
+
+Asynchroner, SHA-256-gecachter SVG-Renderer für Typst-Snippets (`typst compile --format svg`).
+
+- **`__init__(self, *, typst_exe_resolver: Callable[[], str | None] | None = None, templates_dir: Path | None = None, max_entries: int = 64, parent: QObject | None = None)`**
+- **`hash_snippet(snippet: str) -> str`**
+- **`get_cached(self, snippet: str) -> bytes | None`**
+- **`compile_sync(self, snippet: str, *, root_dir: Path | None = None) -> bytes`**
+  > Kompiliert ein Typst-Snippet synchron zu SVG-Bytes (nutzbar für Tests & Worker).
+- **`request_svg(self, snippet: str, *, root_dir: Path | None = None) -> tuple[str, bytes | None]`**
+  > Liefert `(hash_key, cached_svg_or_None)` und startet bei Cache-Miss einen Hintergrund-Build.
+
+#### `class HoverPreviewPopup(QFrame)` *(Z. 363)*
+
+Fokusschonendes, Theme-konformes Hover-Popup für SVGs, Thumbnails & HTML-Tooltips.
+
+- **`__init__(self, parent = None, theme: Theme | None = None)`**
+- **`pending_svg_key(self) -> str | None`**
+- **`apply_theme(self, theme: Theme) -> None`**
+- **`show_html(self, html_text: str, global_pos: QPoint, *, title: str = '', hint: str = '') -> None`**
+- **`show_image_file(self, img_path: Path, global_pos: QPoint, *, title: str = '', hint: str = '') -> bool`**
+- **`show_svg_loading(self, svg_key: str, global_pos: QPoint, *, title: str = '', hint: str = '') -> None`**
+- **`render_svg_bytes(self, svg_bytes: bytes) -> QPixmap | None`**
+- **`show_svg(self, svg_bytes: bytes, global_pos: QPoint, *, title: str = '', hint: str = '') -> bool`**
+- **`update_pending_svg(self, svg_key: str, svg_bytes: bytes) -> bool`**
+- **`update_pending_error(self, svg_key: str, error_msg: str) -> None`**
+
+### Funktionen
+
+- **`find_footnote_definition_text(full_text: str, label: str) -> str | None`** *(Z. 56)*
+  > Sucht den Definitionstext für eine Fußnote `[^label]: ...` im aktuellen Dokument.
+- **`find_footnote_definition_pos(full_text: str, label: str) -> int | None`** *(Z. 71)*
+  > Liefert den Zeichen-Offset der Fußnoten-Definition `[^label]:` (für Strg+Klick-Sprung).
+- **`detect_element_at(editor, pos: int, *, capsule = None) -> tuple[str, dict[str, Any]] | None`** *(Z. 79)*
+  > Erkennt das interaktive Djot-Element an einer Dokument-Position (UTF-16) oder Kapsel.
+  >
+  > Gibt `(element_type, info_dict)` zurück oder `None`.
+- **`resolve_image_file(url: str, base_dirs: list[Path] | None = None) -> Path | None`** *(Z. 227)*
+  > Löst einen relativen oder absoluten Bildpfad sicher lokal auf.
 
 ---
 
@@ -310,9 +491,13 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 
 ### Klassen
 
-#### `class MainWindow(QMainWindow)` *(Z. 65)*
+#### `class MainWindow(QMainWindow)` *(Z. 66)*
 
 - **`__init__(self, on_status = None, settings: AppSettings | None = None, themes: dict[str, Theme] | None = None)`**
+- **`_on_editor_element_activated(self, element_type: str, info: dict)`**
+  > Standard-Handler für interaktive Djot-Elemente (Tabellen-Kapseln & Raw-Blöcke).
+- **`_on_cursor_context_changed(self, spans: list)`**
+  > Reicht den aktuellen Djot-Span-Kontext am Cursor an ToolsPanel und Plugins weiter.
 - **`_rebuild_recent_menus(self)`**
   > Aktualisiert die Untermenüs 'Zuletzt geöffnete Dateien' & 'Zuletzt geöffnete Projekte'.
 - **`register_view_mode(self, mode_id: str, label: str, widget, on_activate = None)`**
@@ -345,6 +530,8 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 - **`save_milestone(self)`**
 - **`open_lexicon_tab(self)`**
 - **`open_timeline_dialog(self)`**
+- **`open_fach_import_dialog(self)`**
+  > Öffnet den JSON-Fach-Import-Dialog für TaxoLang (.taxo) & Cooklang (.cook).
 - **`open_import_dialog(self)`**
 - **`open_bib_dialog(self)`**
 - **`open_export_dialog(self)`**
@@ -571,8 +758,48 @@ Arbeitsfenster für die Projekt-Zeitschiene (Liste + Spuren-Matrix + Kapitelspru
 Rechter Tab 'Schreiben': Reiner Werkzeugkasten für Djot-Formatierung, Blöcke, Sprache & Glyphen.
 
 - **`__init__(self, parent = None)`**
+- **`update_active_context(self, spans: list) -> None`**
+  > Spiegelt die am Cursor aktiven Djot-Spans live auf die Format-Buttons wider.
 - **`set_language_tags(self, tags: list[str])`**
 - **`apply_theme(self, theme: Theme)`**
+
+---
+
+## `ui/typst_params_widget.py`
+
+Wiederverwendbares Qt-Formular-Widget für Typst-`@param`-Vorlagenfelder (`ui/typst_params_widget.py`).
+
+Vollständig entkoppelt von Buch- und Projektlogik — direkt wiederverwendbar in
+SchreibmaschinePY, Kochmaschine (Etiketten-/Rezeptdruck) und TaxoLang-Editor (Steckbriefe).
+
+API (Spec 004, AP 2):
+- `load_template(path_or_source, *, metadata=None, initial_values=None) -> list[TypstParam]`
+- `get_values() -> dict[str, str]`
+- `set_values(values: dict[str, Any]) -> None`
+- `reset_defaults(*, metadata=None) -> None`
+- `has_params() -> bool`
+- Signal `valuesChanged(dict)`
+
+### Klassen
+
+#### `class TypstParamsWidget(QWidget)` *(Z. 42)*
+
+Generiert aus Typst-`@param`-Kommentaren automatisch ein gruppiertes Qt-Formular.
+
+- **`__init__(self, parent: QWidget | None = None)`**
+- **`params(self) -> list[TypstParam]`**
+- **`param_widgets(self) -> dict[str, tuple[TypstParam, QWidget]]`**
+- **`has_params(self) -> bool`**
+- **`clear(self) -> None`**
+- **`load_template(self, path_or_source: Path | str, *, metadata: dict[str, str] | None = None, initial_values: dict[str, Any] | None = None) -> list[TypstParam]`**
+  > Lädt `@param`-Felder aus einer `.typ`-Datei oder direktem Typst-Quelltext.
+- **`read_widget_value(param: TypstParam, widget: QWidget) -> str`**
+- **`get_values(self) -> dict[str, str]`**
+  > Liefert alle Parameterwerte als Typst-`sys.inputs`-taugliches `dict[str, str]`.
+- **`set_values(self, values: dict[str, Any]) -> None`**
+  > Setzt Parameterwerte programmatisch ohne mehrfache Signal-Schleifen.
+- **`reset_defaults(self, *, metadata: dict[str, str] | None = None) -> None`**
+  > Setzt alle geladenen Felder auf ihre Standard-/Metadaten-Werte zurück.
 
 ---
 

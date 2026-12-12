@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v4.5.2.0` | **Module:** 14 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.0.0` | **Module:** 14 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
@@ -25,12 +25,12 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
 ## Inhaltsverzeichnis
 
-- [`plugins/bib_editor.py`](#pluginsbib-editorpy) (768 Z.) — BibTeX-Editor
-- [`plugins/bilder.py`](#pluginsbilderpy) (1189 Z.) — Bilder & Bildlayouts
+- [`plugins/bib_editor.py`](#pluginsbib-editorpy) (858 Z.) — BibTeX-Editor
+- [`plugins/bilder.py`](#pluginsbilderpy) (1230 Z.) — Bilder & Bildlayouts
 - [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
 - [`plugins/chassis_picker.py`](#pluginschassis-pickerpy) (282 Z.) — Chassis-Auswahl & Tester
 - [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (291 Z.) — Typenrad / Daisy Wheel
-- [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1106 Z.) — Feinsatz & Typografie
+- [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1192 Z.) — Feinsatz & Typografie
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
 - [`plugins/handbuch.py`](#pluginshandbuchpy) (968 Z.) — Programm-Handbuch
 - [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (771 Z.) — Jahrbuch & Sammelband
@@ -46,28 +46,28 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
 ### Klassen
 
-#### `class BibRecord` *(dataclass)* *(Z. 59)*
+#### `class BibRecord` *(dataclass)* *(Z. 63)*
 
 - **Felder:** `entry_type: str`, `key: str`, `fields: dict[str, str]`, `start: int`, `end: int`
 
-#### `class BibEditorDialog(QDialog)` *(Z. 210)*
+#### `class BibEditorDialog(QDialog)` *(Z. 214)*
 
 Vollständiger Editor zum Durchsuchen, Bearbeiten, Bereinigen und Löschen von literatur.bib-Einträgen.
 
-- **`__init__(self, bib_path: Path | None, parent = None) -> None`**
+- **`__init__(self, bib_path: Path | None, parent = None, theme: Theme | None = None) -> None`**
 - **`closeEvent(self, event) -> None`**
 
 ### Funktionen
 
-- **`_find_entry_end(text: str, open_brace_pos: int) -> int`** *(Z. 67)*
+- **`_find_entry_end(text: str, open_brace_pos: int) -> int`** *(Z. 71)*
   > Findet die schließende '}' eines BibTeX-Eintrags unter Berücksichtigung von Verschachtelung & Quotes.
-- **`_parse_fields_preserving_braces(body: str) -> dict[str, str]`** *(Z. 88)*
+- **`_parse_fields_preserving_braces(body: str) -> dict[str, str]`** *(Z. 92)*
   > Parst BibTeX-Felder und entfernt nur die äußeren Begrenzer ({...} oder "...").
-- **`load_bib_records(bib_path: Path) -> list[BibRecord]`** *(Z. 150)*
+- **`load_bib_records(bib_path: Path) -> list[BibRecord]`** *(Z. 154)*
   > Liest alle BibTeX-Einträge inklusive ihrer exakten Zeichen-Offsets in der Datei.
-- **`format_bib_record(entry_type: str, key: str, fields: dict[str, str]) -> str`** *(Z. 179)*
+- **`format_bib_record(entry_type: str, key: str, fields: dict[str, str]) -> str`** *(Z. 183)*
   > Formatiert einen BibTeX-Eintrag sauber mit stabiler Feldreihenfolge.
-- **`register(ctx) -> None`** *(Z. 761)*
+- **`register(ctx) -> None`** *(Z. 843)*
 
 ---
 
@@ -164,7 +164,7 @@ Nicht-modaler Live-Tester für Typenwerk-Chassis-Bilder.
 
 ### Klassen
 
-#### `class _FeinsatzConfigDialog(QDialog)` *(Z. 645)*
+#### `class _FeinsatzConfigDialog(QDialog)` *(Z. 726)*
 
 - **`__init__(self, ctx, parent = None)`**
 
@@ -173,11 +173,14 @@ Nicht-modaler Live-Tester für Typenwerk-Chassis-Bilder.
 - **`toggle_inline_class_in_text(full_text: str, sel_start: int, sel_end: int, css_class: str) -> tuple[int, int, str, int, int]`** *(Z. 301)*
   > Reine Logik zum Ein-/Auswickeln von [...]{.<css_class>}.
   > Liefert (replace_start, replace_end, new_text, new_cursor_start, new_cursor_end).
-- **`_insert_empty_div(ctx, css_class: str, label: str) -> None`** *(Z. 413)*
+- **`_insert_empty_div(ctx, css_class: str, label: str) -> None`** *(Z. 473)*
   > Fügt einen freistehenden Struktur-Div (z. B. ::: leerzeile) sauber zwischen Absätzen ein.
-- **`_attach_tools_panel_section(ctx, on_insert_shy, on_insert_nbsp, on_insert_nnbsp, on_toggle_shy, on_toggle_quiet, on_open_settings)`** *(Z. 449)*
+  >
+  > Ist Text markiert, wird er nicht überschrieben — der Block rutscht stattdessen
+  > DAU-sicher direkt unter den markierten Absatz.
+- **`_attach_tools_panel_section(ctx, on_insert_shy, on_insert_nbsp, on_insert_nnbsp, on_toggle_shy, on_toggle_quiet, on_open_settings)`** *(Z. 516)*
   > Hängt einen einklappbaren Feinsatz-Block direkt in ui/tools_panel.py ein.
-- **`register(ctx) -> None`** *(Z. 809)*
+- **`register(ctx) -> None`** *(Z. 890)*
 
 ---
 

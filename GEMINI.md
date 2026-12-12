@@ -1,6 +1,6 @@
 # GEMINI.md — Arbeitsanweisung für SchreibmaschinePY
 
-Dieses Repository enthält **SchreibmaschinePY** (aktueller Stand: v4.5.0, Plugin-API v2.1), einen ablenkungsarmen **Djot-Editor** und eine modulare Buch-, Schreib- und Briefwerkstatt auf Basis von Python, PySide6, Pandoc und Typst.
+Dieses Repository enthält **SchreibmaschinePY** (aktueller Stand: v5.0.0.0, Plugin-API v2.1), einen ablenkungsarmen **Djot-Editor** und eine modulare Buch-, Schreib- und Briefwerkstatt auf Basis von Python, PySide6, Pandoc und Typst.
 
 > **Wichtig:** Lies vor jeder Architektur- oder Code-Änderung die Projekt-Verfassung in `.specify/memory/constitution.md`. Sie hat Vorrang vor Ad-hoc-Lösungen.
 
