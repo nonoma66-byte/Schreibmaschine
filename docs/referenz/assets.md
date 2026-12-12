@@ -370,7 +370,7 @@ Unterstützt ein- und mehrzeilige Tabellenköpfe (table.header), verbundene Zell
 
 | Unterordner | Anzahl Dateien | Beispiele |
 | :--- | ---: | :--- |
-| `assets/bin/` | 2 | `cook2json.exe`, `README.txt` |
+| `assets/bin/` | 3 | `cook2json.exe`, `README.txt`, `taxolang.exe` |
 | `assets/chassis/` | 9 | `daisywheel_chassis.jpg`, `daisywheel_chassis.png`, `krimi_chassis.jpg`, `krimi_chassis.png`, `scifi_chassis.jpg`, … (+4) |
 | `assets/csl/` | 4 | `deutsche-sprache.csl`, `deutsches-archaologisches-institut-romisch-germanische-kommission-author-date.csl`, `stadtarchiv.csl`, `stadtarchiv_lang.csl` |
 | `assets/dicts/` | 8 | `de_DE.aff`, `de_DE.dic`, `en_GB.aff`, `en_GB.dic`, `fr_FR.aff`, … (+3) |

@@ -124,6 +124,34 @@ if (-not $SkipNuitka) {
     Write-Host "[2/4] Nuitka-Build übersprungen (-SkipNuitka)." -ForegroundColor Yellow
 }
 
+# Externe MIT-CLI-Binaries (cook2json.exe, taxolang.exe) explizit in dist\assets\bin kopieren,
+# da Nuitka .exe-Dateien bei --include-data-dir standardmäßig herausfiltert.
+$DistBinDir = Join-Path $ProjectRoot "build_nuitka\main.dist\assets\bin"
+if (Test-Path $AssetsBinDir) {
+    New-Item -ItemType Directory -Force -Path $DistBinDir | Out-Null
+    $copiedBins = 0
+    Get-ChildItem -Path $AssetsBinDir -File -ErrorAction SilentlyContinue | Where-Object {
+        $_.Extension -ieq ".exe"
+    } | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination $DistBinDir -Force
+        Write-Host "MIT-Binary in Build übernommen: assets\bin\$($_.Name)" -ForegroundColor Green
+        $copiedBins++
+    }
+    if ($copiedBins -eq 0) {
+        Write-Warning "Keine .exe-Binaries in $AssetsBinDir gefunden."
+    }
+}
+
+# Private lokale Profildateien aus der Build-Ausgabe entfernen (Datenschutz)
+$DistAssetsDir = Join-Path $ProjectRoot "build_nuitka\main.dist\assets"
+foreach ($privFile in @("sender_profiles.json", "footer_profiles.json", "settings.json")) {
+    $privPath = Join-Path $DistAssetsDir $privFile
+    if (Test-Path $privPath) {
+        Remove-Item -Path $privPath -Force
+        Write-Host "Private Datei aus Build entfernt: assets\$privFile" -ForegroundColor Yellow
+    }
+}
+
 # Wörterbuch- und Thesaurus-Dateien aus der Build-Ausgabe entfernen (Ordner assets\dicts bleibt bestehen)
 $DistDicts = Join-Path $ProjectRoot "build_nuitka\main.dist\assets\dicts"
 if (Test-Path $DistDicts) {
