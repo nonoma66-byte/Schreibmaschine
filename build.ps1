@@ -94,6 +94,15 @@ if (-not $SkipNuitka) {
         "--output-filename=SchreibmaschinePY.exe"
     )
 
+    # Optional: natives TaxoLang-PyO3-Modul mit in den Standalone-Build aufnehmen, falls installiert
+    uv run python -c "import taxolang" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $nuitkaArgs += "--include-package=taxolang"
+        Write-Host "Natives Modul erkannt und eingebunden: taxolang" -ForegroundColor Green
+    } else {
+        Write-Host "Hinweis: Python-Modul 'taxolang' nicht installiert – Build nutzt CLI-Fallback (assets\bin\taxolang.exe)." -ForegroundColor Yellow
+    }
+
     if (Test-Path "assets\app.ico") {
         $nuitkaArgs += "--windows-icon-from-ico=assets\app.ico"
     }

@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v5.0.0.0` | **Module:** 14 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.1.0` | **Module:** 14 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 

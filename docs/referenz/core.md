@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v5.0.0.0` | **Module:** 24 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.1.0` | **Module:** 25 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
@@ -14,7 +14,7 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/document_analyzer.py`](#coredocument-analyzerpy) (324 Z.) — Zentrale Editor-Analyse-Schicht (`DocumentAnalyzer`) für SchreibmaschinePY.
 - [`core/exporter.py`](#coreexporterpy) (1488 Z.)
 - [`core/i18n.py`](#corei18npy) (93 Z.)
-- [`core/import_pipeline.py`](#coreimport-pipelinepy) (734 Z.) — Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
+- [`core/import_pipeline.py`](#coreimport-pipelinepy) (1319 Z.) — Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`core/lexicon.py`](#corelexiconpy) (261 Z.)
 - [`core/pagination.py`](#corepaginationpy) (83 Z.)
 - [`core/plugins.py`](#corepluginspy) (1015 Z.)
@@ -24,6 +24,7 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/sound.py`](#coresoundpy) (113 Z.)
 - [`core/spellchecker.py`](#corespellcheckerpy) (197 Z.)
 - [`core/tables.py`](#coretablespy) (1966 Z.) — Reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Schicht für Tabellen
+- [`core/taxolang_engine.py`](#coretaxolang-enginepy) (585 Z.) — TaxoLang-Engine (`core/taxolang_engine.py`) für TaxoLang v0.2.0.
 - [`core/themes.py`](#corethemespy) (468 Z.)
 - [`core/timeline.py`](#coretimelinepy) (236 Z.)
 - [`core/typography.py`](#coretypographypy) (96 Z.)
@@ -360,55 +361,77 @@ Architektur (Spec 005, Phase 4):
 
 ### Klassen
 
-#### `class ImportPipelineError(RuntimeError)` *(Z. 46)*
+#### `class ImportPipelineError(RuntimeError)` *(Z. 95)*
 
 Fehler bei der JSON-Extraktion, Aufbereitung oder dem Template-Rendering.
 
 
-#### `class TemplateEntry` *(dataclass)* *(Z. 51)*
+#### `class TemplateEntry` *(dataclass)* *(Z. 100)*
 
 - **Felder:** `name: str`, `path: Path`, `is_user_override: bool`
 
-#### `class WarenkundeIndex` *(Z. 543)*
+#### `class WarenkundeIndex` *(Z. 1089)*
 
 Schneller Synonym-/Alias-Index aus TaxoLang-Warenkunde-JSON-Daten.
 
 - **`__init__(self, entries: list[dict[str, Any]] | None = None)`**
 - **`add_entry(self, entry: dict[str, Any]) -> None`**
 - **`from_json_file(cls, json_path: Path) -> 'WarenkundeIndex'`**
+- **`from_taxolang_source(cls, source_path: Path, *, profile_spec: str | Path | None = None, binary_path: Path | None = None, force_cli: bool = False) -> 'WarenkundeIndex'`**
+  > Lädt den Warenkunde-Index aus einer JSON-Datei oder direkt aus einem TaxoLang-Ordner.
 - **`match(self, ingredient_name: str) -> dict[str, Any] | None`**
 
 ### Funktionen
 
-- **`get_user_bin_dir() -> Path`** *(Z. 57)*
-- **`get_user_import_templates_dir() -> Path`** *(Z. 61)*
-- **`resolve_import_binary(tool_key: str) -> Path | None`** *(Z. 68)*
+- **`get_user_bin_dir() -> Path`** *(Z. 106)*
+- **`get_user_import_templates_dir() -> Path`** *(Z. 110)*
+- **`resolve_import_binary(tool_key: str) -> Path | None`** *(Z. 117)*
   > Sucht das passende MIT-CLI-Binary für `'taxolang'` oder `'cooklang'`.
-- **`extract_taxolang_json(taxo_path: Path, *, profile_path: Path | None = None, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 139)*
-  > Parst eine `.taxo`-Datei über `taxolang.exe` / `taxo.exe` und liefert das JSON-Dict.
-- **`extract_cooklang_json(cook_path: Path, *, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 166)*
+- **`extract_taxolang_json(taxo_path: Path, *, profile_path: Path | None = None, profile_spec: str | Path | None = None, binary_path: Path | None = None, force_cli: bool = False) -> dict[str, Any]`** *(Z. 184)*
+  > Parst eine `.taxo`-, `.taxo.list`- oder `.taxo.inv`-Datei (PyO3 bevorzugt, CLI-Fallback).
+- **`extract_taxolang_collection(folder_path: Path, *, profile_spec: str | Path | None = None, binary_path: Path | None = None, force_cli: bool = False) -> dict[str, Any]`** *(Z. 205)*
+  > Parst einen kompletten TaxoLang-Sammlungsordner rekursiv (`{"profile": ..., "documents": [...]}`).
+- **`extract_taxolang_tree(folder_path: Path, *, profile_spec: str | Path | None = None, binary_path: Path | None = None, force_cli: bool = False) -> dict[str, Any]`** *(Z. 224)*
+  > Erzeugt den redundanzfreien Stammbaum-Graph (`roots`, `nodes`, `cycles`) eines Ordners.
+- **`extract_taxolang_mermaid(folder_path: Path, *, profile_spec: str | Path | None = None, binary_path: Path | None = None, force_cli: bool = False) -> str`** *(Z. 243)*
+  > Rendert den Stammbaum eines Ordners als Mermaid-Flussdiagramm (`flowchart TD`).
+- **`check_taxolang_directory(folder_path: Path, *, profile_spec: str | Path | None = None, binary_path: Path | None = None, force_cli: bool = False) -> dict[str, Any]`** *(Z. 262)*
+  > Validiert einen TaxoLang-Sammlungsordner inkl. `.taxo.list` und `.taxo.inv`.
+- **`extract_cooklang_json(cook_path: Path, *, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 281)*
   > Parst eine `.cook`-Datei über `cook2json.exe` und liefert das JSON-Dict.
-- **`prepare_taxolang_context(data: dict[str, Any], *, source_name: str = '') -> dict[str, Any]`** *(Z. 218)*
+- **`is_taxolang_list_data(data: Any) -> bool`** *(Z. 434)*
+  > Prüft, ob ein TaxoLang-JSON ein Nebenformat (`.taxo.list` oder `.taxo.inv`) ist.
+- **`prepare_taxolang_list_context(data: dict[str, Any], *, source_name: str = '') -> dict[str, Any]`** *(Z. 439)*
+  > Bereitet ein `.taxo.list`- oder `.taxo.inv`-JSON für Djot-Jinja2-Templates auf.
+- **`prepare_taxolang_context(data: dict[str, Any], *, source_name: str = '') -> dict[str, Any]`** *(Z. 589)*
   > Bereitet rohes TaxoLang-JSON komfortabel für Djot-Jinja2-Templates auf.
-- **`normalize_unit(unit: str | None) -> str`** *(Z. 365)*
+- **`render_tree_djot_list(tree_graph: dict[str, Any] | None, *, doc_titles: dict[str, str] | None = None) -> list[str]`** *(Z. 668)*
+  > Wandelt einen TaxoLang-Graph (`roots`, `nodes`, `cycles`) in eine verschachtelte Djot-Liste um.
+- **`prepare_taxolang_collection_context(collection_data: dict[str, Any], *, source_name: str = '', tree_graph: dict[str, Any] | None = None, mermaid: str = '', sort_mode: str = 'alpha', tree_overview: str = 'none', check_report: dict[str, Any] | None = None) -> dict[str, Any]`** *(Z. 719)*
+  > Bereitet ein TaxoLang-Sammlungs-JSON (`taxo parse <ordner>`) für Sammlungs-Vorlagen auf.
+- **`suggest_taxolang_template(source_path: Path, *, data: dict[str, Any] | None = None, profile_spec: str | Path | None = None, available_templates: list[str] | None = None) -> str`** *(Z. 807)*
+  > Empfiehlt eine passende Jinja2-Importvorlage anhand von Quelle, JSON-Typ und Profil.
+- **`normalize_unit(unit: str | None) -> str`** *(Z. 911)*
   > Vereinheitlicht gängige Koch-Einheiten (z. B. `tbsp` → `EL`, `gramm` → `g`).
-- **`parse_quantity(value: Any) -> float | None`** *(Z. 373)*
+- **`parse_quantity(value: Any) -> float | None`** *(Z. 919)*
   > Parst Zahlen, Dezimal-Strings (`1,5` / `1.5`) und Brüche (`1/2`, `1 1/2`) zu float.
-- **`format_quantity(value: float | None, *, decimal_comma: bool = True) -> str`** *(Z. 395)*
+- **`format_quantity(value: float | None, *, decimal_comma: bool = True) -> str`** *(Z. 941)*
   > Formatiert skalierte Mengen sauber ohne Floating-Point-Artefakte.
-- **`extract_base_servings(metadata: dict[str, Any]) -> float | None`** *(Z. 406)*
+- **`extract_base_servings(metadata: dict[str, Any]) -> float | None`** *(Z. 952)*
   > Liest die Ausgangs-Portionenzahl aus Cooklang-Metadaten (`servings` / `portionen`).
-- **`scale_cooklang_recipe(data: dict[str, Any], *, target_servings: float | None = None, scale_factor: float | None = None, normalize_units: bool = True, source_name: str = '') -> dict[str, Any]`** *(Z. 447)*
+- **`scale_cooklang_recipe(data: dict[str, Any], *, target_servings: float | None = None, scale_factor: float | None = None, normalize_units: bool = True, source_name: str = '') -> dict[str, Any]`** *(Z. 993)*
   > Skaliert ein Cooklang-JSON-Rezept auf Wunschportionen und vereinheitlicht Einheiten.
-- **`normalize_term(term: str) -> str`** *(Z. 526)*
+- **`normalize_term(term: str) -> str`** *(Z. 1072)*
   > Normalisiert einen Zutatennamen für fehlertolerantes Alias-/Synonym-Matching.
-- **`enrich_cooklang_with_warenkunde(recipe: dict[str, Any], index: WarenkundeIndex | None) -> dict[str, Any]`** *(Z. 635)*
+- **`enrich_cooklang_with_warenkunde(recipe: dict[str, Any], index: WarenkundeIndex | None) -> dict[str, Any]`** *(Z. 1212)*
   > Gleicht alle Zutaten gegen den Warenkunde-Index ab und hängt Treffer an.
-- **`list_import_templates(fmt: str, *, builtin_dir: Path | None = None, user_dir: Path | None = None) -> list[TemplateEntry]`** *(Z. 667)*
+- **`list_import_templates(fmt: str, *, builtin_dir: Path | None = None, user_dir: Path | None = None) -> list[TemplateEntry]`** *(Z. 1244)*
   > Listet alle Jinja2-Templates für `'taxolang'` oder `'cooklang'` (User-Overrides gewinnen).
-- **`escape_djot_inline(value: Any) -> str`** *(Z. 692)*
+- **`escape_djot_inline(value: Any) -> str`** *(Z. 1269)*
   > Escapet Djot-Steuerzeichen (z. B. '*' bei Rote-Liste-Status '*') in rohen Datenwerten.
-- **`render_import_template(fmt: str, template_name: str, context: dict[str, Any], *, builtin_dir: Path | None = None, user_dir: Path | None = None) -> str`** *(Z. 698)*
+- **`escape_djot_table_cell(value: Any) -> str`** *(Z. 1275)*
+  > Escapet Djot-Steuerzeichen inkl. Pipe (`|`) und Zeilenumbrüche für Djot-Tabellenzellen.
+- **`render_import_template(fmt: str, template_name: str, context: dict[str, Any], *, builtin_dir: Path | None = None, user_dir: Path | None = None) -> str`** *(Z. 1282)*
   > Rendert den aufbereiteten JSON-Kontext per Jinja2 zu sauberem Djot.
 
 ---
@@ -961,6 +984,60 @@ Repräsentiert eine Djot- oder erweiterte Typst-Tabelle (inkl. verbundener Zelle
   > Extrahiert alle Tabellen aus einer .docx-Datei inkl. gridSpan, vMerge und tblHeader.
 - **`extract_odt_tables(path: Path) -> list[DjotTableData]`** *(Z. 1855)*
   > Extrahiert alle Tabellen aus einer .odt-Datei inkl. verbundener Zellen & Kopfzeilen.
+
+---
+
+## `core/taxolang_engine.py`
+
+TaxoLang-Engine (`core/taxolang_engine.py`) für TaxoLang v0.2.0.
+
+Kapselt das optionale native Rust/PyO3-Modul `taxolang` (bevorzugt, kein
+Subprozess-Overhead) mit vollständigem, transparentem Fallback auf das
+MIT-CLI-Binary `taxolang.exe` / `taxo.exe` (Verfassung Artikel 3).
+
+Alle Funktionen liefern unabhängig vom Backend identische Python-Datenstrukturen
+(`dict`, `list`, `str`) und werfen bei Problemen `TaxoLangError`.
+
+### Klassen
+
+#### `class TaxoLangError(RuntimeError)` *(Z. 60)*
+
+Fehler bei TaxoLang-Parsing, Stammbaum-Erzeugung, Profil-Auflösung oder Check.
+
+
+#### `class TaxoBackendInfo` *(dataclass)* *(Z. 65)*
+
+- **Felder:** `mode: str`, `version: str`, `detail: str`, `binary_path: Path | None`, `is_v02_capable: bool`
+
+### Funktionen
+
+- **`is_native_available() -> bool`** *(Z. 73)*
+  > Gibt `True` zurück, wenn das native PyO3-Modul `taxolang` geladen ist.
+- **`resolve_taxolang_binary() -> Path | None`** *(Z. 90)*
+  > Sucht das MIT-CLI-Binary `taxolang.exe` / `taxo.exe` Nuitka-sicher.
+- **`get_backend_info(*, force_cli: bool = False, binary_path: Path | None = None) -> TaxoBackendInfo`** *(Z. 137)*
+  > Ermittelt das aktive TaxoLang-Backend (natives PyO3-Modul bevorzugt, sonst CLI).
+- **`builtin_profiles(*, force_cli: bool = False, binary_path: Path | None = None) -> list[dict[str, str]]`** *(Z. 260)*
+  > Liefert alle eingebetteten TaxoLang-Standardprofile (`key`, `description`).
+- **`get_builtin_profile(name: str, *, force_cli: bool = False, binary_path: Path | None = None) -> str`** *(Z. 300)*
+  > Liefert den TOML-Quelltext eines eingebetteten Standardprofils (`biologie`, `warenkunde`, …).
+- **`resolve_profile_spec(profile_spec: str | Path | None, *, force_cli: bool = False, binary_path: Path | None = None) -> Iterator[Path | None]`** *(Z. 326)*
+  > Löst eine Profilangabe in einen konkreten `.profile.toml`-Pfad (oder `None` für Auto-Kaskade) auf.
+  >
+  > Unterstützt:
+  > - `None` / `""` / `"auto"` → `None` (TaxoLang-5-Stufen-Kaskade)
+  > - `"builtin:<name>"` → schreibt das eingebettete Profil temporär als `.profile.toml` aus
+  > - Pfad (`Path` oder Dateipfad-String) → prüft Existenz und liefert aufgelösten Pfad
+- **`parse_file(path: Path, *, profile_spec: str | Path | None = None, force_cli: bool = False, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 372)*
+  > Parst eine einzelne `.taxo`-, `.taxo.list`- oder `.taxo.inv`-Datei.
+- **`parse_directory(path: Path, *, profile_spec: str | Path | None = None, force_cli: bool = False, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 408)*
+  > Parst einen Sammlungsordner rekursiv und liefert `{"profile": ..., "documents": [...]}`.
+- **`build_tree(path: Path, *, profile_spec: str | Path | None = None, force_cli: bool = False, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 441)*
+  > Liefert den redundanzfreien Stammbaum-Graph (`roots`, `nodes`, `cycles`) eines Ordners.
+- **`render_tree_mermaid(path: Path, *, profile_spec: str | Path | None = None, force_cli: bool = False, binary_path: Path | None = None) -> str`** *(Z. 474)*
+  > Rendert den Stammbaum eines Ordners als Mermaid-Flussdiagramm (`flowchart TD`).
+- **`check_directory(path: Path, *, profile_spec: str | Path | None = None, force_cli: bool = False, binary_path: Path | None = None) -> dict[str, Any]`** *(Z. 555)*
+  > Validiert einen Sammlungsordner inkl. `.taxo.list` und `.taxo.inv`.
 
 ---
 

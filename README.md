@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-5.0.0.0-blue)
+![Version](https://img.shields.io/badge/Version-5.0.1.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,16 +33,15 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v5.0.0.0)
+## ✨ Highlights & Funktionen (Stand v5.0.1.0)
 
 <!-- AUTO:RECENT:START -->
-### 🆕 Neu in v5.0.0.0 (2026-12-12)
-* **Native Djot-Parser-Engine (`djot_core`, Rust/PyO3 + `jotdown`):** Lokale, MIT-lizenzierte Rust-Erweiterung (`djot_core/`, eingebunden über `pyproject.toml`/`uv` und Nuitka) mit O(N)-Unicode- & Qt-UTF-16-Offsets, YAML-Frontmatter-Erkennung und 100 % sicherem Graceful Fallback (`core/djot_engine.py`).
-* **Hybrid-WYSIWYG & Live-Kontext (`core/document_analyzer.py`, `ui/editor.py`, `ui/tools_panel.py`, `plugins/feinsatz.py`):** Entprellter `DocumentAnalyzer` (120 ms, `contentsChange`-Schutz), live mitlaufende Format-Buttons, benutzerfreundliche, fehlerverzeihende Smart-Toggles (Entpacken statt Doppelverschachtelung, exklusiver Ausrichtungswechsel `links`/`zentriert`/`rechts`, Erhalt markierten Textes bei Strukturblöcken) sowie AST-gestütztes Syntax-Highlighting mit präzisem Syntax-Concealing & Block-Diff-Rehighlighting (`ui/highlighter.py`, `core/djot_parser.py`).
-* **Block-Kapseln & Interaktives Papier (`ui/capsule_manager.py`, `ui/hover_preview.py`):** Theme-konformes Folding für mehrzeilige `=typst`-Blöcke, `::: bildreihe` und Einzelbilder (Aufklappen via `[▸ Quelltext]` / `Strg+Umschalt+K`, überspringende Pfeiltasten-Navigation, atomares Löschen in einem Undo-Schritt), asynchrone gecachte Typst-SVG-Hover-Vorschauen (`QSvgRenderer`), Bild-Thumbnails, Fußnoten-/BibTeX-Tooltips sowie scharfgeschaltete Plugin-API-v2.1-Hooks (`hover_providers` & `element_handlers` für Tabellen, Bilder, BibTeX).
-* **Typst-HTML-Brücke, DOCX-Export & ausgelagerte Lua-Filter (`core/typst_bridge.py`, `assets/lua/`):** Alle 5 Pandoc-Lua-Filter sauber nach `assets/lua/` ausgelagert; neuer `typst compile --features html --format html`-Pre-Processor übersetzt `=typst`-Blöcke rückwärts für weiterbearbeitbare Word- (`.docx`), ODT-, ePub-, HTML- und ICML-Exporte (mit Offline-Fallback über `core/tables.py`); neues Exportziel **DOCX (Microsoft Word)**.
-* **Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`, `ui/fach_import_dialog.py`, `tools/cook2json/`):** Fachdaten-Import für **TaxoLang (`.taxo`)** und **Cooklang (`.cook`)** über externe MIT-Binaries (`taxolang.exe`/`taxo.exe`, neues Rust-CLI `cook2json.exe`), Cooklang-Portionsskalierung, Einheiten-Normalisierung, Warenkunde-Synonym-/Alias-Abgleich und Jinja2-Templates in `assets/import_templates/` (mit Benutzer-Overrides in AppData und `| djot`-Escaping).
-* **Ökosystem-Baukasten (Spec 004 komplett):** Zentrales `APP_NAME` (inkl. Portable-Support für `themes/`), eigenständiges wiederverwendbares `ui/typst_params_widget.py` sowie Theme-Anpassung für `plugins/bib_editor.py` und `ui/fach_import_dialog.py`.
+### 🆕 Neu in v5.0.1.0 (2026-12-13)
+* **Fach-Import für TaxoLang v0.2.0 (Spec 006):** Neues Hybrid-Backend (`core/taxolang_engine.py`) mit bevorzugtem nativem **Rust/PyO3-Modul `taxolang`** (`uv sync --extra taxolang`, automatisch im Nuitka-Build gebündelt) und vollständigem Graceful Fallback auf das aktualisierte CLI-Binary `taxolang.exe` (v0.2.0).
+* **Sammlungs-Import, Stammbaum & Qualitätsprüfung:** Der Fach-Import-Dialog (`ui/fach_import_dialog.py`) unterstützt nun neben Einzeldateien komplette **TaxoLang-Sammlungsordner** (alphabetische oder zyklensichere, duplikatfreie hierarchische Sortierung über `parent:`/`parents:`, optionale verschachtelte Djot-Gliederungsliste oder ```` ```mermaid ````-Übersicht über `sammlung.dj.j2` sowie nicht-blockierende Sammlungsprüfung `taxo check` mit Detail-Ansicht).
+* **Nebenformate `.taxo.list` & `.taxo.inv` + Profil-Komfort:** Automatische Erkennung und Aufbereitung von Listen- und Inventardateien (Checkboxen `[x]`/`[ ]`, Inventar-IDs, Stückzahlen, eingerückte Notizen) über die neuen Vorlagen `liste.dj.j2` und `inventar.dj.j2`, eingebettete Standardprofile direkt im Profil-Dropdown und automatische Vorlagen-Empfehlung.
+* **Verlustfreie Aufbereitung & Warenkunde-Ordner:** Korrektur der Aufbereitung von `&`-Beziehungstypen (`relation_type`), `#`-Einheiten (`unit`), strukturierten `> `-Notizblöcken sowie aufgelösten Medien (optionaler kompakter Abschnitt *Abbildungen & Bildnachweise* in `botanik.dj.j2`/`warenkunde.dj.j2`); `WarenkundeIndex` versteht nun auch TaxoLang-Sammlungs-JSONs (`"documents"`) und akzeptiert im Cooklang-Import direkt einen **TaxoLang-Warenkunde-Ordner** ohne manuellen JSON-Zwischenschritt.
+* **Plugin-API v2.1 Erweiterung (Kapseln & `div:<klasse>`):** Plugins können eigene faltbare Block-Kapseln über `register_capsule_provider` registrieren sowie gezielt `div:<klasse>`-Element-Handler und Hover-Provider einklinken (`core/plugins.py`, `ui/capsule_manager.py`, `ui/editor.py`, `ui/hover_preview.py`).
 <!-- AUTO:RECENT:END -->
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
@@ -62,11 +61,12 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Ghostwriter:** Ruhige, projektbezogene Wortvervollständigung als blasser Geistertext (Übernahme per `Tab`).
 * **Lektorats-Panel:** Verwaltung von unsichtbaren Notizen (`{% Kommentar %}`), Einfügungen (`{+neu+}`) und Streichungen (`{-alt-}`) mit direktem Annehmen/Verwerfen sowie Web-Nachschlagen (Duden, Wiktionary, Wikipedia).
 
-### 🖨️ Professioneller Export & Import (Pandoc & Typst)
-* **Buch- & Dokument-Export mit zweistufigen Vorgaben:** Buch-PDF (Typst), ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown — mit getrennten globalen Export-Standardwerten (`settings.json`) und Projekt-Überschreibungen (`projekt.yaml`). Online-Bilder (`http`/`https`) werden vor dem Typst-Lauf automatisch lokal zwischengespeichert (inkl. Offline-Fallback).
+### 🖨️ Professioneller Export & Import (Pandoc, Typst & Fach-Import)
+* **Buch- & Dokument-Export mit zweistufigen Vorgaben:** Buch-PDF (Typst), **DOCX (Microsoft Word)**, ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown — mit getrennten globalen Export-Standardwerten (`settings.json`) und Projekt-Überschreibungen (`projekt.yaml`), Typst-zu-HTML-Brücke für weiterbearbeitbare Tabellen sowie automatischem Offline-Caching von Online-Bildern (`http`/`https`).
 * **Dynamischer Typst-`@param`-Rückkanal:** `.typ`-Vorlagen können eigene `sys.inputs`-Stellschrauben deklarativ im Kopfbereich beschreiben (z. B. `buch_artikel_a4.typ`), die der Export-Dialog automatisch als passende Bedienelemente einblendet.
 * **DIN-5008-Geschäftsbrief:** Editierbare Typst-Briefvorlagen inkl. rechter Info-Spalte, Brief-Metadaten im Projektbaum sowie speicherbaren Absender- und 1–3-spaltigen Fußzeilen-Profilen.
 * **Quellen & Literaturverzeichnis:** Projektbezogene `.bib`-Verwaltung und automatisches Zitieren über Pandoc `--citeproc` inkl. Lua-Filter für Djot-Zitate.
+* **Fachdaten-Import (TaxoLang v0.2.0 & Cooklang):** Einheitliche JSON- & Jinja2-Pipeline für **TaxoLang** (`.taxo`, `.taxo.list`, `.taxo.inv` sowie ganze Sammlungsordner inkl. Stammbaum-Sortierung, Djot-/Mermaid-Übersicht und Sammlungs-Prüfung über natives PyO3-Modul `taxolang` mit CLI-Fallback) und **Cooklang** (`.cook`, inkl. Portionsskalierung, Einheiten-Normalisierung und Warenkunde-Synonym-Abgleich direkt gegen JSON oder TaxoLang-Ordner).
 * **Import & Bereinigung:** Import von `.docx`, `.odt`, `.html` und `.md` nach Djot sowie *„Bereinigt als Djot einfügen“* aus der Zwischenablage (`Strg+Umschalt+V`).
 
 ### 🧩 Modulares Plugin-System (API v2.1)
@@ -102,7 +102,7 @@ Jedes Plugin ist eine eigenständige `.py`-Datei im Ordner `plugins/` mit option
 | **Editor & Text** | `get_text()`, `get_selection()`, `insert_text()`, `replace_selection()`, `set_highlights(ranges, color)`, `clear_highlights()`, `add_completer_words(words)` | Text lesen/einfügen, farbige Markierungen setzen und den Ghostwriter füttern |
 | **Menü, UI & Ansichten** | `add_command(...)`, `get_all_commands()`, `add_context_menu_hook(fn)`, `add_panel_tab(side, widget, title)`, `add_panel_button(panel, label, cb)`, `add_status_widget(widget)`, `register_view_mode(...)`, `switch_view_mode(id)`, `show_status(msg)` | Befehle (Menü, `Strg+P`, Shortcut), Kontextmenü, Seitenpanel-Tabs/-Buttons, Statusleisten-Widgets & eigene Ansichten im `QStackedWidget` |
 | **Themes & Mechanik** | `register_theme(theme)`, `register_typebar_renderer(style, draw_fn)` | Eigene Themes und 60-FPS-Typenhebel-/Effekt-Renderer |
-| **Interaktives Papier** | `register_element_handler(type, fn)`, `register_hover_provider(type, fn)` | Kontext-Handler und Hover-Tooltips für Djot-Elemente (`image`, `citation`, `footnote`, …) |
+| **Interaktives Papier** | `register_element_handler(type, fn)`, `register_hover_provider(type, fn)`, `register_capsule_provider(fn)` | Kontext-Handler, Hover-Tooltips und eigene faltbare Block-Kapseln für Djot-Elemente (`image`, `citation`, `footnote`, `div:<klasse>`, …) |
 | **Export, Import & Bib** | `register_export_preprocessor(fn, priority=50)`, `register_import_postprocessor(fn, priority=50)`, `register_metadata_schema(id, title, fields)`, `add_bib_entry(type, key, fields)` | Vor-/Nachbearbeitung in `core/exporter.py` (inkl. `ExportOptions.extra_typst_files`, `extra_css`, `extra_lua_filters`), Metadaten-Schemas und dublettensicheres Schreiben in `literatur.bib` |
 | **Events & Lebenszyklus** | `ctx.on(event, cb)`, `ctx.on_unload(cb)` | Events: `on_project_opened`, `on_document_opened`, `on_document_saved`, `on_text_changed_debounced`, `on_export_options`, `on_after_export`, `on_theme_changed` + sauberes Aufräumen beim Neuladen/Beenden |
 | **Threads & Config** | `run_background(fn, on_done, on_error)`, `load_config()` / `save_config()`, `load_project_config()` / `save_project_config()` | Zentraler `QThread`-Helfer sowie globale (JSON in `%APPDATA%`/Portable) und projektbezogene (`projekt.yaml`) Einstellungen |
@@ -142,8 +142,11 @@ Voraussetzung ist **Python 3.14** (empfohlen über [uv](https://docs.astral.sh/u
 git clone https://github.com/nonoma66-byte/SchreibmaschinePY.git
 cd SchreibmaschinePY
 
-# Abhängigkeiten installieren (PySide6, PyYAML, spylls)
-uv pip install -r requirements.txt
+# Abhängigkeiten installieren (inkl. nativem djot_core)
+uv sync
+
+# Optional mit lokalen TaxoLang-PyO3-Bindings (sofern ../TaxoLang vorhanden)
+uv sync --extra taxolang
 
 # Anwendung starten
 uv run python main.py

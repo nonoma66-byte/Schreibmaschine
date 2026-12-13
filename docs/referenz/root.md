@@ -1,6 +1,6 @@
 # Code-Referenz: Einstieg & Werkzeuge (`root` / `tools/`)
 
-> **Version:** `v5.0.0.0` | **Module:** 3 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.1.0` | **Module:** 3 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Startskripte im Projektstamm sowie Entwickler-Werkzeuge unter `tools/`.
 

@@ -16,6 +16,10 @@ _{{ scientific_name | djot }}_{% if meta.author %} {{ meta.author | djot }}{% en
 {% if meta.parent %}
 - *Übergeordnet:* {{ meta.parent | djot }}
 {% endif %}
+{% if meta.parents %}
+- *Eltern:* {% for p in meta.parents %}{{ p | djot }}{% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
 {% if meta.status %}
 - *Status:* {% for k, v in meta.status.items() %}{{ k.replace("_", " ") | upper }}: {{ v | djot }}{% if not loop.last %}, {% endif %}{% endfor %}
 
@@ -27,13 +31,36 @@ _{{ scientific_name | djot }}_{% if meta.author %} {{ meta.author | djot }}{% en
 
 :::
 {% for sec in sections %}
+{% if sec.title %}
 
 ### {{ sec.title | djot }}
+{% endif %}
+{% if sec.rendered_blocks is defined %}
+{% for blk in sec.rendered_blocks %}
+{% if blk.type == "note" %}
+
+> {{ blk.text }}
+{% else %}
+
+{{ blk.text }}
+{% endif %}
+{% endfor %}
+{% else %}
 {% for para in sec.paragraphs %}
 
 {{ para }}
 {% endfor %}
+{% endif %}
 {% endfor %}
+{% if media is defined and media %}
+
+### Abbildungen & Bildnachweise
+
+{% for m in media %}
+- `{{ m.file_name }}`{% if m.caption %}: {{ m.caption | djot }}{% endif %}{% if m.credit_line %} _({{ m.credit_line | djot }})_{% endif %}
+
+{% endfor %}
+{% endif %}
 {% if meta.sources %}
 
 ### Quellen

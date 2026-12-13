@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v5.0.0.0` | **Module:** 26 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.0.1.0` | **Module:** 26 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -12,7 +12,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
 - [`ui/editor.py`](#uieditorpy) (2148 Z.)
 - [`ui/export_dialog.py`](#uiexport-dialogpy) (1773 Z.)
-- [`ui/fach_import_dialog.py`](#uifach-import-dialogpy) (338 Z.) — Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang (.taxo) & Cooklang (.cook).
+- [`ui/fach_import_dialog.py`](#uifach-import-dialogpy) (625 Z.) — Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang v0.2.0 & Cooklang (.cook).
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
 - [`ui/help_dialogs.py`](#uihelp-dialogspy) (115 Z.)
 - [`ui/highlighter.py`](#uihighlighterpy) (1150 Z.)
@@ -283,17 +283,19 @@ Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Q
 
 ## `ui/fach_import_dialog.py`
 
-Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang (.taxo) & Cooklang (.cook).
+Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang v0.2.0 & Cooklang (.cook).
 
-Nutzt die einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) und rendert
-das Ergebnis über Jinja2-Templates aus `assets/import_templates/` (inkl. Benutzer-Overrides
-in `%APPDATA%\SchreibmaschinePY\import_templates\`) direkt zu sauberem Djot.
+Nutzt die einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) und die
+TaxoLang-Engine (`core/taxolang_engine.py`, PyO3 bevorzugt mit CLI-Fallback) und
+rendert Einzeldateien (`.taxo`, `.taxo.list`, `.taxo.inv`), ganze Sammlungsordner
+sowie `.cook`-Rezepte über Jinja2-Templates aus `assets/import_templates/` direkt
+zu sauberem Djot.
 
 ### Klassen
 
-#### `class FachImportDialog(QDialog)` *(Z. 49)*
+#### `class FachImportDialog(QDialog)` *(Z. 61)*
 
-Import-Dialog für strukturierte Fachdaten (.taxo / .cook) über JSON + Jinja2 -> Djot.
+Import-Dialog für strukturierte Fachdaten (TaxoLang / Cooklang → Djot).
 
 - **`__init__(self, parent = None, *, initial_dir: Path | None = None)`**
 - **`current_format(self) -> str`**

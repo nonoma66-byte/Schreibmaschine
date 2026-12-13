@@ -51,7 +51,6 @@ settings.json
 assets/settings.json
 assets/sender_profiles.json
 assets/footer_profiles.json
-build_nuitka/
 dist_installer/
 export/
 tests/

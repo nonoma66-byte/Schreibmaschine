@@ -1,0 +1,103 @@
+# {{ title | djot }}
+
+_{% if profile %}Profil: {{ profile | djot }} · {% endif %}{{ entry_count }} Einträge{% if sort_mode == "tree" %} (hierarchisch gegliedert){% else %} (alphabetisch sortiert){% endif %}_
+{% if tree_overview == "djot" and tree_djot_lines %}
+
+## Systematische Übersicht
+
+{% for line in tree_djot_lines %}
+{{ line }}
+{% endfor %}
+{% elif tree_overview == "mermaid" and mermaid %}
+
+## Systematische Übersicht
+
+```mermaid
+{{ mermaid }}
+```
+{% endif %}
+{% for entry in entries %}
+
+## {{ entry.title | djot }}
+{% if entry.scientific_name %}
+
+_{{ entry.scientific_name | djot }}_{% if entry.meta.author %} {{ entry.meta.author | djot }}{% endif %}{% if entry.meta.year %} ({{ entry.meta.year }}){% endif %}
+{% endif %}
+{% set has_box = entry.meta.family or entry.meta.rank or entry.meta.kind or entry.meta.origin or entry.meta.parent or entry.meta.parents or entry.meta.status or entry.aliases %}
+{% if has_box %}
+
+::: steckbrief
+
+{% if entry.meta.family %}
+- *Familie:* {{ entry.meta.family | djot }}
+{% endif %}
+{% if entry.meta.rank %}
+- *Rang:* {{ entry.meta.rank | djot }}
+{% endif %}
+{% if entry.meta.kind %}
+- *Kategorie:* {{ entry.meta.kind | djot }}
+{% endif %}
+{% if entry.meta.origin %}
+- *Herkunft:* {{ entry.meta.origin | djot }}
+{% endif %}
+{% if entry.meta.parent %}
+- *Übergeordnet:* {{ entry.meta.parent | djot }}
+{% endif %}
+{% if entry.meta.parents %}
+- *Eltern / Basis:* {% for p in entry.meta.parents %}{{ p | djot }}{% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
+{% if entry.meta.status %}
+- *Status:* {% for k, v in entry.meta.status.items() %}{{ k.replace("_", " ") | upper }}: {{ v | djot }}{% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
+{% if entry.aliases %}
+- *Namen / Synonyme:* {% for a in entry.aliases %}{{ a.label | djot }}{% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
+
+:::
+{% endif %}
+{% for sec in entry.sections %}
+{% if sec.title %}
+
+### {{ sec.title | djot }}
+{% endif %}
+{% for blk in sec.rendered_blocks %}
+{% if blk.type == "note" %}
+
+> {{ blk.text }}
+{% else %}
+
+{{ blk.text }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% if entry.meta.nutrition_per_100g %}
+
+### Nährwerte (pro 100 g)
+
+| Nährstoff | Wert |
+|---|---:|
+{% for k, v in entry.meta.nutrition_per_100g.items() %}
+| {{ k | djot_cell }} | {{ v | djot_cell }} |
+{% endfor %}
+{% endif %}
+{% if entry.media %}
+
+### Abbildungen & Bildnachweise
+
+{% for m in entry.media %}
+- `{{ m.file_name }}`{% if m.caption %}: {{ m.caption | djot }}{% endif %}{% if m.credit_line %} _({{ m.credit_line | djot }})_{% endif %}
+
+{% endfor %}
+{% endif %}
+{% if entry.meta.sources %}
+
+### Quellen
+
+{% for src in entry.meta.sources %}
+- {{ src | djot }}
+{% endfor %}
+{% endif %}
+{% endfor %}

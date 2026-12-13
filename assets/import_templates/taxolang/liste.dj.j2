@@ -1,0 +1,37 @@
+## {{ title | djot }}
+{% set meta_parts = [] %}
+{% if meta.date %}{% set _ = meta_parts.append("Datum: " ~ meta.date) %}{% endif %}
+{% if meta.location %}{% set _ = meta_parts.append("Ort: " ~ meta.location) %}{% endif %}
+{% if meta.author %}{% set _ = meta_parts.append("Autor: " ~ meta.author) %}{% endif %}
+{% if meta_parts %}
+
+_{{ meta_parts | join(" · ") | djot }}_
+{% endif %}
+{% if stats is defined and stats.total_items %}
+
+{% if stats.has_checkboxes %}
+_Umfang: {{ stats.total_items }} Einträge ({{ stats.checked_items }} erledigt, {{ stats.open_items }} offen)_
+{% else %}
+_Umfang: {{ stats.total_items }} Einträge_
+{% endif %}
+{% endif %}
+{% for sec in sections %}
+{% if sec.title %}
+
+### {{ sec.title | djot }}
+{% endif %}
+{% for note in sec.notes %}
+
+> {{ note }}
+{% endfor %}
+{% if sec["items"] %}
+
+{% for item in sec["items"] %}
+- {% if item.checked is sameas true %}[x] {% elif item.checked is sameas false %}[ ] {% endif %}{% if item.id %}`{{ item.id }}` {% endif %}{% if item.quantity_display %}{{ item.quantity_display }}× {% endif %}{{ item.text }}
+{% for inote in item.notes %}
+
+  > {{ inote }}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% endfor %}

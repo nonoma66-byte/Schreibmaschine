@@ -1,0 +1,34 @@
+## {{ title | djot }}
+{% set meta_parts = [] %}
+{% if meta.date %}{% set _ = meta_parts.append("Stand: " ~ meta.date) %}{% endif %}
+{% if meta.location %}{% set _ = meta_parts.append("Lagerort: " ~ meta.location) %}{% endif %}
+{% if meta.author %}{% set _ = meta_parts.append("Bearbeiter: " ~ meta.author) %}{% endif %}
+{% if meta_parts %}
+
+_{{ meta_parts | join(" · ") | djot }}_
+{% endif %}
+{% if stats is defined and stats.total_items %}
+
+_Bestand: {{ stats.total_items }} Posten{% if stats.has_checkboxes %} ({{ stats.checked_items }} geprüft/erledigt, {{ stats.open_items }} offen){% endif %}_
+{% endif %}
+{% for sec in sections %}
+{% if sec.title %}
+
+### {{ sec.title | djot }}
+{% endif %}
+{% for note in sec.notes %}
+
+> {{ note }}
+{% endfor %}
+{% if sec["items"] %}
+
+| ID | Menge | Eintrag | Status / Hinweise |
+|---|---:|---|---|
+{% for item in sec["items"] %}
+{% set hint_parts = [] %}
+{% if item.checked is sameas true %}{% set _ = hint_parts.append("erledigt") %}{% elif item.checked is sameas false %}{% set _ = hint_parts.append("offen") %}{% endif %}
+{% for inote in item.notes %}{% set _ = hint_parts.append(inote) %}{% endfor %}
+| {{ (item.id or "–") | djot_cell }} | {{ (item.quantity_display ~ "×") if item.quantity_display else "–" }} | {{ item.text | djot_cell }} | {{ (hint_parts | join("; ") if hint_parts else "–") | djot_cell }} |
+{% endfor %}
+{% endif %}
+{% endfor %}

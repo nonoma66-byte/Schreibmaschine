@@ -16,6 +16,10 @@ _Botanisch:_ _{{ scientific_name | djot }}_{% if meta.family %} ({{ meta.family 
 {% if meta.parent %}
 - *Gruppe:* {{ meta.parent | djot }}
 {% endif %}
+{% if meta.parents %}
+- *Bestandteile / Basis:* {% for p in meta.parents %}{{ p | djot }}{% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endif %}
 {% if aliases %}
 - *Auch bekannt als:* {% for a in aliases %}{{ a.label | djot }}{% if not loop.last %}, {% endif %}{% endfor %}
 
@@ -23,12 +27,26 @@ _Botanisch:_ _{{ scientific_name | djot }}_{% if meta.family %} ({{ meta.family 
 
 :::
 {% for sec in sections %}
+{% if sec.title %}
 
 ### {{ sec.title | djot }}
+{% endif %}
+{% if sec.rendered_blocks is defined %}
+{% for blk in sec.rendered_blocks %}
+{% if blk.type == "note" %}
+
+> {{ blk.text }}
+{% else %}
+
+{{ blk.text }}
+{% endif %}
+{% endfor %}
+{% else %}
 {% for para in sec.paragraphs %}
 
 {{ para }}
 {% endfor %}
+{% endif %}
 {% endfor %}
 {% if meta.nutrition_per_100g %}
 
@@ -37,6 +55,15 @@ _Botanisch:_ _{{ scientific_name | djot }}_{% if meta.family %} ({{ meta.family 
 | Nährstoff | Wert |
 |---|---:|
 {% for k, v in meta.nutrition_per_100g.items() %}
-| {{ k | djot }} | {{ v | djot }} |
+| {{ k | djot_cell }} | {{ v | djot_cell }} |
+{% endfor %}
+{% endif %}
+{% if media is defined and media %}
+
+### Abbildungen & Bildnachweise
+
+{% for m in media %}
+- `{{ m.file_name }}`{% if m.caption %}: {{ m.caption | djot }}{% endif %}{% if m.credit_line %} _({{ m.credit_line | djot }})_{% endif %}
+
 {% endfor %}
 {% endif %}

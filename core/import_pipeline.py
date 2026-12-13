@@ -27,9 +27,58 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from jinja2 import ChoiceLoader, Environment, FileSystemLoader, StrictUndefined
+from jinja2 import ChoiceLoader, Environment, FileSystemLoader
 
 from core.settings import APP_NAME, get_user_data_dir
+from core.taxolang_engine import (
+    TaxoBackendInfo as TaxoBackendInfo,
+    TaxoLangError,
+    build_tree as _taxo_build_tree,
+    builtin_profiles as taxolang_builtin_profiles,
+    check_directory as _taxo_check_directory,
+    get_backend_info as get_taxolang_backend_info,
+    parse_directory as _taxo_parse_directory,
+    parse_file as _taxo_parse_file,
+    render_tree_mermaid as _taxo_render_tree_mermaid,
+    resolve_taxolang_binary,
+)
+
+__all__ = [
+    "BIN_DIR",
+    "IMPORT_TEMPLATES_DIR",
+    "ImportPipelineError",
+    "TaxoBackendInfo",
+    "TemplateEntry",
+    "WarenkundeIndex",
+    "check_taxolang_directory",
+    "enrich_cooklang_with_warenkunde",
+    "escape_djot_inline",
+    "escape_djot_table_cell",
+    "extract_base_servings",
+    "extract_cooklang_json",
+    "extract_taxolang_collection",
+    "extract_taxolang_json",
+    "extract_taxolang_mermaid",
+    "extract_taxolang_tree",
+    "format_quantity",
+    "get_taxolang_backend_info",
+    "get_user_bin_dir",
+    "get_user_import_templates_dir",
+    "is_taxolang_list_data",
+    "list_import_templates",
+    "normalize_term",
+    "normalize_unit",
+    "parse_quantity",
+    "prepare_taxolang_collection_context",
+    "prepare_taxolang_context",
+    "prepare_taxolang_list_context",
+    "render_import_template",
+    "render_tree_djot_list",
+    "resolve_import_binary",
+    "scale_cooklang_recipe",
+    "suggest_taxolang_template",
+    "taxolang_builtin_profiles",
+]
 
 try:
     from core.plugins import get_app_base_dir
@@ -71,11 +120,7 @@ def resolve_import_binary(tool_key: str) -> Path | None:
     is_win = os.name == "nt"
 
     if key in ("taxolang", "taxo"):
-        names = ("taxolang.exe", "taxo.exe") if is_win else ("taxolang", "taxo")
-        dev_candidates = [
-            _BASE_DIR.parent / "TaxoLang" / "target" / "release" / ("taxo.exe" if is_win else "taxo"),
-            _BASE_DIR.parent / "TaxoLang" / "target" / "release" / ("taxolang.exe" if is_win else "taxolang"),
-        ]
+        return resolve_taxolang_binary()
     elif key in ("cooklang", "cook", "cook2json"):
         names = ("cook2json.exe",) if is_win else ("cook2json",)
         dev_candidates = [
@@ -140,27 +185,97 @@ def extract_taxolang_json(
     taxo_path: Path,
     *,
     profile_path: Path | None = None,
+    profile_spec: str | Path | None = None,
     binary_path: Path | None = None,
+    force_cli: bool = False,
 ) -> dict[str, Any]:
-    """Parst eine `.taxo`-Datei über `taxolang.exe` / `taxo.exe` und liefert das JSON-Dict."""
-    src = Path(taxo_path).resolve()
-    if not src.is_file():
-        raise ImportPipelineError(f"TaxoLang-Datei nicht gefunden: {src}")
-
-    exe = binary_path or resolve_import_binary("taxolang")
-    if exe is None or not Path(exe).is_file():
-        raise ImportPipelineError(
-            f"Kein TaxoLang-Binary gefunden (`taxolang.exe` / `taxo.exe` in `assets/bin/` oder `%APPDATA%\\{APP_NAME}\\bin\\`)."
+    """Parst eine `.taxo`-, `.taxo.list`- oder `.taxo.inv`-Datei (PyO3 bevorzugt, CLI-Fallback)."""
+    effective_profile = profile_spec if profile_spec is not None else profile_path
+    try:
+        return _taxo_parse_file(
+            taxo_path,
+            profile_spec=effective_profile,
+            force_cli=force_cli,
+            binary_path=binary_path,
         )
+    except TaxoLangError as exc:
+        raise ImportPipelineError(str(exc)) from exc
 
-    cmd = [str(Path(exe).resolve()), "parse", str(src), "--format", "json"]
-    if profile_path is not None and Path(profile_path).is_file():
-        cmd.extend(["--profile", str(Path(profile_path).resolve())])
 
-    data = _run_json_cli(cmd, cwd=src.parent)
-    if not isinstance(data, dict):
-        raise ImportPipelineError("TaxoLang lieferte kein JSON-Objekt.")
-    return data
+def extract_taxolang_collection(
+    folder_path: Path,
+    *,
+    profile_spec: str | Path | None = None,
+    binary_path: Path | None = None,
+    force_cli: bool = False,
+) -> dict[str, Any]:
+    """Parst einen kompletten TaxoLang-Sammlungsordner rekursiv (`{"profile": ..., "documents": [...]}`)."""
+    try:
+        return _taxo_parse_directory(
+            folder_path,
+            profile_spec=profile_spec,
+            force_cli=force_cli,
+            binary_path=binary_path,
+        )
+    except TaxoLangError as exc:
+        raise ImportPipelineError(str(exc)) from exc
+
+
+def extract_taxolang_tree(
+    folder_path: Path,
+    *,
+    profile_spec: str | Path | None = None,
+    binary_path: Path | None = None,
+    force_cli: bool = False,
+) -> dict[str, Any]:
+    """Erzeugt den redundanzfreien Stammbaum-Graph (`roots`, `nodes`, `cycles`) eines Ordners."""
+    try:
+        return _taxo_build_tree(
+            folder_path,
+            profile_spec=profile_spec,
+            force_cli=force_cli,
+            binary_path=binary_path,
+        )
+    except TaxoLangError as exc:
+        raise ImportPipelineError(str(exc)) from exc
+
+
+def extract_taxolang_mermaid(
+    folder_path: Path,
+    *,
+    profile_spec: str | Path | None = None,
+    binary_path: Path | None = None,
+    force_cli: bool = False,
+) -> str:
+    """Rendert den Stammbaum eines Ordners als Mermaid-Flussdiagramm (`flowchart TD`)."""
+    try:
+        return _taxo_render_tree_mermaid(
+            folder_path,
+            profile_spec=profile_spec,
+            force_cli=force_cli,
+            binary_path=binary_path,
+        )
+    except TaxoLangError as exc:
+        raise ImportPipelineError(str(exc)) from exc
+
+
+def check_taxolang_directory(
+    folder_path: Path,
+    *,
+    profile_spec: str | Path | None = None,
+    binary_path: Path | None = None,
+    force_cli: bool = False,
+) -> dict[str, Any]:
+    """Validiert einen TaxoLang-Sammlungsordner inkl. `.taxo.list` und `.taxo.inv`."""
+    try:
+        return _taxo_check_directory(
+            folder_path,
+            profile_spec=profile_spec,
+            force_cli=force_cli,
+            binary_path=binary_path,
+        )
+    except TaxoLangError as exc:
+        raise ImportPipelineError(str(exc)) from exc
 
 
 def extract_cooklang_json(
@@ -186,7 +301,7 @@ def extract_cooklang_json(
 
 
 # ----------------------------------------------------------------------
-# 2. TaxoLang-Aufbereitung für Jinja2-Templates
+# 2. TaxoLang-Aufbereitung für Jinja2-Templates (Einzeldatei, Listen, Sammlungen)
 # ----------------------------------------------------------------------
 def _render_taxo_nodes_to_text(nodes: list[dict[str, Any]]) -> str:
     parts: list[str] = []
@@ -199,15 +314,17 @@ def _render_taxo_nodes_to_text(nodes: list[dict[str, Any]]) -> str:
         elif ntype == "alias":
             parts.append(str(n.get("label", "")))
         elif ntype == "attribute":
-            key = str(n.get("key", "")).strip()
-            val = str(n.get("value", n.get("label", ""))).strip()
-            parts.append(f"{key}: {val}" if (key and val) else (val or key))
+            key = str(n.get("key", "") or "").strip()
+            val = str(n.get("value", n.get("label", "")) or "").strip()
+            unit = str(n.get("unit", "") or "").strip()
+            val_with_unit = f"{val} {unit}".strip() if (val and unit) else (val or unit)
+            parts.append(f"{key}: {val_with_unit}" if (key and val_with_unit) else (val_with_unit or key))
         elif ntype == "relation":
-            rel = str(n.get("kind", n.get("relation", ""))).strip()
-            target = str(n.get("target", n.get("label", ""))).strip()
-            parts.append(f"{rel} {target}".strip() if rel else target)
+            rel = str(n.get("relation_type") or n.get("kind") or n.get("relation") or "").strip()
+            target = str(n.get("target") or n.get("label") or "").strip()
+            parts.append(f"{rel}: {target}" if (rel and target) else (rel or target))
         elif ntype == "entity_ref":
-            parts.append(str(n.get("label", n.get("target", ""))))
+            parts.append(str(n.get("label") or n.get("target") or ""))
         else:
             fallback = n.get("text") or n.get("label") or n.get("value") or ""
             if fallback:
@@ -215,8 +332,265 @@ def _render_taxo_nodes_to_text(nodes: list[dict[str, Any]]) -> str:
     return "".join(parts).strip()
 
 
+def _collect_taxo_node_signals(
+    nodes: list[dict[str, Any]],
+    *,
+    aliases: list[dict[str, str]],
+    attributes: list[dict[str, str]],
+    relations: list[dict[str, str]],
+    entity_refs: list[str],
+) -> None:
+    for n in nodes or []:
+        if not isinstance(n, dict):
+            continue
+        ntype = str(n.get("type", ""))
+        if ntype == "alias":
+            lbl = str(n.get("label", "") or "").strip()
+            if lbl:
+                aliases.append({"label": lbl, "kind": str(n.get("kind", "") or "")})
+        elif ntype == "attribute":
+            key = str(n.get("key", "") or "").strip()
+            val = str(n.get("value", n.get("label", "")) or "").strip()
+            unit = str(n.get("unit", "") or "").strip()
+            val_with_unit = f"{val} {unit}".strip() if (val and unit) else (val or unit)
+            attributes.append(
+                {
+                    "key": key,
+                    "value": val,
+                    "unit": unit,
+                    "display": val_with_unit,
+                }
+            )
+        elif ntype == "relation":
+            rel = str(n.get("relation_type") or n.get("kind") or n.get("relation") or "").strip()
+            target = str(n.get("target") or n.get("label") or "").strip()
+            relations.append(
+                {
+                    "kind": rel,
+                    "relation_type": rel,
+                    "target": target,
+                }
+            )
+        elif ntype == "entity_ref":
+            ref = str(n.get("label") or n.get("target") or "").strip()
+            if ref and ref not in entity_refs:
+                entity_refs.append(ref)
+
+
+def _prepare_taxo_media(raw_media: Any) -> list[dict[str, Any]]:
+    media_out: list[dict[str, Any]] = []
+    if not isinstance(raw_media, list):
+        return media_out
+
+    for item in raw_media:
+        if not isinstance(item, dict):
+            continue
+        raw_path = str(item.get("path", "") or "").replace("\\", "/")
+        file_name = str(item.get("file_name") or (Path(raw_path).name if raw_path else "")).strip()
+        suffix = str(item.get("suffix", "") or "").strip()
+        key = str(item.get("key", "") or suffix).strip()
+        meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+
+        author = str(meta.get("author", "") or "").strip()
+        license_str = str(meta.get("license", "") or "").strip()
+        date_str = str(meta.get("date", "") or "").strip()
+        source_str = str(meta.get("source", "") or "").strip()
+        caption = str(meta.get("caption", "") or "").strip()
+
+        credit_parts = [p for p in (author, license_str, date_str, source_str) if p]
+        media_out.append(
+            {
+                "path": raw_path,
+                "file_name": file_name,
+                "suffix": suffix,
+                "key": key,
+                "number": item.get("number"),
+                "extension": str(item.get("extension", "") or "").strip(),
+                "author": author,
+                "license": license_str,
+                "date": date_str,
+                "source": source_str,
+                "caption": caption,
+                "credit_line": ", ".join(credit_parts),
+            }
+        )
+    return media_out
+
+
+def _clean_taxo_source_stem(source_name: str) -> str:
+    if not source_name:
+        return ""
+    name = Path(source_name).name
+    lower = name.lower()
+    for ext in (".taxo.list", ".taxo.inv", ".taxo"):
+        if lower.endswith(ext):
+            name = name[: -len(ext)]
+            break
+    else:
+        name = Path(name).stem
+    return name.replace("_", " ").strip()
+
+
+def is_taxolang_list_data(data: Any) -> bool:
+    """Prüft, ob ein TaxoLang-JSON ein Nebenformat (`.taxo.list` oder `.taxo.inv`) ist."""
+    return isinstance(data, dict) and str(data.get("kind", "")).lower() in ("list", "inventory")
+
+
+def prepare_taxolang_list_context(data: dict[str, Any], *, source_name: str = "") -> dict[str, Any]:
+    """Bereitet ein `.taxo.list`- oder `.taxo.inv`-JSON für Djot-Jinja2-Templates auf."""
+    kind = str(data.get("kind", "list") or "list").strip().lower()
+    if kind not in ("list", "inventory"):
+        kind = "list"
+    kind_label = "Inventar" if kind == "inventory" else "Liste"
+
+    meta = dict(data.get("meta") or {})
+    raw_sections = data.get("sections") or []
+
+    all_aliases: list[dict[str, str]] = []
+    all_attributes: list[dict[str, str]] = []
+    all_relations: list[dict[str, str]] = []
+    all_entity_refs: list[str] = []
+    sections: list[dict[str, Any]] = []
+
+    total_items = 0
+    checked_items = 0
+    open_items = 0
+    has_checkboxes = False
+    has_ids = False
+    has_quantities = False
+
+    for sec in raw_sections:
+        if not isinstance(sec, dict):
+            continue
+        sec_title = str(sec.get("title") or "").strip()
+        sec_notes: list[str] = []
+        for note_nodes in sec.get("notes") or []:
+            if isinstance(note_nodes, list):
+                _collect_taxo_node_signals(
+                    note_nodes,
+                    aliases=all_aliases,
+                    attributes=all_attributes,
+                    relations=all_relations,
+                    entity_refs=all_entity_refs,
+                )
+                note_txt = _render_taxo_nodes_to_text(note_nodes)
+                if note_txt:
+                    sec_notes.append(note_txt)
+
+        items_out: list[dict[str, Any]] = []
+        for item in sec.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            total_items += 1
+            checked = item.get("checked")
+            if isinstance(checked, bool):
+                has_checkboxes = True
+                if checked:
+                    checked_items += 1
+                else:
+                    open_items += 1
+            else:
+                checked = None
+
+            item_id = str(item.get("id") or "").strip()
+            if item_id:
+                has_ids = True
+
+            raw_qty = item.get("quantity")
+            qty_num = parse_quantity(raw_qty)
+            qty_display = format_quantity(qty_num) if qty_num is not None else (str(raw_qty).strip() if raw_qty is not None else "")
+            if qty_display:
+                has_quantities = True
+
+            nodes = item.get("nodes") or []
+            item_aliases: list[dict[str, str]] = []
+            item_attrs: list[dict[str, str]] = []
+            item_rels: list[dict[str, str]] = []
+            item_refs: list[str] = []
+            _collect_taxo_node_signals(
+                nodes,
+                aliases=item_aliases,
+                attributes=item_attrs,
+                relations=item_rels,
+                entity_refs=item_refs,
+            )
+            all_aliases.extend(item_aliases)
+            all_attributes.extend(item_attrs)
+            all_relations.extend(item_rels)
+            for ref in item_refs:
+                if ref not in all_entity_refs:
+                    all_entity_refs.append(ref)
+
+            item_notes: list[str] = []
+            for note_nodes in item.get("notes") or []:
+                if isinstance(note_nodes, list):
+                    _collect_taxo_node_signals(
+                        note_nodes,
+                        aliases=all_aliases,
+                        attributes=all_attributes,
+                        relations=all_relations,
+                        entity_refs=all_entity_refs,
+                    )
+                    ntxt = _render_taxo_nodes_to_text(note_nodes)
+                    if ntxt:
+                        item_notes.append(ntxt)
+
+            items_out.append(
+                {
+                    "checked": checked,
+                    "id": item_id,
+                    "quantity": raw_qty,
+                    "quantity_num": qty_num,
+                    "quantity_display": qty_display,
+                    "text": _render_taxo_nodes_to_text(nodes),
+                    "notes": item_notes,
+                    "aliases": item_aliases,
+                    "attributes": item_attrs,
+                    "relations": item_rels,
+                    "entity_refs": item_refs,
+                }
+            )
+
+        sections.append(
+            {
+                "title": sec_title,
+                "items": items_out,
+                "notes": sec_notes,
+            }
+        )
+
+    title = str(meta.get("title", "") or "").strip()
+    if not title:
+        title = _clean_taxo_source_stem(source_name) or f"TaxoLang-{kind_label}"
+
+    return {
+        "kind": kind,
+        "kind_label": kind_label,
+        "title": title,
+        "meta": meta,
+        "sections": sections,
+        "aliases": all_aliases,
+        "attributes": all_attributes,
+        "relations": all_relations,
+        "entity_refs": all_entity_refs,
+        "stats": {
+            "total_items": total_items,
+            "checked_items": checked_items,
+            "open_items": open_items,
+            "has_checkboxes": has_checkboxes,
+            "has_ids": has_ids,
+            "has_quantities": has_quantities,
+        },
+        "source_name": source_name,
+        "raw": data,
+    }
+
+
 def prepare_taxolang_context(data: dict[str, Any], *, source_name: str = "") -> dict[str, Any]:
     """Bereitet rohes TaxoLang-JSON komfortabel für Djot-Jinja2-Templates auf."""
+    if is_taxolang_list_data(data):
+        return prepare_taxolang_list_context(data, source_name=source_name)
+
     meta = dict(data.get("meta") or {})
     raw_sections = data.get("sections") or []
 
@@ -229,45 +603,36 @@ def prepare_taxolang_context(data: dict[str, Any], *, source_name: str = "") -> 
     for sec in raw_sections:
         if not isinstance(sec, dict):
             continue
-        sec_title = str(sec.get("title", "")).strip()
+        sec_title = str(sec.get("title") or "").strip()
         paragraphs: list[str] = []
+        rendered_blocks: list[dict[str, str]] = []
         for blk in sec.get("blocks") or []:
             if not isinstance(blk, dict):
                 continue
             nodes = blk.get("nodes") or []
-            for n in nodes:
-                if not isinstance(n, dict):
-                    continue
-                ntype = str(n.get("type", ""))
-                if ntype == "alias":
-                    lbl = str(n.get("label", "")).strip()
-                    if lbl:
-                        aliases.append({"label": lbl, "kind": str(n.get("kind", ""))})
-                elif ntype == "attribute":
-                    attributes.append(
-                        {
-                            "key": str(n.get("key", "")).strip(),
-                            "value": str(n.get("value", n.get("label", ""))).strip(),
-                        }
-                    )
-                elif ntype == "relation":
-                    relations.append(
-                        {
-                            "kind": str(n.get("kind", n.get("relation", ""))).strip(),
-                            "target": str(n.get("target", n.get("label", ""))).strip(),
-                        }
-                    )
-                elif ntype == "entity_ref":
-                    ref = str(n.get("label", n.get("target", ""))).strip()
-                    if ref and ref not in entity_refs:
-                        entity_refs.append(ref)
+            _collect_taxo_node_signals(
+                nodes,
+                aliases=aliases,
+                attributes=attributes,
+                relations=relations,
+                entity_refs=entity_refs,
+            )
             txt = _render_taxo_nodes_to_text(nodes)
             if txt:
+                btype = str(blk.get("type") or "paragraph").strip().lower()
                 paragraphs.append(txt)
-        sections.append({"title": sec_title, "paragraphs": paragraphs, "blocks": sec.get("blocks") or []})
+                rendered_blocks.append({"type": btype, "text": txt})
+        sections.append(
+            {
+                "title": sec_title,
+                "paragraphs": paragraphs,
+                "rendered_blocks": rendered_blocks,
+                "blocks": sec.get("blocks") or [],
+            }
+        )
 
     # Titel bestimmen: explizites meta.title -> erster deutscher Alias -> genus + epithet -> Dateiname
-    title = str(meta.get("title", "")).strip()
+    title = str(meta.get("title", "") or "").strip()
     if not title:
         de_alias = next((a["label"] for a in aliases if a.get("kind") == "de"), "")
         if de_alias:
@@ -277,11 +642,13 @@ def prepare_taxolang_context(data: dict[str, Any], *, source_name: str = "") -> 
     if not title and aliases:
         title = aliases[0]["label"]
     if not title:
-        title = Path(source_name).stem.replace("_", " ") if source_name else "TaxoLang-Eintrag"
+        title = _clean_taxo_source_stem(source_name) or "TaxoLang-Eintrag"
 
-    scientific_name = str(meta.get("botanical", "")).strip()
+    scientific_name = str(meta.get("botanical", "") or "").strip()
     if not scientific_name and meta.get("genus"):
         scientific_name = " ".join(str(p) for p in (meta.get("genus"), meta.get("epithet")) if p).strip()
+
+    media = _prepare_taxo_media(data.get("media"))
 
     return {
         "title": title,
@@ -292,9 +659,188 @@ def prepare_taxolang_context(data: dict[str, Any], *, source_name: str = "") -> 
         "relations": relations,
         "entity_refs": entity_refs,
         "sections": sections,
+        "media": media,
         "source_name": source_name,
         "raw": data,
     }
+
+
+def render_tree_djot_list(
+    tree_graph: dict[str, Any] | None,
+    *,
+    doc_titles: dict[str, str] | None = None,
+) -> list[str]:
+    """Wandelt einen TaxoLang-Graph (`roots`, `nodes`, `cycles`) in eine verschachtelte Djot-Liste um."""
+    if not isinstance(tree_graph, dict):
+        return []
+    nodes = tree_graph.get("nodes")
+    roots = tree_graph.get("roots")
+    if not isinstance(nodes, dict) or not isinstance(roots, list):
+        return []
+
+    titles = doc_titles or {}
+    lines: list[str] = []
+
+    def _walk(node_id: str, depth: int, path_stack: set[str]) -> None:
+        node = nodes.get(node_id)
+        if not isinstance(node, dict):
+            return
+        display = titles.get(node_id) or str(node.get("display_name") or node_id)
+        escaped = escape_djot_inline(display)
+        exists = bool(node.get("exists", True))
+        indent = "  " * depth
+
+        if node_id in path_stack:
+            lines.append(f"{indent}- {escaped} _(Zyklus)_")
+            return
+
+        suffix = "" if exists else " _(übergeordnet)_"
+        lines.append(f"{indent}- {escaped}{suffix}")
+
+        next_stack = path_stack | {node_id}
+        for child_id in node.get("children") or []:
+            _walk(str(child_id), depth + 1, next_stack)
+
+    for root_id in roots:
+        _walk(str(root_id), 0, set())
+
+    # Falls ein isolierter Zyklus keine Wurzel in `roots` hat, dessen Knoten ergänzen
+    seen_roots = set(str(r) for r in roots)
+    for cycle in tree_graph.get("cycles") or []:
+        if isinstance(cycle, list) and cycle:
+            first_id = str(cycle[0])
+            if first_id not in seen_roots and first_id in nodes:
+                _walk(first_id, 0, set())
+                seen_roots.add(first_id)
+
+    return lines
+
+
+def prepare_taxolang_collection_context(
+    collection_data: dict[str, Any],
+    *,
+    source_name: str = "",
+    tree_graph: dict[str, Any] | None = None,
+    mermaid: str = "",
+    sort_mode: str = "alpha",
+    tree_overview: str = "none",
+    check_report: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Bereitet ein TaxoLang-Sammlungs-JSON (`taxo parse <ordner>`) für Sammlungs-Vorlagen auf."""
+    raw_docs = collection_data.get("documents") or []
+    profile_name = str(collection_data.get("profile") or "").strip()
+
+    prepared_by_norm: dict[str, dict[str, Any]] = {}
+    prepared_list: list[dict[str, Any]] = []
+    doc_titles: dict[str, str] = {}
+
+    for doc in raw_docs:
+        if not isinstance(doc, dict):
+            continue
+        doc_id = str(doc.get("id") or "").strip()
+        norm_id = str(doc.get("normalized_id") or doc_id.lower()).strip()
+        rel_path = str(doc.get("path") or f"{doc_id}.taxo").replace("\\", "/")
+        ctx = prepare_taxolang_context(doc, source_name=rel_path)
+        ctx["id"] = doc_id
+        ctx["normalized_id"] = norm_id
+        ctx["path"] = rel_path
+        prepared_list.append(ctx)
+        if norm_id:
+            prepared_by_norm[norm_id] = ctx
+            doc_titles[norm_id] = ctx["title"]
+
+    mode = (sort_mode or "alpha").strip().lower()
+    if mode == "tree" and isinstance(tree_graph, dict) and isinstance(tree_graph.get("nodes"), dict):
+        ordered: list[dict[str, Any]] = []
+        emitted: set[str] = set()
+        nodes = tree_graph["nodes"]
+
+        def _visit(node_id: str, stack: set[str]) -> None:
+            if node_id in stack:
+                return
+            if node_id in prepared_by_norm and node_id not in emitted:
+                emitted.add(node_id)
+                ordered.append(prepared_by_norm[node_id])
+            node = nodes.get(node_id)
+            if not isinstance(node, dict):
+                return
+            next_stack = stack | {node_id}
+            for child_id in node.get("children") or []:
+                _visit(str(child_id), next_stack)
+
+        for root_id in tree_graph.get("roots") or []:
+            _visit(str(root_id), set())
+
+        # Zyklen ohne Root sowie alle übrigen nicht erreichten Dokumente alphabetisch anhängen
+        remaining = [e for e in prepared_list if e["normalized_id"] not in emitted]
+        remaining.sort(key=lambda e: (e["title"].casefold(), e["id"].casefold()))
+        ordered.extend(remaining)
+        entries = ordered
+    else:
+        entries = sorted(prepared_list, key=lambda e: (e["title"].casefold(), e["id"].casefold()))
+        mode = "alpha"
+
+    overview = (tree_overview or "none").strip().lower()
+    if overview not in ("none", "djot", "mermaid"):
+        overview = "none"
+
+    tree_djot_lines = render_tree_djot_list(tree_graph, doc_titles=doc_titles) if overview == "djot" else []
+    mermaid_src = (mermaid or "").strip() if overview == "mermaid" else ""
+
+    title = (Path(source_name).name.replace("_", " ").strip() if source_name else "") or "TaxoLang-Sammlung"
+
+    return {
+        "title": title,
+        "profile": profile_name,
+        "entries": entries,
+        "entry_count": len(entries),
+        "sort_mode": mode,
+        "tree_overview": overview,
+        "tree_djot_lines": tree_djot_lines,
+        "mermaid": mermaid_src,
+        "check_report": check_report,
+        "source_name": source_name,
+        "raw": collection_data,
+    }
+
+
+def suggest_taxolang_template(
+    source_path: Path,
+    *,
+    data: dict[str, Any] | None = None,
+    profile_spec: str | Path | None = None,
+    available_templates: list[str] | None = None,
+) -> str:
+    """Empfiehlt eine passende Jinja2-Importvorlage anhand von Quelle, JSON-Typ und Profil."""
+    avail = list(available_templates or [t.name for t in list_import_templates("taxolang")])
+
+    def _pick(preferred: str) -> str:
+        if preferred in avail:
+            return preferred
+        return avail[0] if avail else preferred
+
+    p = Path(source_path)
+    if p.is_dir():
+        return _pick("sammlung.dj.j2")
+
+    lower_name = p.name.lower()
+    if lower_name.endswith(".list") or (isinstance(data, dict) and data.get("kind") == "list"):
+        return _pick("liste.dj.j2")
+    if lower_name.endswith(".inv") or (isinstance(data, dict) and data.get("kind") == "inventory"):
+        return _pick("inventar.dj.j2")
+
+    prof_str = str(profile_spec or "").lower()
+    if "warenkunde" in prof_str:
+        return _pick("warenkunde.dj.j2")
+    if "biologie" in prof_str:
+        return _pick("botanik.dj.j2")
+
+    if isinstance(data, dict):
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        if meta.get("nutrition_per_100g") or (meta.get("kind") and not meta.get("rank")):
+            return _pick("warenkunde.dj.j2")
+
+    return _pick("botanik.dj.j2")
 
 
 # ----------------------------------------------------------------------
@@ -604,6 +1150,8 @@ class WarenkundeIndex:
         if isinstance(raw, list):
             return cls(raw)
         if isinstance(raw, dict):
+            if isinstance(raw.get("documents"), list):
+                return cls(raw["documents"])
             if isinstance(raw.get("entries"), list):
                 return cls(raw["entries"])
             if isinstance(raw.get("items"), list):
@@ -611,6 +1159,35 @@ class WarenkundeIndex:
             # Einzelnes TaxoLang-JSON-Dokument
             return cls([raw])
         raise ImportPipelineError("Warenkunde-JSON hat ein unerwartetes Format.")
+
+    @classmethod
+    def from_taxolang_source(
+        cls,
+        source_path: Path,
+        *,
+        profile_spec: str | Path | None = None,
+        binary_path: Path | None = None,
+        force_cli: bool = False,
+    ) -> "WarenkundeIndex":
+        """Lädt den Warenkunde-Index aus einer JSON-Datei oder direkt aus einem TaxoLang-Ordner."""
+        p = Path(source_path)
+        if p.is_dir():
+            collection = extract_taxolang_collection(
+                p,
+                profile_spec=profile_spec or "builtin:warenkunde",
+                binary_path=binary_path,
+                force_cli=force_cli,
+            )
+            return cls(collection.get("documents") or [])
+        if p.is_file() and p.suffix.lower() == ".taxo":
+            doc = extract_taxolang_json(
+                p,
+                profile_spec=profile_spec or "builtin:warenkunde",
+                binary_path=binary_path,
+                force_cli=force_cli,
+            )
+            return cls([doc])
+        return cls.from_json_file(p)
 
     def match(self, ingredient_name: str) -> dict[str, Any] | None:
         key = normalize_term(ingredient_name)
@@ -695,6 +1272,13 @@ def escape_djot_inline(value: Any) -> str:
     return _RE_DJOT_SPECIAL.sub(r"\\\1", s)
 
 
+def escape_djot_table_cell(value: Any) -> str:
+    """Escapet Djot-Steuerzeichen inkl. Pipe (`|`) und Zeilenumbrüche für Djot-Tabellenzellen."""
+    s = escape_djot_inline(value)
+    s = s.replace("|", "\\|")
+    return re.sub(r"\s*\r?\n\s*", " ", s).strip()
+
+
 def render_import_template(
     fmt: str,
     template_name: str,
@@ -725,6 +1309,7 @@ def render_import_template(
         keep_trailing_newline=True,
     )
     env.filters["djot"] = escape_djot_inline
+    env.filters["djot_cell"] = escape_djot_table_cell
     try:
         tpl = env.get_template(template_name)
         rendered = tpl.render(**context)

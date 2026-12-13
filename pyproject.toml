@@ -1,6 +1,6 @@
 [project]
 name = "schreibmaschinepy"
-version = "5.0.0"
+version = "5.0.1"
 description = "Ablenkungsarmer Djot-Editor und modulare Buch-, Schreib- und Briefwerkstatt"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -11,6 +11,9 @@ dependencies = [
     "Jinja2>=3.1.0",
     "djot-core",
 ]
+
+[project.optional-dependencies]
+taxolang = ["taxolang"]
 
 [dependency-groups]
 dev = [
@@ -24,6 +27,7 @@ package = false
 
 [tool.uv.sources]
 djot-core = { path = "djot_core" }
+taxolang = { path = "../TaxoLang/bindings/python" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
