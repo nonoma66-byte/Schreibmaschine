@@ -460,25 +460,25 @@ class BibEditorDialog(QDialog):
                 font-size: 12px;
             }}
             QLineEdit, QComboBox, QPlainTextEdit, QTableWidget {{
-                background-color: {t.paper_bg};
-                color: {t.text_fg};
+                background-color: {getattr(t, "input_bg", t.paper_bg)};
+                color: {getattr(t, "input_fg", t.text_fg)};
                 border: 1px solid {t.toolbar_border};
                 border-radius: 4px;
                 padding: 4px 6px;
-                selection-background-color: {t.selection_bg};
-                selection-color: {t.text_fg};
+                selection-background-color: {t.button_checked};
+                selection-color: {t.toolbar_fg};
             }}
             QComboBox QAbstractItemView {{
-                background-color: {t.paper_bg};
-                color: {t.text_fg};
-                selection-background-color: {t.selection_bg};
-                selection-color: {t.text_fg};
+                background-color: {getattr(t, "input_bg", t.paper_bg)};
+                color: {getattr(t, "input_fg", t.text_fg)};
+                selection-background-color: {t.button_checked};
+                selection-color: {t.toolbar_fg};
             }}
             QPlainTextEdit {{
                 font-family: "Consolas", "Cascadia Mono", monospace;
                 font-size: 11px;
-                background-color: {t.code_bg};
-                color: {t.code_fg};
+                background-color: {getattr(t, "input_bg", t.code_bg)};
+                color: {getattr(t, "input_fg", t.code_fg)};
             }}
             QTableWidget {{
                 gridline-color: {t.toolbar_border};
@@ -495,7 +495,7 @@ class BibEditorDialog(QDialog):
                 font-weight: bold;
             }}
             QPushButton {{
-                background-color: {t.paper_bg};
+                background-color: {getattr(t, "button_bg", t.paper_bg)};
                 color: {t.toolbar_fg};
                 border: 1px solid {t.toolbar_border};
                 border-radius: 4px;

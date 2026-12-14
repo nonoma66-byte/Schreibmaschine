@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -46,11 +47,20 @@ def resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ("",)) -> Path | No
     if p.is_absolute():
         return p if p.exists() else None
 
+    user_themes = get_user_themes_dir()
     candidates: list[Path] = [
-        get_user_themes_dir() / p,
-        get_user_themes_dir() / "assets" / p,
-        get_user_themes_dir() / "textures" / p,
+        user_themes / p,
+        user_themes / "assets" / p,
+        user_themes / "textures" / p,
+        user_themes / "textures" / "paper" / p,
+        user_themes / "textures" / "desk" / p,
+        user_themes / "deco" / p,
+        user_themes / "chassis" / p,
+        user_themes / "sounds" / p,
     ]
+    for sub in subdirs:
+        if sub:
+            candidates.append(user_themes / sub / p)
     app_root = get_app_root()
     for sub in subdirs:
         if sub:
@@ -63,6 +73,11 @@ def resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ("",)) -> Path | No
         if cand.exists() and cand.is_file():
             return cand
     return None
+
+
+VALID_RULER_STYLES: tuple[str, ...] = ("acryl", "wood_brass", "brass", "hud", "steel")
+VALID_PAGE_BREAK_STYLES: tuple[str, ...] = ("simple", "classic", "tech", "dossier")
+VALID_STRIKE_EFFECTS: tuple[str, ...] = ("none", "ribbon_shadow", "brass_sparks", "laser_glow")
 
 
 @dataclass
@@ -99,19 +114,61 @@ class Theme:
     nbsp_bg: str = "#D7E6F5"         # Festes Leerzeichen (U+00A0)
     thinspace_bg: str = "#E6DCF5"    # Schmales Leerzeichen (U+202F / U+2009)
     # --- Mechanik-Akzente ---
+    ruler_style: str = "acryl"       # acryl | wood_brass | brass | hud | steel
     ruler_tint: str = "#EFECE2"      # Tönung des Acryl-Zeilenlineals
     ribbon_accent: str = "#B23B3B"   # Farbband-/Typengabel-Akzent
     typebar_style: str = "classic"   # classic | brass | laser | image | <plugin-style>
     typebar_color: str = ""          # Optionale Effektfarbe (z. B. Laserstrahl #FF2A4B)
+    page_break_style: str = "simple" # simple | classic | tech | dossier (Spec 008)
+    strike_effect: str = "none"      # none | ribbon_shadow | brass_sparks | laser_glow
+    chassis_shake: bool = False      # Optionaler 1-px-Chassis-Rückstoß bei Enter (Papier bleibt ruhig)
     # --- Optionale Grafik-, Textur-, Sound- & Schrift-Profile ---
     font_family: str = ""            # Leer = Standard-Schriftart
     chassis_image: str = ""          # Leer = Standard typenwerk.jpg / "none" = aus
     typebar_image: str = ""          # Leer = Vektor-Typenhebel (sonst PNG oder SVG)
     paper_texture: str = ""          # Optionales nahtloses Papierkorn-Bild
     desk_texture: str = ""           # Optionale Schreibtisch-Textur (Holz/Filz/Schiefer)
+    desk_image: str = ""             # Optionales Vollbild-Schreibtischbild (Cover-Modus, Spec 008)
+    desk_deco_tl: str = ""           # Optionale 4-Ecken-Schreibtisch-Deko (oben links)
+    desk_deco_tr: str = ""           # oben rechts
+    desk_deco_bl: str = ""           # unten links
+    desk_deco_br: str = ""           # unten rechts
     splash_image: str = ""           # Optionale Startgrafik pro Theme
     sound_key: str = ""              # Leer = Standard assets/sounds/key.wav
     sound_bell: str = ""             # Leer = Standard assets/sounds/bell.wav
+
+    @property
+    def button_bg(self) -> str:
+        """Kontrastsichere Button-Fläche passend zu toolbar_bg/toolbar_fg (auch bei hellem Papier auf dunklem UI)."""
+        if wcag_contrast_ratio(self.paper_bg, self.toolbar_fg) >= 4.5:
+            return self.paper_bg
+        rgb = _parse_hex_rgb(self.toolbar_bg)
+        if rgb is None:
+            return self.toolbar_bg
+        r, g, b = rgb
+        if _relative_luminance(rgb) < 0.25:
+            return f"#{min(255, r + 9):02X}{min(255, g + 9):02X}{min(255, b + 8):02X}"
+        return f"#{max(0, r - 10):02X}{max(0, g - 10):02X}{max(0, b - 10):02X}"
+
+    @property
+    def input_bg(self) -> str:
+        """Kontrastsichere Feld-/Listenfläche in Seitenleisten & Dialogen (passend zu toolbar_bg)."""
+        if wcag_contrast_ratio(self.paper_bg, self.toolbar_fg) >= 4.5:
+            return self.paper_bg
+        rgb = _parse_hex_rgb(self.toolbar_bg)
+        if rgb is None:
+            return self.toolbar_bg
+        r, g, b = rgb
+        if _relative_luminance(rgb) < 0.25:
+            return f"#{max(0, r - 6):02X}{max(0, g - 6):02X}{max(0, b - 5):02X}"
+        return f"#{min(255, r + 12):02X}{min(255, g + 12):02X}{min(255, b + 12):02X}"
+
+    @property
+    def input_fg(self) -> str:
+        """Textfarbe für Feld-/Listenflächen in Seitenleisten & Dialogen (passend zu input_bg)."""
+        if wcag_contrast_ratio(self.paper_bg, self.toolbar_fg) >= 4.5:
+            return self.text_fg
+        return self.toolbar_fg
 
 
 BUILTIN_THEMES: dict[str, Theme] = {
@@ -143,10 +200,14 @@ BUILTIN_THEMES: dict[str, Theme] = {
         spellcheck_fg="#D32F2F",
         nbsp_bg="#DCEEFF",
         thinspace_bg="#EAE2FA",
+        ruler_style="acryl",
         ruler_tint="#F0F4F8",
         ribbon_accent="#1A5FB4",
         typebar_style="classic",
         typebar_image="typenhebel_stahl.svg",
+        page_break_style="simple",
+        strike_effect="none",
+        chassis_shake=False,
         chassis_image="none",
         splash_image="splash_buero.jpg",
     ),
@@ -178,43 +239,66 @@ BUILTIN_THEMES: dict[str, Theme] = {
         spellcheck_fg="#B8332A",
         nbsp_bg="#D4E2EA",
         thinspace_bg="#E2D8E6",
+        ruler_style="wood_brass",
         ruler_tint="#EDE6D6",
         ribbon_accent="#7B2428",
         typebar_style="classic",
         typebar_image="typenhebel_stahl.svg",
+        page_break_style="classic",
+        strike_effect="ribbon_shadow",
+        chassis_shake=True,
+        paper_texture="paper_buetten.png",
+        desk_texture="desk_filz.png",
+        desk_deco_tl="deco_historiker_tl.png",
+        desk_deco_tr="deco_historiker_tr.png",
+        desk_deco_bl="deco_historiker_bl.png",
+        desk_deco_br="deco_historiker_br.png",
+        splash_image="splash_historiker.jpg",
     ),
     "steampunk": Theme(
         key="steampunk",
         name="Fantasy / Steampunk",
         desk_bg="#181C19",
-        paper_bg="#25231F",
-        paper_border="#493F31",
-        text_fg="#E6DFD0",
-        dim_fg="#756E61",
-        marker_fg="#6E6659",
-        heading_fg="#D4A459",
-        footnote_fg="#7FA8A1",
-        comment_fg="#8D8576",
-        highlight_bg="#594A26",
-        sup_sub_fg="#C48B9F",
-        container_fg="#84A97C",
-        code_fg="#B8C4A8",
-        code_bg="#2E2B25",
-        selection_bg="#4A3E2C",
+        paper_bg="#F1E6CC",
+        paper_border="#A88B57",
+        text_fg="#2A2118",
+        dim_fg="#9E8E72",
+        marker_fg="#B3A182",
+        heading_fg="#7A4818",
+        footnote_fg="#275852",
+        comment_fg="#776750",
+        highlight_bg="#E8CE82",
+        sup_sub_fg="#6F3F5E",
+        container_fg="#386641",
+        code_fg="#3A4B3C",
+        code_bg="#E5D7B7",
+        selection_bg="#DEC99B",
         toolbar_bg="#1E201D",
         toolbar_border="#3A352C",
         toolbar_fg="#DDD4C3",
-        button_hover="#2D2B25",
+        button_hover="#363128",
         button_checked="#443B2B",
-        insert_fg="#7EC482",
-        delete_fg="#E06C65",
-        spellcheck_fg="#E06C65",
-        nbsp_bg="#2F4447",
-        thinspace_bg="#47364B",
-        ruler_tint="#2E2B25",
-        ribbon_accent="#C89B54",
+        insert_fg="#2A6B37",
+        delete_fg="#A62E2E",
+        spellcheck_fg="#B8332A",
+        nbsp_bg="#D6DFD8",
+        thinspace_bg="#E2D4DF",
+        ruler_style="brass",
+        ruler_tint="#C89B54",
+        ribbon_accent="#B67E2E",
         typebar_style="brass",
-        typebar_image="typenhebel_messing.svg",
+        typebar_image="typenhebel_steampunk.png",
+        chassis_image="steampunk_chassis.png",
+        page_break_style="classic",
+        strike_effect="brass_sparks",
+        chassis_shake=True,
+        paper_texture="paper_pergament.png",
+        desk_texture="desk_holz.png",
+        desk_image="desk_steampunk_full.jpg",
+        desk_deco_tl="deco_steampunk_tl.png",
+        desk_deco_tr="deco_steampunk_tr.png",
+        desk_deco_bl="deco_steampunk_bl.png",
+        desk_deco_br="deco_steampunk_br.png",
     ),
     "scifi": Theme(
         key="scifi",
@@ -244,10 +328,21 @@ BUILTIN_THEMES: dict[str, Theme] = {
         spellcheck_fg="#FF4D6D",
         nbsp_bg="#1E3A5F",
         thinspace_bg="#352954",
+        ruler_style="hud",
         ruler_tint="#1A2230",
         ribbon_accent="#FF2A4B",
         typebar_style="laser",
         typebar_color="#FF2A4B",
+        chassis_image="scifi_chassis.png",
+        page_break_style="tech",
+        strike_effect="laser_glow",
+        chassis_shake=False,
+        paper_texture="paper_techgrid.png",
+        desk_texture="desk_carbon.png",
+        desk_deco_tl="deco_scifi_tl.png",
+        desk_deco_tr="deco_scifi_tr.png",
+        desk_deco_bl="deco_scifi_bl.png",
+        desk_deco_br="deco_scifi_br.png",
         splash_image="splash_scifi.jpg",
     ),
     "krimi": Theme(
@@ -278,10 +373,22 @@ BUILTIN_THEMES: dict[str, Theme] = {
         spellcheck_fg="#E55353",
         nbsp_bg="#2B3D4F",
         thinspace_bg="#453047",
+        ruler_style="steel",
         ruler_tint="#26282D",
         ribbon_accent="#C62828",
         typebar_style="classic",
         typebar_image="typenhebel_stahl.svg",
+        chassis_image="krimi_chassis.png",
+        page_break_style="dossier",
+        strike_effect="ribbon_shadow",
+        chassis_shake=True,
+        paper_texture="paper_akte.png",
+        desk_texture="desk_schiefer.png",
+        desk_deco_tl="deco_krimi_tl.png",
+        desk_deco_tr="deco_krimi_tr.png",
+        desk_deco_bl="deco_krimi_bl.png",
+        desk_deco_br="deco_krimi_br.png",
+        splash_image="splash_krimi.jpg",
     ),
     "papier": Theme(
         key="papier",
@@ -311,10 +418,15 @@ BUILTIN_THEMES: dict[str, Theme] = {
         spellcheck_fg="#C83E37",
         nbsp_bg="#D7E6F5",
         thinspace_bg="#E6DCF5",
+        ruler_style="acryl",
         ruler_tint="#EFECE2",
         ribbon_accent="#B23B3B",
         typebar_style="classic",
         typebar_image="typenhebel_stahl.svg",
+        page_break_style="simple",
+        strike_effect="none",
+        chassis_shake=False,
+        paper_texture="paper_buetten.png",
     ),
     "sepia": Theme(
         key="sepia",
@@ -344,10 +456,16 @@ BUILTIN_THEMES: dict[str, Theme] = {
         spellcheck_fg="#B83B33",
         nbsp_bg="#D5DFDF",
         thinspace_bg="#DFD5E3",
+        ruler_style="wood_brass",
         ruler_tint="#E8DCC6",
         ribbon_accent="#9E332B",
         typebar_style="classic",
         typebar_image="typenhebel_stahl.svg",
+        page_break_style="classic",
+        strike_effect="ribbon_shadow",
+        chassis_shake=False,
+        paper_texture="paper_pergament.png",
+        desk_texture="desk_holz.png",
     ),
     "nacht": Theme(
         key="nacht",
@@ -377,10 +495,15 @@ BUILTIN_THEMES: dict[str, Theme] = {
         spellcheck_fg="#E06C75",
         nbsp_bg="#2E4257",
         thinspace_bg="#423354",
+        ruler_style="steel",
         ruler_tint="#2A2D33",
         ribbon_accent="#D99B66",
         typebar_style="classic",
         typebar_image="typenhebel_stahl.svg",
+        page_break_style="simple",
+        strike_effect="none",
+        chassis_shake=False,
+        desk_texture="desk_schiefer.png",
     ),
 }
 
@@ -390,9 +513,23 @@ def _theme_from_dict(key: str, data: dict) -> Theme:
     builtin_ref = BUILTIN_THEMES.get(key)
     base = asdict(builtin_ref if builtin_ref is not None else BUILTIN_THEMES["papier"])
     valid_keys = set(base.keys())
+    bool_keys = {k for k, v in base.items() if isinstance(v, bool)}
     inherit_when_empty = {"typebar_image", "splash_image"}
     for k, v in data.items():
-        if k in valid_keys and isinstance(v, str):
+        if k not in valid_keys:
+            continue
+        if k in bool_keys:
+            if isinstance(v, bool):
+                base[k] = v
+            elif isinstance(v, (int, float)):
+                base[k] = bool(v)
+            elif isinstance(v, str):
+                sval = v.strip().lower()
+                if sval in ("true", "1", "yes", "ja", "on", "an"):
+                    base[k] = True
+                elif sval in ("false", "0", "no", "nein", "off", "aus"):
+                    base[k] = False
+        elif isinstance(v, str):
             if k in inherit_when_empty and not v.strip():
                 continue
             base[k] = v
@@ -410,6 +547,12 @@ def _theme_from_dict(key: str, data: dict) -> Theme:
     base["key"] = key
     if not base.get("name"):
         base["name"] = key
+    rstyle = str(base.get("ruler_style", "acryl") or "acryl").strip().lower()
+    base["ruler_style"] = rstyle if rstyle in VALID_RULER_STYLES else "acryl"
+    pbstyle = str(base.get("page_break_style", "simple") or "simple").strip().lower()
+    base["page_break_style"] = pbstyle if pbstyle in VALID_PAGE_BREAK_STYLES else "simple"
+    seff = str(base.get("strike_effect", "none") or "none").strip().lower()
+    base["strike_effect"] = seff if seff in VALID_STRIKE_EFFECTS else "none"
     return Theme(**base)
 
 
@@ -466,3 +609,120 @@ def delete_user_theme(key: str) -> bool:
         target.unlink()
         return True
     return False
+
+
+def is_builtin_theme(key: str) -> bool:
+    return key in BUILTIN_THEMES
+
+
+def unique_user_theme_key(
+    base_name: str,
+    existing_keys: set[str] | list[str] | None = None,
+) -> str:
+    """Erzeugt einen kollisionsfreien, dateisicheren Theme-Schlüssel (ohne Builtins/Dateien zu überschreiben)."""
+    base = sanitize_theme_key(base_name)
+    taken: set[str] = set(BUILTIN_THEMES.keys())
+    if existing_keys:
+        taken.update(str(k).strip().lower() for k in existing_keys if str(k).strip())
+    user_dir = get_user_themes_dir()
+    if user_dir.exists():
+        for f in user_dir.glob("*.json"):
+            taken.add(f.stem.lower())
+
+    if base.lower() not in taken:
+        return base
+    suffix = 2
+    while f"{base}_{suffix}".lower() in taken:
+        suffix += 1
+    return f"{base}_{suffix}"
+
+
+def _parse_hex_rgb(hex_color: str) -> tuple[int, int, int] | None:
+    s = str(hex_color or "").strip().lstrip("#")
+    if len(s) == 3 and all(c in "0123456789abcdefABCDEF" for c in s):
+        s = "".join(ch * 2 for ch in s)
+    if len(s) == 6 and all(c in "0123456789abcdefABCDEF" for c in s):
+        return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+    return None
+
+
+def _relative_luminance(rgb: tuple[int, int, int]) -> float:
+    def _lin(ch: int) -> float:
+        c = ch / 255.0
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = rgb
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def wcag_contrast_ratio(hex_a: str, hex_b: str) -> float:
+    """Berechnet das Kontrastverhältnis nach WCAG 2.1 (1.0 bis 21.0, rein mathematisch)."""
+    rgb_a = _parse_hex_rgb(hex_a)
+    rgb_b = _parse_hex_rgb(hex_b)
+    if rgb_a is None or rgb_b is None:
+        return 1.0
+    la = _relative_luminance(rgb_a)
+    lb = _relative_luminance(rgb_b)
+    hi = max(la, lb)
+    lo = min(la, lb)
+    return round((hi + 0.05) / (lo + 0.05), 2)
+
+
+def copy_asset_to_user_themes(
+    src_path: Path | str,
+    subdir: str = "assets",
+    *,
+    user_themes_dir: Path | None = None,
+) -> str:
+    """
+    Kopiert ein Benutzer-Asset (Textur, Schreibtischbild, Chassis, Splash, Sound) portabel
+    in den Benutzer-Theme-Ordner (%APPDATA%\\SchreibmaschinePY\\themes\\<subdir>)
+    und gibt den relativen Dateinamen zurück.
+    """
+    src = Path(src_path)
+    if not src.is_file():
+        raise FileNotFoundError(f"Asset-Datei nicht gefunden: {src}")
+
+    base_dir = user_themes_dir if user_themes_dir is not None else get_user_themes_dir()
+    dest_dir = base_dir / subdir if subdir else base_dir
+    dest_dir.mkdir(parents=True, exist_ok=True)
+
+    stem = sanitize_theme_key(src.stem)
+    ext = src.suffix.lower() or ".png"
+    target = dest_dir / f"{stem}{ext}"
+
+    # Liegt die Datei bereits am Zielort, nichts kopieren
+    try:
+        if target.exists() and target.resolve() == src.resolve():
+            return target.name
+    except OSError:
+        pass
+
+    if target.exists():
+        # Bei identischem Inhalt bestehende Datei wiederverwenden, sonst hochzählen
+        try:
+            if target.read_bytes() == src.read_bytes():
+                return target.name
+        except OSError:
+            pass
+        idx = 2
+        while (dest_dir / f"{stem}_{idx}{ext}").exists():
+            idx += 1
+        target = dest_dir / f"{stem}_{idx}{ext}"
+
+    shutil.copy2(src, target)
+    return target.name
+
+
+def parse_theme_json_text(key: str, raw_text: str) -> Theme:
+    """Parst und validiert eine Theme-JSON-Zeichenkette defensiv (fehlende Felder -> sichere Defaults)."""
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Ungültiges JSON-Format: {exc.msg} (Zeile {exc.lineno})") from exc
+    if not isinstance(data, dict):
+        raise ValueError("Die Theme-Datei enthält kein gültiges JSON-Objekt.")
+    if not any(isinstance(data.get(k), str) for k in ("name", "paper_bg", "text_fg", "desk_bg")):
+        raise ValueError("Die JSON-Datei enthält keine erkennbaren Theme-Felder (z. B. name, paper_bg, text_fg).")
+    clean_key = sanitize_theme_key(key or str(data.get("key") or data.get("name") or "import_theme"))
+    return _theme_from_dict(clean_key, data)

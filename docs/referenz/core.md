@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v5.0.1.0` | **Module:** 25 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.1.0.0` | **Module:** 26 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
@@ -17,15 +17,16 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/import_pipeline.py`](#coreimport-pipelinepy) (1319 Z.) — Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`core/lexicon.py`](#corelexiconpy) (261 Z.)
 - [`core/pagination.py`](#corepaginationpy) (83 Z.)
-- [`core/plugins.py`](#corepluginspy) (1015 Z.)
+- [`core/plugins.py`](#corepluginspy) (1104 Z.)
 - [`core/project.py`](#coreprojectpy) (506 Z.)
 - [`core/regex_store.py`](#coreregex-storepy) (292 Z.) — Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
-- [`core/settings.py`](#coresettingspy) (517 Z.)
+- [`core/settings.py`](#coresettingspy) (556 Z.)
 - [`core/sound.py`](#coresoundpy) (113 Z.)
 - [`core/spellchecker.py`](#corespellcheckerpy) (197 Z.)
 - [`core/tables.py`](#coretablespy) (1966 Z.) — Reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Schicht für Tabellen
 - [`core/taxolang_engine.py`](#coretaxolang-enginepy) (585 Z.) — TaxoLang-Engine (`core/taxolang_engine.py`) für TaxoLang v0.2.0.
-- [`core/themes.py`](#corethemespy) (468 Z.)
+- [`core/text_layout_utils.py`](#coretext-layout-utilspy) (298 Z.)
+- [`core/themes.py`](#corethemespy) (728 Z.)
 - [`core/timeline.py`](#coretimelinepy) (236 Z.)
 - [`core/typography.py`](#coretypographypy) (96 Z.)
 - [`core/typst_bridge.py`](#coretypst-bridgepy) (173 Z.) — Typst-zu-HTML-Brücke (`core/typst_bridge.py`) für Pandoc-Exporte (DOCX, ODT, ePub, HTML, ICML).
@@ -559,12 +560,18 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
   > Registriert ein zusätzliches Theme-Objekt und aktualisiert die Theme-Auswahl.
 - **`register_typebar_renderer(self, style_name: str, draw_fn: Callable[..., Any]) -> None`**
   > Registriert eine eigene 60-FPS-Zeichenroutine für theme.typebar_style (z. B. 'daisywheel').
+- **`register_desk_renderer(self, draw_fn: Callable[..., Any]) -> None`**
+  > Registriert einen Zeichen-Hook auf dem Schreibtisch unter Papierblatt & Schatten (Spec 008).
+- **`register_paper_renderer(self, draw_fn: Callable[..., Any]) -> None`**
+  > Registriert einen Zeichen-Hook auf dem Papierblatt unter dem Text (Spec 008).
 - **`register_element_handler(self, element_type: str, callback: Callable[..., Any]) -> None`**
   > Registriert einen Bearbeitungs-Handler für Djot-Elemente ('image', 'citation', 'footnote', ...).
 - **`register_hover_provider(self, element_type: str, callback: Callable[..., str | None]) -> None`**
   > Registriert einen Hover-Tooltip-Provider (liefert HTML/Text) für ein Djot-Element (z. B. 'citation', 'div:rezept').
 - **`register_capsule_provider(self, div_class: str, *, label_fn: Callable[[str, Any], tuple[str, str]] | None = None, icon: str = '◆') -> None`**
   > Registriert eine ::: <div_class>-Klasse für automatisches Kapsel-Folding im Editor (z. B. 'einblendung', 'rezept').
+- **`register_ruler_action(self, action_id: str, label: str, callback: Callable[[], Any], *, title: str = '', tooltip: str = '', is_active: Callable[[], bool] | None = None, category: str | None = None) -> None`**
+  > Registriert eine frei belegbare Aktion für die runden End-Knöpfe am Zeilenlineal (Spec 007).
 - **`register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None`**
   > Wandelt Plugin-Blöcke (z. B. ::: rezept) vor Pandoc in Djot oder Raw-Typst um.
 - **`register_import_postprocessor(self, fn: Callable[[str, str], str], priority: int = 50) -> None`**
@@ -606,7 +613,7 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`save_project_config(self, data: dict[str, Any]) -> bool`**
   > Speichert projektbezogene Plugin-Daten unter plugins.<plugin_id> in projekt.yaml.
 
-#### `class PluginManager` *(Z. 568)*
+#### `class PluginManager` *(Z. 599)*
 
 Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & Rechte.
 
@@ -620,9 +627,12 @@ Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & R
 - **`register_unload_hook(self, callback: Callable[[], Any]) -> None`**
 - **`register_theme(self, theme) -> None`**
 - **`register_typebar_renderer(self, style_name: str, draw_fn: Callable[..., Any]) -> None`**
+- **`register_desk_renderer(self, draw_fn: Callable[..., Any]) -> None`**
+- **`register_paper_renderer(self, draw_fn: Callable[..., Any]) -> None`**
 - **`register_element_handler(self, element_type: str, callback: Callable[..., Any]) -> None`**
 - **`register_hover_provider(self, element_type: str, callback: Callable[..., str | None]) -> None`**
 - **`register_capsule_provider(self, div_class: str, *, label_fn: Callable[[str, Any], tuple[str, str]] | None = None, icon: str = '◆') -> None`**
+- **`register_ruler_action(self, *, plugin_id: str, action_id: str, label: str, callback: Callable[[], Any], title: str = '', tooltip: str = '', is_active: Callable[[], bool] | None = None, category: str = 'Plugins') -> None`**
 - **`register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None`**
 - **`register_import_postprocessor(self, fn: Callable[[str, str], str], priority: int = 50) -> None`**
 - **`run_export_preprocessors(self, djot_text: str, options: Any) -> str`**
@@ -777,11 +787,11 @@ Verwaltet Suchverlauf (max. 20) und benannte Regex-Favoriten als JSON.
 
 ### Klassen
 
-#### `class AppSettings` *(dataclass)* *(Z. 336)*
+#### `class AppSettings` *(dataclass)* *(Z. 359)*
 
 Globale Programmeinstellungen (gespeichert in settings.json).
 
-- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `show_menubar: bool`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`
+- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `show_menubar: bool`, `justify_preview: bool`, `atmosphere_effects: bool`, `ruler_slots: dict[str, list[str]]`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`
 - **`add_recent_file(self, path: Path | str, limit: int = 5) -> None`**
   > Merkt eine zuletzt geöffnete Datei (neueste zuerst, max. `limit` Einträge).
 - **`remove_recent_file(self, path: Path | str) -> None`**
@@ -801,35 +811,37 @@ Globale Programmeinstellungen (gespeichert in settings.json).
 
 ### Funktionen
 
-- **`normalize_export_defaults(raw: dict[str, Any] | None, *, partial: bool = False) -> dict[str, Any]`** *(Z. 47)*
+- **`normalize_ruler_slots(raw: dict[str, Any] | None) -> dict[str, list[str]]`** *(Z. 36)*
+  > Normalisiert die 3+3 Lineal-Endknopf-Slots defensiv auf je genau 3 String-Einträge.
+- **`normalize_export_defaults(raw: dict[str, Any] | None, *, partial: bool = False) -> dict[str, Any]`** *(Z. 70)*
   > Normalisiert und validiert ein Export-Defaults-Dictionary defensiv gegen fehlende
   > oder ungültige Werte.
   > - partial=False: liefert immer alle Schlüssel mit sicheren Fallbacks (für settings.json).
   > - partial=True: liefert nur explizit gesetzte, gültige Überschreibungen (für projekt.yaml).
-- **`get_app_base_dir() -> Path`** *(Z. 130)*
+- **`get_app_base_dir() -> Path`** *(Z. 153)*
   > Liefert das Programmverzeichnis – sowohl im Dev-Modus als auch unter Nuitka (--standalone).
-- **`get_user_data_dir() -> Path`** *(Z. 137)*
+- **`get_user_data_dir() -> Path`** *(Z. 160)*
   > Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\<APP_NAME>).
   > Liegt eine Datei 'portable.flag' im Programmordner, wird portabel dort gespeichert.
-- **`get_default_documents_dir() -> Path`** *(Z. 152)*
+- **`get_default_documents_dir() -> Path`** *(Z. 175)*
   > Liefert den echten Dokumente-Ordner des Benutzers (auch bei verschobenen
   > Windows-Bibliotheken wie D:\Users\...\Dokumente oder OneDrive).
   > Fällt defensiv auf ~/Documents bzw. das Home-Verzeichnis zurück.
-- **`_is_working_executable(exe_path: str) -> bool`** *(Z. 206)*
+- **`_is_working_executable(exe_path: str) -> bool`** *(Z. 229)*
   > Prüft einmalig (gecacht), ob eine ausführbare Datei wirklich startet (--version -> Exit 0).
-- **`_iter_tool_candidates(tool_key: str) -> list[str]`** *(Z. 229)*
+- **`_iter_tool_candidates(tool_key: str) -> list[str]`** *(Z. 252)*
   > Sammelt alle möglichen Fundorte (kompletter PATH + typische Windows-Installationsordner).
-- **`detect_tool_path(tool_key: str) -> str`** *(Z. 274)*
+- **`detect_tool_path(tool_key: str) -> str`** *(Z. 297)*
   > Sucht externe Programme (Pandoc, Typst, LaTeX) und überspringt defekte Shims.
-- **`is_tool_available(path_str: str) -> bool`** *(Z. 282)*
+- **`is_tool_available(path_str: str) -> bool`** *(Z. 305)*
   > Prüft, ob ein konfigurierter Programmpfad existiert und tatsächlich ausführbar ist.
-- **`get_dict_dirs() -> list[Path]`** *(Z. 296)*
+- **`get_dict_dirs() -> list[Path]`** *(Z. 319)*
   > Liefert alle Suchordner für Hunspell-Wörterbücher (.dic/.aff):
   > zuerst das Benutzerverzeichnis (%APPDATA%\SchreibmaschinePY\dicts),
   > danach assets/dicts im Programmverzeichnis (Nuitka- & Portable-sicher).
-- **`list_installed_dicts(dicts_dir: Path | None = None) -> list[str]`** *(Z. 313)*
+- **`list_installed_dicts(dicts_dir: Path | None = None) -> list[str]`** *(Z. 336)*
   > Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) aus Benutzer- und App-Ordner auf.
-- **`_norm_path_key(path_str: str) -> str`** *(Z. 326)*
+- **`_norm_path_key(path_str: str) -> str`** *(Z. 349)*
   > Normalisiert einen Pfad für dublettenfreie Vergleiche (unter Windows case-insensitive).
 
 ---
@@ -1041,38 +1053,96 @@ Fehler bei TaxoLang-Parsing, Stammbaum-Erzeugung, Profil-Auflösung oder Check.
 
 ---
 
+## `core/text_layout_utils.py`
+
+### Funktionen
+
+- **`_find_yaml_end(lines: list[str]) -> int`** *(Z. 20)*
+  > Gibt den schließenden Zeilenindex des YAML-Frontmatters zurück, oder -1.
+- **`_find_code_block_lines(lines: list[str], start_idx: int) -> set[int]`** *(Z. 30)*
+  > Ermittelt alle Zeilenindizes, die zu Fenced Codeblöcken (``` oder ~~~) gehören.
+- **`_extract_container_alignment(spec: str) -> str | None`** *(Z. 65)*
+  > Extrahiert die Ausrichtungs-Klasse aus einem Djot-Container-Kopf:
+  > 'zentriert' -> 'center', 'rechts' -> 'right', 'links' -> 'left', sonst None.
+  > Unterstützt sowohl `::: zentriert` als auch `::: {.zentriert}` oder Mischformen.
+- **`_pair_closed_containers(lines: list[str], start_idx: int, code_lines: set[int]) -> tuple[dict[int, tuple[int, str | None]], set[int]]`** *(Z. 90)*
+  > Paart alle sauber geschlossenen Djot-Container (`::: klasse` ... `:::`).
+  > Ungeschlossene Container (z. B. während des Tippens) werden bewusst ignoriert,
+  > damit der restliche Dokumenttext nicht unkontrolliert flackert.
+  >
+  > Rückgabe:
+  >   - closed_openers: {open_idx: (close_idx, align_kind)}
+  >   - all_fence_lines: Menge aller Container-Begrenzungszeilen (Öffner + Schließer)
+- **`compute_block_alignments(lines: list[str], *, justify_preview: bool = False) -> list[str]`** *(Z. 141)*
+  > Berechnet pro Zeile die gewünschte optische Ausrichtung für den Editor:
+  >   - "default": erbt QTextDocument.defaultTextOption() (AlignJustify bzw. AlignLeft)
+  >   - "left":    explizit linksbündig (z. B. YAML, Code, Überschriften, Tabellen im Blocksatz)
+  >   - "center":  explizit zentriert (`::: zentriert`)
+  >   - "right":   explizit rechtsbündig (`::: rechts`)
+- **`is_in_protected_block(lines: list[str], line_idx: int) -> bool`** *(Z. 227)*
+  > Prüft, ob `line_idx` im YAML-Frontmatter oder in einem Fenced Codeblock liegt.
+  > Wird genutzt, damit `Strg+J` ohne Auswahl keine YAML- oder Code-Zeilen zerstört.
+- **`join_two_lines_smart(line_a: str, line_b: str) -> str`** *(Z. 242)*
+  > Verbindet zwei Zeilen intelligent zu einer durchgehenden Zeile:
+  >   - 'Schreib-' + 'maschine'      -> 'Schreibmaschine' (Worttrennung aufheben)
+  >   - 'Nord-' + 'Ost'              -> 'Nord-Ost'        (echter Bindestrich)
+  >   - 'Buch-' + 'und Satzwerkstatt'-> 'Buch- und Satzwerkstatt' (Ergänzungsbindestrich)
+  >   - 'Hallo' + 'Welt'             -> 'Hallo Welt'
+- **`join_lines_smart(text: str) -> str`** *(Z. 271)*
+  > Fasst mehrzeilige markierte Textblöcke absatzweise zusammen.
+  > Leerzeilen bleiben als echte Absatzgrenzen erhalten.
+
+---
+
 ## `core/themes.py`
 
 ### Klassen
 
-#### `class Theme` *(dataclass)* *(Z. 69)*
+#### `class Theme` *(dataclass)* *(Z. 84)*
 
-- **Felder:** `key: str`, `name: str`, `desk_bg: str`, `paper_bg: str`, `paper_border: str`, `text_fg: str`, `dim_fg: str`, `marker_fg: str`, `heading_fg: str`, `footnote_fg: str`, `comment_fg: str`, `highlight_bg: str`, `sup_sub_fg: str`, `container_fg: str`, `code_fg: str`, `code_bg: str`, `selection_bg: str`, `toolbar_bg: str`, `toolbar_border: str`, `toolbar_fg: str`, `button_hover: str`, `button_checked: str`, `insert_fg: str`, `delete_fg: str`, `spellcheck_fg: str`, `nbsp_bg: str`, `thinspace_bg: str`, `ruler_tint: str`, `ribbon_accent: str`, `typebar_style: str`, `typebar_color: str`, `font_family: str`, `chassis_image: str`, `typebar_image: str`, `paper_texture: str`, `desk_texture: str`, `splash_image: str`, `sound_key: str`, `sound_bell: str`
+- **Felder:** `key: str`, `name: str`, `desk_bg: str`, `paper_bg: str`, `paper_border: str`, `text_fg: str`, `dim_fg: str`, `marker_fg: str`, `heading_fg: str`, `footnote_fg: str`, `comment_fg: str`, `highlight_bg: str`, `sup_sub_fg: str`, `container_fg: str`, `code_fg: str`, `code_bg: str`, `selection_bg: str`, `toolbar_bg: str`, `toolbar_border: str`, `toolbar_fg: str`, `button_hover: str`, `button_checked: str`, `insert_fg: str`, `delete_fg: str`, `spellcheck_fg: str`, `nbsp_bg: str`, `thinspace_bg: str`, `ruler_style: str`, `ruler_tint: str`, `ribbon_accent: str`, `typebar_style: str`, `typebar_color: str`, `page_break_style: str`, `strike_effect: str`, `chassis_shake: bool`, `font_family: str`, `chassis_image: str`, `typebar_image: str`, `paper_texture: str`, `desk_texture: str`, `desk_image: str`, `desk_deco_tl: str`, `desk_deco_tr: str`, `desk_deco_bl: str`, `desk_deco_br: str`, `splash_image: str`, `sound_key: str`, `sound_bell: str`
+- **`button_bg(self) -> str`**
+  > Kontrastsichere Button-Fläche passend zu toolbar_bg/toolbar_fg (auch bei hellem Papier auf dunklem UI).
+- **`input_bg(self) -> str`**
+  > Kontrastsichere Feld-/Listenfläche in Seitenleisten & Dialogen (passend zu toolbar_bg).
+- **`input_fg(self) -> str`**
+  > Textfarbe für Feld-/Listenflächen in Seitenleisten & Dialogen (passend zu input_bg).
 
 ### Funktionen
 
-- **`get_app_root() -> Path`** *(Z. 11)*
+- **`get_app_root() -> Path`** *(Z. 12)*
   > Nuitka- (--standalone) und dev-sicherer Projekt-/Programmordner.
-- **`get_builtin_themes_dir() -> Path`** *(Z. 18)*
-- **`get_user_themes_dir() -> Path`** *(Z. 22)*
+- **`get_builtin_themes_dir() -> Path`** *(Z. 19)*
+- **`get_user_themes_dir() -> Path`** *(Z. 23)*
   > Schreibbares Benutzerverzeichnis für eigene Themes (%APPDATA%\<APP_NAME>\themes bzw. portable).
-- **`resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ('',)) -> Path | None`** *(Z. 38)*
+- **`resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ('',)) -> Path | None`** *(Z. 39)*
   > Löst einen Dateinamen oder relativen Pfad aus einem Theme Nuitka-sicher auf.
   > Suchreihenfolge: absoluter Pfad -> Benutzer-Themes -> Projekt/assets/<subdir> -> Projektordner.
-- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 388)*
+- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 511)*
   > Erstellt ein Theme mit sicheren Fallbacks für fehlende oder leere Standardfelder.
-- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 416)*
+- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 559)*
   > Lädt Themes in der Reihenfolge:
   > 1. Eingebaute Themes
   > 2. Mitgelieferte .json-Themes aus assets/themes/
   > 3. Benutzer-Themes aus %APPDATA%\SchreibmaschinePY\themes\ (dürfen überschreiben)
-- **`sanitize_theme_key(name: str) -> str`** *(Z. 440)*
+- **`sanitize_theme_key(name: str) -> str`** *(Z. 583)*
   > Erzeugt aus einem Theme-Namen einen sicheren Dateinamen (ohne .json).
-- **`save_user_theme(theme: Theme) -> Path`** *(Z. 446)*
+- **`save_user_theme(theme: Theme) -> Path`** *(Z. 589)*
   > Speichert ein Theme als .json im schreibbaren Benutzer-Theme-Ordner.
-- **`is_user_theme(key: str) -> bool`** *(Z. 458)*
-- **`delete_user_theme(key: str) -> bool`** *(Z. 462)*
+- **`is_user_theme(key: str) -> bool`** *(Z. 601)*
+- **`delete_user_theme(key: str) -> bool`** *(Z. 605)*
   > Löscht eine Benutzer-Theme-Datei (eingebaute Themes bleiben erhalten).
+- **`is_builtin_theme(key: str) -> bool`** *(Z. 614)*
+- **`unique_user_theme_key(base_name: str, existing_keys: set[str] | list[str] | None = None) -> str`** *(Z. 618)*
+  > Erzeugt einen kollisionsfreien, dateisicheren Theme-Schlüssel (ohne Builtins/Dateien zu überschreiben).
+- **`wcag_contrast_ratio(hex_a: str, hex_b: str) -> float`** *(Z. 658)*
+  > Berechnet das Kontrastverhältnis nach WCAG 2.1 (1.0 bis 21.0, rein mathematisch).
+- **`copy_asset_to_user_themes(src_path: Path | str, subdir: str = 'assets', *, user_themes_dir: Path | None = None) -> str`** *(Z. 671)*
+  > Kopiert ein Benutzer-Asset (Textur, Schreibtischbild, Chassis, Splash, Sound) portabel
+  > in den Benutzer-Theme-Ordner (%APPDATA%\SchreibmaschinePY\themes\<subdir>)
+  > und gibt den relativen Dateinamen zurück.
+- **`parse_theme_json_text(key: str, raw_text: str) -> Theme`** *(Z. 717)*
+  > Parst und validiert eine Theme-JSON-Zeichenkette defensiv (fehlende Felder -> sichere Defaults).
 
 ---
 

@@ -153,7 +153,7 @@ if (Test-Path $AssetsBinDir) {
 
 # Private lokale Profildateien aus der Build-Ausgabe entfernen (Datenschutz)
 $DistAssetsDir = Join-Path $ProjectRoot "build_nuitka\main.dist\assets"
-foreach ($privFile in @("sender_profiles.json", "footer_profiles.json", "settings.json")) {
+foreach ($privFile in @("sender_profiles.json", "footer_profiles.json", "settings.json", "regex_patterns.json", "plugins_config.json")) {
     $privPath = Join-Path $DistAssetsDir $privFile
     if (Test-Path $privPath) {
         Remove-Item -Path $privPath -Force

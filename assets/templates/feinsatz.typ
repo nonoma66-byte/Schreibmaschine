@@ -46,6 +46,9 @@
   body
 }
 
+// Sauberes Unterstreichen im Fließtext (strikt getrennt von Lektorats-{+Einfügen+})
+#let unterstrichen(body) = underline(body)
+
 // --- Block-Auszeichnungen ---
 
 // Verhindert Seitenumbruch innerhalb des Blocks (z. B. kurzes Gedicht, Signaturblock)

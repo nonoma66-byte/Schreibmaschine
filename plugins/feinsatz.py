@@ -59,6 +59,7 @@ local INLINE_MAP = {
   ["kapitaelchen"] = "kapitaelchen",
   ["kein-umbruch"] = "kein_umbruch",
   ["eng"] = "eng",
+  ["unterstrichen"] = "unterstrichen",
 }
 
 local BLOCK_MAP = {
@@ -217,6 +218,7 @@ _FALLBACK_FEINSATZ_TYP = r"""
 #let kapitaelchen(body) = text(tracking: _fs_kap_tracking, smallcaps(body))
 #let kein_umbruch(body) = box(body)
 #let eng(body) = { set text(tracking: _fs_eng_tracking); body }
+#let unterstrichen(body) = underline(body)
 #let zusammenhalten(body) = block(breakable: false, width: 100%, above: 0.62em, below: 0.62em, body)
 #let kein_einzug(body) = { set par(first-line-indent: 0pt); body }
 #let ausrichten_rechts(body) = block(width: 100%, above: _fs_block_gap, below: _fs_block_gap)[#align(right)[#set par(justify: false, first-line-indent: 0pt); #body]]
@@ -280,6 +282,7 @@ def _build_feinsatz_css(cfg: dict[str, Any]) -> str:
         f".kapitaelchen {{ font-variant-caps: small-caps; letter-spacing: {k_track:g}em; }}\n"
         ".kein-umbruch { white-space: nowrap; }\n"
         f".eng {{ letter-spacing: {e_track:g}em; }}\n"
+        ".unterstrichen { text-decoration: underline; text-underline-offset: 0.14em; }\n"
         ".zusammenhalten { break-inside: avoid; page-break-inside: avoid; }\n"
         ".kein-einzug, .kein-einzug p, .noindent, .noindent p { text-indent: 0 !important; }\n"
         f".rechts, .rechts p {{ text-align: right !important; text-indent: 0 !important; }}\n"
@@ -589,6 +592,7 @@ def _attach_tools_panel_section(
     div_buttons["zusammenhalten"] = _btn("Zusammen", "Block zusammenhalten (::: zusammenhalten)", lambda: _toggle_div(ctx, "zusammenhalten", "Zusammenhalten"), checkable=True)
     span_buttons["eng"] = _btn("Enger Lauf", "Minimal enger gegen Hurenkinder ([…]{.eng})", lambda: _toggle_span(ctx, "eng", "Enger Lauf"), checkable=True)
     div_buttons["vers"] = _btn("Vers / Gedicht", "Gedichtblock: Zeilenumbrüche bleiben ohne \\ erhalten (::: vers)", lambda: _toggle_div(ctx, "vers", "Versblock"), checkable=True)
+    span_buttons["unterstrichen"] = _btn("Unterstrichen", "Unterstrichener Text ([…]{.unterstrichen})", lambda: _toggle_span(ctx, "unterstrichen", "Unterstrichen"), checkable=True)
 
     grid.addWidget(span_buttons["sperren"], 0, 0)
     grid.addWidget(span_buttons["versalien"], 0, 1)
@@ -598,6 +602,7 @@ def _attach_tools_panel_section(
     grid.addWidget(div_buttons["zusammenhalten"], 2, 1)
     grid.addWidget(span_buttons["eng"], 3, 0)
     grid.addWidget(div_buttons["vers"], 3, 1)
+    grid.addWidget(span_buttons["unterstrichen"], 4, 0, 1, 2)
     body_layout.addLayout(grid)
 
     # 2. Ausrichtungs-Zeile
@@ -1034,6 +1039,7 @@ def register(ctx) -> None:
             ("Sperrsatz ([…]{.sperren})", "sperren", "Sperrsatz"),
             ("Versalien ([…]{.versalien})", "versalien", "Versalien"),
             ("Kapitälchen ([…]{.kapitaelchen})", "kapitaelchen", "Kapitälchen"),
+            ("Unterstrichen ([…]{.unterstrichen})", "unterstrichen", "Unterstrichen"),
             ("Nicht umbrechen ([…]{.kein-umbruch})", "kein-umbruch", "Nicht umbrechen"),
             ("Minimal enger ([…]{.eng})", "eng", "Enger Lauf"),
         ]
@@ -1097,6 +1103,11 @@ def register(ctx) -> None:
         title="Feinsatz: Kapitälchen umschalten ([…]{.kapitaelchen})",
         callback=lambda: _toggle_span(ctx, "kapitaelchen", "Kapitälchen"),
         keywords="feinsatz kapitaelchen smallcaps namen",
+    )
+    ctx.add_command(
+        title="Feinsatz: Unterstrichen umschalten ([…]{.unterstrichen})",
+        callback=lambda: _toggle_span(ctx, "unterstrichen", "Unterstrichen"),
+        keywords="feinsatz unterstrichen underline text",
     )
     ctx.add_command(
         title="Feinsatz: Nicht umbrechen ([…]{.kein-umbruch})",
@@ -1190,3 +1201,36 @@ def register(ctx) -> None:
         callback=_open_settings,
         keywords="feinsatz typografie einstellungen sperrweite tracking leerzeile",
     )
+
+    # Lineal-Endknopf-Aktionen für den frei belegbaren Katalog (Spec 007)
+    if hasattr(ctx, "register_ruler_action"):
+        def _is_span_active(cls_name: str) -> bool:
+            analyzer = getattr(ctx, "analyzer", None)
+            ed = ctx.editor
+            if analyzer is not None and getattr(analyzer, "is_native", False):
+                cur = ed.textCursor()
+                pos = cur.selectionStart() if cur.hasSelection() else cur.position()
+                return analyzer.find_enclosing(pos, "span", css_class=cls_name) is not None
+            # Fallback über aktuelle Zeile
+            cur = ed.textCursor()
+            line = cur.block().text()
+            col = cur.positionInBlock()
+            pattern = re.compile(r"\[[^\]]*\]\{\." + re.escape(cls_name) + r"\}")
+            return any(m.start() <= col <= m.end() for m in pattern.finditer(line))
+
+        ruler_items = (
+            ("feinsatz.sperren", "S", "Gesperrt", "Sperrsatz ([…]{.sperren})", "sperren"),
+            ("feinsatz.kapitaelchen", "K", "Kapitälchen", "Kapitälchen ([…]{.kapitaelchen})", "kapitaelchen"),
+            ("feinsatz.versalien", "V", "Versalien", "Versalien ([…]{.versalien})", "versalien"),
+            ("feinsatz.unterstrichen", "U", "Unterstrichen", "Unterstrichen ([…]{.unterstrichen})", "unterstrichen"),
+        )
+        for aid, lbl, title, tip, cls_name in ruler_items:
+            ctx.register_ruler_action(
+                action_id=aid,
+                label=lbl,
+                title=title,
+                tooltip=tip,
+                callback=lambda c=cls_name, t=title: _toggle_span(ctx, c, t),
+                is_active=lambda c=cls_name: _is_span_active(c),
+                category="Feinsatz & Typografie",
+            )

@@ -693,7 +693,7 @@ def _replace_marker_block(text: str, marker: str, replacement: str) -> tuple[str
     )
     if not pattern.search(text):
         return text, False
-    new_text = pattern.sub(rf"\1\n{replacement}\n\3", text, count=1)
+    new_text = pattern.sub(lambda m: f"{m.group(1)}\n{replacement}\n{m.group(3)}", text, count=1)
     return new_text, True
 
 

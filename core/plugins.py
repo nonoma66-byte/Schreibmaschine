@@ -35,7 +35,7 @@ _DEFAULT_CATEGORIES: dict[str, str] = {
     "url_to_bib": "Quellen & Medien",
     "bib_editor": "Quellen & Medien",
     "daisy_wheel": "Optik & UI",
-    "chassis_picker": "Optik & UI",
+    "schreibtisch_deko": "Optik & UI",
     "sound_picker": "Optik & UI",
     "theme_editor": "Optik & UI",
     "shortcut_drawer": "Optik & UI",
@@ -287,6 +287,14 @@ class AppContext:
         """Registriert eine eigene 60-FPS-Zeichenroutine für theme.typebar_style (z. B. 'daisywheel')."""
         self._manager.register_typebar_renderer(style_name, draw_fn)
 
+    def register_desk_renderer(self, draw_fn: Callable[..., Any]) -> None:
+        """Registriert einen Zeichen-Hook auf dem Schreibtisch unter Papierblatt & Schatten (Spec 008)."""
+        self._manager.register_desk_renderer(draw_fn)
+
+    def register_paper_renderer(self, draw_fn: Callable[..., Any]) -> None:
+        """Registriert einen Zeichen-Hook auf dem Papierblatt unter dem Text (Spec 008)."""
+        self._manager.register_paper_renderer(draw_fn)
+
     # --- Interaktives Papier ---
     def register_element_handler(self, element_type: str, callback: Callable[..., Any]) -> None:
         """Registriert einen Bearbeitungs-Handler für Djot-Elemente ('image', 'citation', 'footnote', ...)."""
@@ -305,6 +313,29 @@ class AppContext:
     ) -> None:
         """Registriert eine ::: <div_class>-Klasse für automatisches Kapsel-Folding im Editor (z. B. 'einblendung', 'rezept')."""
         self._manager.register_capsule_provider(div_class, label_fn=label_fn, icon=icon)
+
+    def register_ruler_action(
+        self,
+        action_id: str,
+        label: str,
+        callback: Callable[[], Any],
+        *,
+        title: str = "",
+        tooltip: str = "",
+        is_active: Callable[[], bool] | None = None,
+        category: str | None = None,
+    ) -> None:
+        """Registriert eine frei belegbare Aktion für die runden End-Knöpfe am Zeilenlineal (Spec 007)."""
+        self._manager.register_ruler_action(
+            plugin_id=self.plugin_id,
+            action_id=action_id,
+            label=label,
+            callback=callback,
+            title=title or label,
+            tooltip=tooltip,
+            is_active=is_active,
+            category=(category or self._category or "Plugins").strip() or "Plugins",
+        )
 
     # --- Export-, Import- & Metadaten-Hooks (v2.1) ---
     def register_export_preprocessor(
@@ -583,9 +614,12 @@ class PluginManager:
         # Registries v2.0 / v2.1
         self.plugin_themes: dict[str, Any] = {}
         self.typebar_renderers: dict[str, Callable[..., Any]] = {}
+        self.desk_renderers: list[Callable[..., Any]] = []
+        self.paper_renderers: list[Callable[..., Any]] = []
         self.element_handlers: dict[str, list[Callable[..., Any]]] = {}
         self.hover_providers: dict[str, list[Callable[..., str | None]]] = {}
         self.capsule_providers: dict[str, dict[str, Any]] = {}
+        self.ruler_actions: dict[str, dict[str, Any]] = {}
         self._export_preprocessors: list[tuple[int, Callable[[str, Any], str]]] = []
         self._import_postprocessors: list[tuple[int, Callable[[str, str], str]]] = []
         self.metadata_schemas: dict[str, dict[str, Any]] = {}
@@ -648,9 +682,12 @@ class PluginManager:
         # Registries & Editor-Hooks leeren
         self.plugin_themes.clear()
         self.typebar_renderers.clear()
+        self.desk_renderers.clear()
+        self.paper_renderers.clear()
         self.element_handlers.clear()
         self.hover_providers.clear()
         self.capsule_providers.clear()
+        self.ruler_actions.clear()
         if hasattr(self.window, "editor") and hasattr(self.window.editor, "capsule_manager"):
             self.window.editor.capsule_manager.set_plugin_providers({})
         self._export_preprocessors.clear()
@@ -666,6 +703,10 @@ class PluginManager:
             editor._apply_plugin_highlights()
         if hasattr(editor, "clear_plugin_typebar_renderers"):
             editor.clear_plugin_typebar_renderers()
+        if hasattr(editor, "clear_plugin_canvas_renderers"):
+            editor.clear_plugin_canvas_renderers()
+        if hasattr(editor, "clear_plugin_ruler_actions"):
+            editor.clear_plugin_ruler_actions()
 
     def register_command(self, cmd: PluginCommand) -> None:
         self.commands.append(cmd)
@@ -694,6 +735,24 @@ class PluginManager:
         if hasattr(self.window.editor, "register_typebar_renderer"):
             self.window.editor.register_typebar_renderer(name, draw_fn)
 
+    def register_desk_renderer(self, draw_fn: Callable[..., Any]) -> None:
+        if not callable(draw_fn):
+            return
+        if draw_fn not in self.desk_renderers:
+            self.desk_renderers.append(draw_fn)
+        editor = getattr(self.window, "editor", None)
+        if editor is not None and hasattr(editor, "register_desk_renderer"):
+            editor.register_desk_renderer(draw_fn)
+
+    def register_paper_renderer(self, draw_fn: Callable[..., Any]) -> None:
+        if not callable(draw_fn):
+            return
+        if draw_fn not in self.paper_renderers:
+            self.paper_renderers.append(draw_fn)
+        editor = getattr(self.window, "editor", None)
+        if editor is not None and hasattr(editor, "register_paper_renderer"):
+            editor.register_paper_renderer(draw_fn)
+
     def register_element_handler(self, element_type: str, callback: Callable[..., Any]) -> None:
         etype = str(element_type).strip().lower()
         if etype and callable(callback):
@@ -720,6 +779,36 @@ class PluginManager:
         }
         if hasattr(self.window, "editor") and hasattr(self.window.editor, "capsule_manager"):
             self.window.editor.capsule_manager.set_plugin_providers(self.capsule_providers)
+
+    def register_ruler_action(
+        self,
+        *,
+        plugin_id: str,
+        action_id: str,
+        label: str,
+        callback: Callable[[], Any],
+        title: str = "",
+        tooltip: str = "",
+        is_active: Callable[[], bool] | None = None,
+        category: str = "Plugins",
+    ) -> None:
+        aid = str(action_id or "").strip()
+        if not aid or not callable(callback):
+            return
+        entry = {
+            "action_id": aid,
+            "label": str(label or aid[:2]).strip() or "•",
+            "title": str(title or label or aid).strip(),
+            "tooltip": str(tooltip or title or label or aid).strip(),
+            "callback": callback,
+            "is_active": is_active if callable(is_active) else None,
+            "category": str(category or "Plugins").strip() or "Plugins",
+            "plugin_id": str(plugin_id or "").strip(),
+        }
+        self.ruler_actions[aid] = entry
+        editor = getattr(self.window, "editor", None)
+        if editor is not None and hasattr(editor, "register_ruler_action"):
+            editor.register_ruler_action(**entry)
 
     def register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None:
         if callable(fn):

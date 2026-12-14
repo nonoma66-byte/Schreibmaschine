@@ -2,7 +2,7 @@
 
 > 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English**
 
-![Version](https://img.shields.io/badge/Version-5.0.1.0-blue)
+![Version](https://img.shields.io/badge/Version-5.1.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,20 +33,22 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 
 ---
 
-## ✨ Highlights & Features (v5.0.1.0)
+## ✨ Highlights & Features (v5.1.0.0)
 
-### 🆕 What’s New in v5.0.1.0 (2026-12-13)
-* **TaxoLang v0.2.0 Specialist Import (`core/taxolang_engine.py`, `core/import_pipeline.py`, `ui/fach_import_dialog.py`):** Hybrid backend preferring native **Rust/PyO3 `taxolang` bindings** (bundled in standalone builds) with full graceful fallback to the updated `taxolang.exe` (v0.2.0) CLI.
-* **Collection Import, Taxonomy Tree & Quality Check:** Import entire TaxoLang folders recursively with alphabetical or cycle-safe hierarchical tree ordering (`parent:`/`parents:`), optional nested Djot outline or ```` ```mermaid ```` overview (`sammlung.dj.j2`), and non-blocking collection validation (`taxo check`).
-* **Companion Formats `.taxo.list` & `.taxo.inv` + Built-in Profiles:** Full support for checklists and inventories (checkboxes, inventory IDs, quantities, indented notes) via new templates (`liste.dj.j2`, `inventar.dj.j2`), built-in profile picker, and automatic template suggestions.
-* **Lossless Rendering & Direct Pantry Folder Matching:** Preserves `&`-relation types (`relation_type`), `#`-attribute units (`unit`), structured `> ` notes, and resolved media credits (`botanik.dj.j2`, `warenkunde.dj.j2`); Cooklang’s `WarenkundeIndex` now reads TaxoLang collection JSON (`"documents"`) and can point directly at a TaxoLang folder without manual JSON export.
-* **Plugin API v2.1 Capsules & `div:<class>` Hooks:** Plugins can register custom foldable block capsules (`register_capsule_provider`) as well as targeted `div:<class>` click handlers and hover previews — building on v5.0’s native `djot_core` (`jotdown`) Rust parser, Hybrid-WYSIWYG smart toggles, Typst-to-HTML bridge, and native `.docx` export.
+### 🆕 What’s New in v5.1.0.0 (2026-12-14)
+* **Interactive Theme Ruler (Spec 007):** 5 material-specific ruler styles (`acryl`, `wood_brass`, photorealistic antique `brass`, `hud`, `steel`), subtle margin warning (cols 72–80), bottom-docking when typewriter mode (`F9`) is off, 3+3 configurable end-cap buttons (right-click slot picker & `ctx.register_ruler_action`), paper-aligned selection sliders, and the new `.unterstrichen` underline span in `feinsatz.py`.
+* **Desk Atmosphere, Textures & Deco Plugin (Spec 008):** Seamless paper & desk textures (`generate_textures.py`), full-screen desk backdrops (`desk_image`), 4 page-break styles (`simple`, `classic`, `tech`, `dossier`), 60 FPS keystroke micro-effects (`ribbon_shadow`, `brass_sparks`, `laser_glow`), optional 1-px chassis recoil, global *Atmosphere Effects* toggle, new `register_desk_renderer` / `register_paper_renderer` hooks, and the new **`schreibtisch_deko.py`** plugin (Creative Chaos levels 0–3, 4-corner frames, theme-specific PNG props, lamp cone, scanlines, vignette, punch holes, microdots).
+* **Paper Layout Preview & Line Comfort (Spec 009):** Live alignment for `::: zentriert` and `::: rechts` blocks with zero undo/modified pollution, optional justified-text preview in the View panel (with live `\u00AD` soft-hyphenation and automatic protection for YAML, code, tables & headings), and smart line joining with de-hyphenation via `Ctrl+J` (`core/text_layout_utils.py`).
+* **Theme Studio (`plugins/theme_editor.py`, Spec 010):** Visual 4-tab live theme editor with WCAG 2.1 contrast indicators, instant live font & acrylic ruler tint preview, portable asset import, integrated chassis & typebar picker (replacing `chassis_picker.py`), sound auditioning, JSON import/export, and direct per-project theme assignment.
+* **Steampunk & Genre Visual Upgrade:** New genre splash screens for *The Historian* and *Crime / Noir*, 4-corner frame sets for all genre themes, photorealistic Steampunk workbench with warm cream parchment paper, antique brass ruler, compass/magnifier/pocket watch props, photorealistic brass typebar PNG, and automatic high-contrast UI surfaces (`Theme.button_bg`, `Theme.input_bg`/`input_fg`) for mixed light-paper/dark-chrome themes.
 
 ### 🖋️ Typewriter Feel & Atmosphere
-* **60 FPS Mechanics Overlay:** Scrolling paper sheet, fixed acrylic line ruler, pixmap caching for chassis & textures, and animated typebars (vector, brass, laser, PNG/SVG, or daisywheel via plugin).
-* **5 Curated Genre Themes + Project & Custom Themes:** *Paper/Office*, *The Historian*, *Fantasy / Steampunk*, *Sci-Fi*, and *Crime / Noir* — extensible via custom `.json` themes or plugins, plus optional per-project themes (`projekt.yaml`) with automatic theme switching on project open/close.
-* **Live Sound Switching:** Optional keystroke sounds and carriage-return bell (via `QtMultimedia`; theme WAV files can be generated with `generate_theme_sounds.py`).
-* **Distraction-Free Writing:** Focus mode (`F8`), typewriter mode with fixed typing line (`F9`), toggleable panels (`F11` / `Ctrl+M`), command palette (`Ctrl+P`), and `F1` syntax help.
+* **60 FPS Mechanics Overlay:** Scrolling paper sheet, **interactive theme ruler** (5 material styles incl. photorealistic antique brass, cols 72–80 margin warning, selection sliders & 3+3 configurable end-cap buttons), pixmap caching for chassis & textures, and animated typebars (vector, brass PNG, laser, SVG, or daisywheel via plugin) with optional 1-px chassis recoil and keystroke micro-effects.
+* **Curated Genre Themes, Desk Deco & Theme Studio:** *Office*, *The Historian*, *Fantasy / Steampunk*, *Sci-Fi*, *Crime / Noir*, *Paper*, *Sepia* & *Night* — live-customizable in the built-in **Theme Studio** (WCAG contrast indicators, fonts, textures, chassis, sound preview, JSON import/export, project theme) and extensible via **`schreibtisch_deko.py`** (4-corner frames, props, Creative Chaos).
+* **Paper Layout Preview & Line Comfort:** Live block alignment (`::: zentriert` / `::: rechts`), optional justified-text preview with live `\u00AD` hyphenation, and smart line joining with de-hyphenation (`Ctrl+J`).
+* **Live Sound Switching & Focus:** Optional keystroke sounds and carriage-return bell (via `QtMultimedia`; theme WAV files can be generated with `generate_theme_sounds.py`), focus mode (`F8`), typewriter mode (`F9`), global *Atmosphere Effects* toggle, toggleable panels (`F11` / `Ctrl+M`), command palette (`Ctrl+P`), and `F1` syntax help.
+
+![SchreibmaschinePY Steampunk Live Demo (60 FPS Mechanics, Brass Ruler & Desk Deco)](docs/screenshots/demo_steampunk.webp)
 
 ### 📚 Book & Project Workshop
 * **Project Tree (`F10`) & `.djpr` Project File:** Drag-and-drop chapter and note management, direct opening via `.djpr` project manifests (including Explorer double-click), portable `.zip` project export/import (excluding `.snapshots/`/caches, with Zip-Slip protection), YAML frontmatter, tags, word counter, autosave, and rotating snapshots.
@@ -67,15 +69,19 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 * **Specialist Data Import (TaxoLang v0.2.0 & Cooklang):** Unified JSON + Jinja2 import pipeline for **TaxoLang** (`.taxo`, `.taxo.list`, `.taxo.inv`, and full collection folders with taxonomy sorting, Djot/Mermaid overview, and validation via native PyO3 `taxolang` module + CLI fallback) and **Cooklang** (`.cook`, with serving scaling, unit normalization, and pantry synonym matching against JSON or directly against a TaxoLang folder).
 * **Import & Clean Paste:** Import `.docx`, `.odt`, `.html`, and `.md` into clean Djot, plus *“Clean Paste as Djot”* from the clipboard (`Ctrl+Shift+V`).
 
+| Export Dialog (Pandoc & Typst) | Specialist Import (TaxoLang & Cooklang) |
+| :---: | :---: |
+| ![Export Dialog](docs/screenshots/screen_export.jpg) | ![Specialist Import Dialog](docs/screenshots/screen_fach_import.jpg) |
+
 ### 🧩 Modular Plugin System (API v2.1)
 * **Dedicated Top-Level `Plugins` Menu:** Automatic grouping by category (*Lektorat*, *Quellen & Medien*, *Optik & UI*, *Werkzeuge*, *Audio & Sprache*, *Büro & Post*, *KI*) and dynamic **pinning** of up to 4 favorites in the plugin manager.
 * **Live Reload & Nuitka-Ready:** Plugins (`.py`/`.pyc`) are loaded dynamically from `plugins/` or `%APPDATA%\SchreibmaschinePY\plugins\`, isolated on errors, and reloaded without restarting.
 * **Bundled Plugins:**
 <!-- AUTO:PLUGINS:START -->
   * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
-  * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay)
+  * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
   * **Quellen & Medien:** `bilder.py` (v2.0) — Bilder & Bildlayouts
-  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `chassis_picker.py` (v1.1) — Chassis-Auswahl & Tester, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
+  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
   * **Werkzeuge:** `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
 
@@ -99,7 +105,7 @@ Each plugin is a standalone `.py` file inside `plugins/` with an optional `PLUGI
 | **Core & State** | `ctx.window`, `ctx.editor`, `ctx.project`, `ctx.current_doc`, `ctx.theme`, `ctx.bib_path`, `ctx.lexicon`, `ctx.timeline`, `ctx.regex_store`, `ctx.is_admin`, `ctx.app_mode`, `ctx.data_dir` | Direct access to active app objects, regex favorites, admin/mode state, and writable plugin data folder |
 | **Editor & Text** | `get_text()`, `get_selection()`, `insert_text()`, `replace_selection()`, `set_highlights(ranges, color)`, `clear_highlights()`, `add_completer_words(words)` | Read/insert text, highlight ranges, and feed the Ghostwriter completer |
 | **Menu, UI & Views** | `add_command(...)`, `get_all_commands()`, `add_context_menu_hook(fn)`, `add_panel_tab(side, widget, title)`, `add_panel_button(panel, label, cb)`, `add_status_widget(widget)`, `register_view_mode(...)`, `switch_view_mode(id)`, `show_status(msg)` | Register commands (menu, `Ctrl+P`, shortcut), context menus, sidebar tabs/buttons, status bar widgets & custom views in `QStackedWidget` |
-| **Themes & Mechanics** | `register_theme(theme)`, `register_typebar_renderer(style, draw_fn)` | Custom themes and 60 FPS typebar/effect renderers |
+| **Themes & Mechanics** | `register_theme(theme)`, `register_typebar_renderer(style, draw_fn)`, `register_ruler_action(...)`, `register_desk_renderer(fn)`, `register_paper_renderer(fn)` | Custom themes, 60 FPS typebar/desk/paper renderers, and configurable ruler end-cap actions |
 | **Interactive Paper** | `register_element_handler(type, fn)`, `register_hover_provider(type, fn)`, `register_capsule_provider(fn)` | Context handlers, hover tooltips, and custom foldable block capsules for Djot elements (`image`, `citation`, `footnote`, `div:<class>`, …) |
 | **Export, Import & Bib** | `register_export_preprocessor(fn, priority=50)`, `register_import_postprocessor(fn, priority=50)`, `register_metadata_schema(id, title, fields)`, `add_bib_entry(type, key, fields)` | Pre-/post-processing in `core/exporter.py` (including `ExportOptions.extra_typst_files`, `extra_css`, `extra_lua_filters`), metadata schemas, and duplicate-safe writes to `literatur.bib` |
 | **Events & Lifecycle** | `ctx.on(event, cb)`, `ctx.on_unload(cb)` | Events: `on_project_opened`, `on_document_opened`, `on_document_saved`, `on_text_changed_debounced`, `on_export_options`, `on_after_export`, `on_theme_changed` + clean teardown on reload/exit |
@@ -170,6 +176,7 @@ On Windows, these can be installed directly during setup or via the included `Zu
 | `Ctrl + O` / `Ctrl + S` | Open / save file |
 | `Ctrl + B` / `Ctrl + I` | **Bold** (`*text*`) / *Italic* (`_text_`) |
 | `Ctrl + Shift + F` | Insert numbered footnote (`[^1]`) |
+| `Ctrl + J` | Smart join lines (with automatic de-hyphenation) |
 | `Ctrl + G` | Glyph & special character picker |
 | `Ctrl + Shift + V` | Clean paste as Djot from clipboard |
 | `Ctrl + F` / `Ctrl + Shift + H` | Find & replace (document / project-wide) |

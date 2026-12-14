@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QImage,
+    QKeySequence,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -30,7 +31,14 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QTextEdit, QWidg
 
 from core.document_analyzer import DocumentAnalyzer
 from core.pagination import PageProfile, PaginationStats, compute_pagination
+from core.settings import normalize_ruler_slots
 from core.sound import TypewriterSound
+from core.text_layout_utils import (
+    compute_block_alignments,
+    is_in_protected_block,
+    join_lines_smart,
+    join_two_lines_smart,
+)
 from core.themes import BUILTIN_THEMES, Theme, get_app_root, resolve_theme_asset
 from core.typography import PROFILES, TypographyEngine, TypographyProfile
 from ui.capsule_manager import CapsuleManager
@@ -42,6 +50,12 @@ from ui.hover_preview import (
     find_footnote_definition_pos,
     find_footnote_definition_text,
     resolve_image_file,
+)
+from ui.ruler_widgets import (
+    RULER_HEIGHT,
+    RulerAction,
+    RulerEndCapWidget,
+    draw_themed_ruler,
 )
 
 try:
@@ -100,6 +114,7 @@ class FixedTypewriterOverlay(QWidget):
 
         self.strikes: list[TypebarStrike] = []
         self.carriage_flash_until: float = 0.0
+        self.chassis_shake_until: float = 0.0
 
         # Pixmap-Caches (Chassis & optionale Typenhebel-Grafik)
         self._chassis_source: QPixmap | None = None
@@ -265,24 +280,48 @@ class FixedTypewriterOverlay(QWidget):
         self.update()
 
     def trigger_carriage_return(self):
-        if not self.editor.typewriter_mode or not self.show_ruler:
-            return
-        self.carriage_flash_until = time.perf_counter() + 0.18
-        if not self._timer.isActive():
-            self._timer.start()
-        self.update()
+        now = time.perf_counter()
+        triggered = False
+        if self.show_ruler:
+            self.carriage_flash_until = now + 0.18
+            triggered = True
+        # Optionaler 1-px-Chassis-Micro-Shake (~40 ms): nur bei sichtbarem Chassis & aktiven Atmosphäre-Effekten
+        if (
+            self.editor.atmosphere_effects
+            and self.editor.typewriter_mode
+            and self.show_typebars
+            and self._chassis_source is not None
+            and not self._chassis_source.isNull()
+            and bool(getattr(self.editor.theme, "chassis_shake", False))
+        ):
+            self.chassis_shake_until = now + 0.042
+            triggered = True
+        if triggered:
+            if not self._timer.isActive():
+                self._timer.start()
+            self.update()
+
+    def ruler_y_top(self) -> float:
+        """Vertikale Position des Zeilenlineals (Walzen-Linie bei F9 an, sonst unterer Rand)."""
+        if self.editor.typewriter_mode:
+            return float(self.editor.fixed_line_y)
+        vh = float(self.editor.viewport().height() or self.height())
+        return max(24.0, vh - RULER_HEIGHT - 14.0)
 
     def _tick(self):
         now = time.perf_counter()
         self.strikes = [s for s in self.strikes if (now - s.created_at) < s.duration_s]
-        if not self.strikes and now >= self.carriage_flash_until:
+        if (
+            not self.strikes
+            and now >= self.carriage_flash_until
+            and now >= self.chassis_shake_until
+        ):
             self._timer.stop()
         self.update()
 
     def paintEvent(self, event):
-        if not self.editor.typewriter_mode:
-            return
-        if not self.show_ruler and not self.show_typebars:
+        draw_typebars = self.show_typebars and self.editor.typewriter_mode
+        if not self.show_ruler and not draw_typebars:
             return
 
         painter = QPainter(self)
@@ -291,96 +330,26 @@ class FixedTypewriterOverlay(QWidget):
 
         now = time.perf_counter()
 
-        if self.show_typebars:
-            self._draw_typebasket_or_image(painter)
+        if draw_typebars:
+            self._draw_typebasket_or_image(painter, now)
 
         if self.show_ruler:
-            self._draw_fixed_ruler(painter, now)
+            draw_themed_ruler(
+                painter,
+                self.editor,
+                y_top=self.ruler_y_top(),
+                overlay_width=float(self.width()),
+                opacity_factor=self.opacity_factor,
+                carriage_flash=(now < self.carriage_flash_until),
+                docked_bottom=(not self.editor.typewriter_mode),
+            )
 
-        if self.show_typebars:
+        if draw_typebars:
             self._draw_strikes(painter, now)
 
         painter.end()
 
-    def _draw_fixed_ruler(self, painter: QPainter, now: float):
-        y_top = float(self.editor.fixed_line_y)
-        ruler_h = 13.0
-        alpha = self.opacity_factor
-
-        paper_left, paper_w = self.editor.paper_horizontal_bounds()
-        bar_left = max(12.0, paper_left - 18.0)
-        bar_w = min(float(self.width()) - 24.0, paper_w + 36.0)
-
-        shadow = QLinearGradient(0, y_top + ruler_h, 0, y_top + ruler_h + 6)
-        shadow.setColorAt(0.0, QColor(45, 40, 32, int(38 * alpha)))
-        shadow.setColorAt(1.0, QColor(45, 40, 32, 0))
-        painter.fillRect(QRectF(bar_left, y_top + ruler_h, bar_w, 6), shadow)
-
-        bar_grad = QLinearGradient(0, y_top, 0, y_top + ruler_h)
-        if now < self.carriage_flash_until:
-            bar_grad.setColorAt(0.0, QColor(220, 200, 165, int(120 * alpha)))
-            bar_grad.setColorAt(1.0, QColor(190, 170, 140, int(95 * alpha)))
-        else:
-            bar_grad.setColorAt(0.0, QColor(210, 204, 192, int(90 * alpha)))
-            bar_grad.setColorAt(1.0, QColor(180, 174, 162, int(65 * alpha)))
-
-        painter.fillRect(QRectF(bar_left, y_top, bar_w, ruler_h), bar_grad)
-
-        painter.setPen(QPen(QColor(125, 118, 106, int(175 * alpha)), 1.0))
-        painter.drawLine(QPointF(bar_left, y_top), QPointF(bar_left + bar_w, y_top))
-        painter.setPen(QPen(QColor(105, 98, 86, int(150 * alpha)), 1.0))
-        painter.drawLine(
-            QPointF(bar_left, y_top + ruler_h),
-            QPointF(bar_left + bar_w, y_top + ruler_h),
-        )
-
-        text_left = paper_left + self.editor.PAPER_TEXT_PADDING
-        text_right = paper_left + paper_w - self.editor.PAPER_TEXT_PADDING
-        char_w = max(6.0, float(self.editor.fontMetrics().horizontalAdvance("M")))
-
-        painter.setPen(QPen(QColor(92, 86, 78, int(160 * alpha)), 1.0))
-        painter.setFont(QFont("Courier New", 7))
-
-        col = 0
-        x = text_left
-        while x <= text_right + 1.0 and col <= self.editor.TARGET_CHARS_PER_LINE:
-            if col % 10 == 0 and col > 0:
-                painter.drawLine(QPointF(x, y_top + 1), QPointF(x, y_top + 6))
-                painter.drawText(
-                    QRectF(x - 10, y_top + 4, 20, 9),
-                    Qt.AlignmentFlag.AlignCenter,
-                    str(col),
-                )
-            elif col % 5 == 0:
-                painter.drawLine(QPointF(x, y_top + 1), QPointF(x, y_top + 5))
-            else:
-                painter.drawLine(QPointF(x, y_top + 1), QPointF(x, y_top + 3))
-            x += char_w
-            col += 1
-
-        c_rect = self.editor.cursorRect()
-        cx = float(c_rect.left() + max(2, c_rect.width() // 2))
-        fork = QPainterPath()
-        fork.moveTo(cx - 7.5, y_top + ruler_h)
-        fork.lineTo(cx - 4.5, y_top - 2.0)
-        fork.lineTo(cx - 2.0, y_top - 2.0)
-        fork.lineTo(cx - 2.0, y_top + 3.0)
-        fork.lineTo(cx + 2.0, y_top + 3.0)
-        fork.lineTo(cx + 2.0, y_top - 2.0)
-        fork.lineTo(cx + 4.5, y_top - 2.0)
-        fork.lineTo(cx + 7.5, y_top + ruler_h)
-        fork.closeSubpath()
-
-        painter.setBrush(QBrush(QColor(68, 64, 59, int(215 * alpha))))
-        painter.setPen(QPen(QColor(38, 35, 32, int(230 * alpha)), 1.0))
-        painter.drawPath(fork)
-
-        accent = QColor(getattr(self.editor.theme, "ribbon_accent", "#A8342E"))
-        accent.setAlpha(int(205 * alpha))
-        painter.setPen(QPen(accent, 2.0))
-        painter.drawLine(QPointF(cx - 2.0, y_top + 1.0), QPointF(cx + 2.0, y_top + 1.0))
-
-    def _draw_typebasket_or_image(self, painter: QPainter):
+    def _draw_typebasket_or_image(self, painter: QPainter, now: float = 0.0):
         w = float(self.width())
         h = float(self.height())
         lower_h = max(90.0, h - self.editor.fixed_line_y - 10.0)
@@ -398,10 +367,16 @@ class FixedTypewriterOverlay(QWidget):
                 )
                 self._chassis_cache_key = cache_key
 
+            # Ausschließlich das untere Chassis bewegt sich bei chassis_shake um 1 px (Papier bleibt 100 % still)
+            shake_dy = (
+                1
+                if (now > 0.0 and now < self.chassis_shake_until and self.editor.atmosphere_effects)
+                else 0
+            )
             painter.save()
             painter.setOpacity(self.opacity_factor)
             x = int((w - self._chassis_scaled.width()) * 0.5)
-            y = int(h - self._chassis_scaled.height() + 4)
+            y = int(h - self._chassis_scaled.height() + 4 + shake_dy)
             painter.drawPixmap(x, y, self._chassis_scaled)
             painter.restore()
             return
@@ -475,6 +450,58 @@ class FixedTypewriterOverlay(QWidget):
                 self._draw_vector_strike(painter, strike, extend, impact, alpha, brass=True)
             else:
                 self._draw_vector_strike(painter, strike, extend, impact, alpha, brass=False)
+
+            # 3. Optionale Einschlag-Mikroeffekte (Spec 008)
+            if impact > 0.0 and self.editor.atmosphere_effects:
+                self._draw_strike_micro_effect(painter, strike, impact, alpha)
+
+    def _draw_strike_micro_effect(
+        self,
+        painter: QPainter,
+        strike: TypebarStrike,
+        impact: float,
+        alpha: float,
+    ):
+        """Dezente Einschlag-Mikroeffekte je nach theme.strike_effect."""
+        eff = str(getattr(self.editor.theme, "strike_effect", "none") or "none").strip().lower()
+        if eff == "none":
+            return
+
+        tx, ty = strike.target_x, strike.target_y
+        painter.save()
+        if eff == "brass_sparks":
+            # 3 winzige goldene Messing-Fünkchen
+            spark_spread = (1.0 - impact) * 14.0 + 3.0
+            spark_col = QColor(246, 206, 110, int(210 * impact * alpha))
+            core_col = QColor(255, 245, 210, int(230 * impact * alpha))
+            for ang in (-2.35, -1.55, -0.75):
+                sx = tx + math.cos(ang) * spark_spread
+                sy = ty + math.sin(ang) * spark_spread
+                ex = tx + math.cos(ang) * (spark_spread + 4.5)
+                ey = ty + math.sin(ang) * (spark_spread + 4.5)
+                painter.setPen(QPen(spark_col, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(QPointF(sx, sy), QPointF(ex, ey))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QBrush(core_col))
+                painter.drawEllipse(QPointF(ex, ey), 1.2, 1.2)
+        elif eff == "ribbon_shadow":
+            # Leichter Farbband-Schatten direkt am Anschlag
+            shadow = QColor(28, 24, 20, int(52 * impact * alpha))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(shadow))
+            r = 4.0 + (1.0 - impact) * 5.0
+            painter.drawEllipse(QPointF(tx, ty), r, r * 0.72)
+        elif eff == "laser_glow":
+            beam_hex = str(getattr(self.editor.theme, "typebar_color", "") or "#3CE4FF")
+            col = QColor(beam_hex)
+            if not col.isValid():
+                col = QColor("#3CE4FF")
+            col.setAlpha(int(110 * impact * alpha))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(col))
+            r = 6.0 + (1.0 - impact) * 7.0
+            painter.drawEllipse(QPointF(tx, ty), r, r)
+        painter.restore()
 
     def _draw_vector_strike(
         self,
@@ -655,21 +682,38 @@ class TypewriterEditor(QTextEdit):
 
     fontSizeChanged = Signal(int)
     elementActivated = Signal(str, dict)
+    rulerSlotsChanged = Signal(dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.theme: Theme = BUILTIN_THEMES["papier"]
         self.focus_mode = False
         self.typewriter_mode = True
+        self.justify_preview = False
+        self.atmosphere_effects = True
         self._use_mono_font = True
         self.font_size_pt = self.DEFAULT_FONT_PT
         self._aligning = False
+        self._applying_alignment = False
         self._updating_margins = False
         self.fixed_line_y = 480
 
-        # Textur-Pinsel (werden nur beim Theme-Wechsel geladen)
+        # Entprellter Timer für Live-Ausrichtung (::: zentriert / ::: rechts) & Blocksatz (Spec 009)
+        self._layout_align_timer = QTimer(self)
+        self._layout_align_timer.setSingleShot(True)
+        self._layout_align_timer.setInterval(80)
+        self._layout_align_timer.timeout.connect(self._apply_visual_alignments)
+
+        # Textur-Pinsel & Vollbild-Schreibtischbild-Cache (werden nur beim Theme-Wechsel geladen)
         self._paper_texture_brush: QBrush | None = None
         self._desk_texture_brush: QBrush | None = None
+        self._desk_image_source: QPixmap | None = None
+        self._desk_image_cache_key: tuple[int, int] = (0, 0)
+        self._desk_image_scaled: QPixmap | None = None
+
+        # Plugin-Zeichen-Hooks für Schreibtisch- und Papier-Ebene (Spec 008)
+        self._desk_renderers: list[Callable] = []
+        self._paper_renderers: list[Callable] = []
 
         # Normseiten- & Brief-Trenner (2D.3)
         self.page_profile = PageProfile()
@@ -700,6 +744,18 @@ class TypewriterEditor(QTextEdit):
             self.highlighter = DjotHighlighter(self.document(), self.theme)
 
         self.overlay = FixedTypewriterOverlay(self)
+
+        # Interaktive Lineal-End-Kapseln (Spec 007 — eigene klickbare Widgets, Overlay bleibt maus-transparent)
+        self._core_ruler_actions: dict[str, RulerAction] = {}
+        self._plugin_ruler_actions: dict[str, RulerAction] = {}
+        self._ruler_slots: dict[str, list[str]] = normalize_ruler_slots(None)
+        self.left_ruler_cap = RulerEndCapWidget("left", self)
+        self.right_ruler_cap = RulerEndCapWidget("right", self)
+        self.left_ruler_cap.slotChanged.connect(self._on_ruler_slot_changed)
+        self.right_ruler_cap.slotChanged.connect(self._on_ruler_slot_changed)
+        self.left_ruler_cap.resetSlotsRequested.connect(self.reset_ruler_slots)
+        self.right_ruler_cap.resetSlotsRequested.connect(self.reset_ruler_slots)
+
         self.viewport().installEventFilter(self)
 
         self._apply_font()
@@ -708,6 +764,7 @@ class TypewriterEditor(QTextEdit):
         self.setCursorWidth(3)
 
         self.cursorPositionChanged.connect(self._on_cursor_moved)
+        self.selectionChanged.connect(self._on_selection_changed)
         self.textChanged.connect(self._on_text_changed)
         self.verticalScrollBar().valueChanged.connect(self._on_scrolled)
 
@@ -749,6 +806,166 @@ class TypewriterEditor(QTextEdit):
         self.overlay.clear_plugin_typebar_renderers()
 
     # ------------------------------------------------------------------
+    # Plugin-Brücke für Schreibtisch- & Papier-Renderer (Spec 008)
+    # ------------------------------------------------------------------
+    def register_desk_renderer(self, draw_fn: Callable) -> None:
+        if callable(draw_fn) and draw_fn not in self._desk_renderers:
+            self._desk_renderers.append(draw_fn)
+            self.viewport().update()
+
+    def register_paper_renderer(self, draw_fn: Callable) -> None:
+        if callable(draw_fn) and draw_fn not in self._paper_renderers:
+            self._paper_renderers.append(draw_fn)
+            self.viewport().update()
+
+    def clear_plugin_canvas_renderers(self) -> None:
+        self._desk_renderers.clear()
+        self._paper_renderers.clear()
+        self.viewport().update()
+
+    def set_atmosphere_effects(self, enabled: bool) -> None:
+        """Globaler Ruhe-Schalter für Texturen, desk_image, Einschlag-Effekte, Shake & Deko-Renderer."""
+        flag = bool(enabled)
+        if self.atmosphere_effects == flag:
+            return
+        self.atmosphere_effects = flag
+        if not flag and hasattr(self, "overlay"):
+            self.overlay.chassis_shake_until = 0.0
+        self.viewport().update()
+        if hasattr(self, "overlay"):
+            self.overlay.update()
+
+    # ------------------------------------------------------------------
+    # Interaktive Lineal-Endknöpfe & Plugin-Aktionen (Spec 007)
+    # ------------------------------------------------------------------
+    def all_ruler_actions(self) -> dict[str, RulerAction]:
+        merged = dict(self._core_ruler_actions)
+        merged.update(self._plugin_ruler_actions)
+        return merged
+
+    def register_core_ruler_action(self, action: RulerAction) -> None:
+        if action and action.action_id:
+            self._core_ruler_actions[action.action_id] = action
+            self.refresh_ruler_caps()
+
+    def register_ruler_action(
+        self,
+        *,
+        action_id: str,
+        label: str,
+        callback: Callable,
+        title: str = "",
+        tooltip: str = "",
+        is_active: Callable[[], bool] | None = None,
+        category: str = "Plugins",
+        plugin_id: str = "",
+    ) -> None:
+        aid = str(action_id or "").strip()
+        if not aid or not callable(callback):
+            return
+        self._plugin_ruler_actions[aid] = RulerAction(
+            action_id=aid,
+            label=str(label or aid[:2]).strip() or "•",
+            title=str(title or label or aid).strip(),
+            tooltip=str(tooltip or title or label or aid).strip(),
+            callback=callback,
+            category=str(category or "Plugins").strip() or "Plugins",
+            is_active=is_active if callable(is_active) else None,
+            plugin_id=str(plugin_id or "").strip(),
+        )
+        self.refresh_ruler_caps()
+
+    def clear_plugin_ruler_actions(self) -> None:
+        self._plugin_ruler_actions.clear()
+        self.refresh_ruler_caps()
+
+    def ruler_slots(self) -> dict[str, list[str]]:
+        return normalize_ruler_slots(self._ruler_slots)
+
+    def set_ruler_slots(
+        self,
+        slots: dict[str, list[str]] | None,
+        *,
+        emit_signal: bool = False,
+    ) -> None:
+        self._ruler_slots = normalize_ruler_slots(slots)
+        self.refresh_ruler_caps()
+        if emit_signal:
+            self.rulerSlotsChanged.emit(self.ruler_slots())
+
+    def reset_ruler_slots(self) -> None:
+        self.set_ruler_slots(None, emit_signal=True)
+
+    def _on_ruler_slot_changed(self, side: str, slot_index: int, action_id: str) -> None:
+        key = "left" if side == "left" else "right"
+        if 0 <= slot_index < 3:
+            updated = self.ruler_slots()
+            updated[key][slot_index] = str(action_id or "").strip()
+            self.set_ruler_slots(updated, emit_signal=True)
+
+    def refresh_ruler_caps(self) -> None:
+        if not hasattr(self, "left_ruler_cap"):
+            return
+        registry = self.all_ruler_actions()
+        self.left_ruler_cap.set_data(self._ruler_slots["left"], registry)
+        self.right_ruler_cap.set_data(self._ruler_slots["right"], registry)
+        self.sync_ruler_caps_geometry()
+
+    def sync_ruler_caps_geometry(self) -> None:
+        if not hasattr(self, "left_ruler_cap") or not hasattr(self, "overlay"):
+            return
+        if not self.overlay.show_ruler:
+            self.left_ruler_cap.hide()
+            self.right_ruler_cap.hide()
+            return
+
+        vw = float(self.viewport().width())
+        vh = float(self.viewport().height())
+        if vw <= 0 or vh <= 0:
+            return
+
+        y_top = self.overlay.ruler_y_top()
+        center_y = y_top + RULER_HEIGHT * 0.5
+        paper_left, paper_w = self.paper_horizontal_bounds()
+        bar_left = max(12.0, paper_left - 18.0)
+        bar_w = min(vw - 24.0, paper_w + 36.0)
+
+        lw = float(self.left_ruler_cap.width())
+        lh = float(self.left_ruler_cap.height())
+        # Bündig ans linke Lineal-Ende angedockt (bei schmalem Fenster sauber nach innen geklemmt)
+        ideal_lx = bar_left - lw + 3.0
+        lx = max(6.0, ideal_lx)
+        ly = max(4.0, min(vh - lh - 4.0, center_y - lh * 0.5))
+        self.left_ruler_cap.move(int(round(lx)), int(round(ly)))
+        self.left_ruler_cap.show()
+        self.left_ruler_cap.raise_()
+
+        rw = float(self.right_ruler_cap.width())
+        rh = float(self.right_ruler_cap.height())
+        ideal_rx = bar_left + bar_w - 3.0
+        rx = min(max(6.0, vw - rw - 6.0), ideal_rx)
+        ry = max(4.0, min(vh - rh - 4.0, center_y - rh * 0.5))
+        self.right_ruler_cap.move(int(round(rx)), int(round(ry)))
+        self.right_ruler_cap.show()
+        self.right_ruler_cap.raise_()
+
+    def is_inline_active(self, kind: str) -> bool:
+        """Prüft leichtgewichtig, ob der Cursor in einer Djot-Inline-Formatierung steht."""
+        analyzer = getattr(self, "analyzer", None)
+        if analyzer is not None and analyzer.is_native:
+            cur = self.textCursor()
+            pos = cur.selectionStart() if cur.hasSelection() else cur.position()
+            return analyzer.find_enclosing(pos, kind) is not None
+        return False
+
+    def is_heading_active(self) -> bool:
+        line = self.textCursor().block().text()
+        return bool(re.match(r"^\s*#{1,6}\s+", line))
+
+    def is_blockquote_active(self) -> bool:
+        return self.textCursor().block().text().lstrip().startswith(">")
+
+    # ------------------------------------------------------------------
     # Themes, Texturen, Sounds, Schrift & Zoom
     # ------------------------------------------------------------------
     @staticmethod
@@ -786,15 +1003,27 @@ class TypewriterEditor(QTextEdit):
             }}
         """)
 
-        # 1. Papier- & Schreibtisch-Texturen einmalig cachen
+        # 1. Papier- & Schreibtisch-Texturen sowie optionales Vollbild-Schreibtischbild cachen
         paper_tex = str(getattr(theme, "paper_texture", "") or "").strip()
         desk_tex = str(getattr(theme, "desk_texture", "") or "").strip()
+        desk_img = str(getattr(theme, "desk_image", "") or "").strip()
         self._paper_texture_brush = self._load_texture_brush(
             paper_tex, ("", "textures", "textures/paper", "paper")
         )
         self._desk_texture_brush = self._load_texture_brush(
             desk_tex, ("", "textures", "textures/desk", "desk")
         )
+        self._desk_image_cache_key = (0, 0)
+        self._desk_image_scaled = None
+        self._desk_image_source = None
+        if desk_img:
+            img_path = resolve_theme_asset(
+                desk_img, subdirs=("", "textures", "textures/desk", "desk", "images")
+            )
+            if img_path is not None:
+                pm = QPixmap(str(img_path))
+                if not pm.isNull():
+                    self._desk_image_source = pm
 
         # 2. Live-Soundwechsel pro Theme
         if hasattr(self.sound, "set_sounds"):
@@ -813,10 +1042,20 @@ class TypewriterEditor(QTextEdit):
             self._hover_popup.apply_theme(theme)
         if self.focus_mode:
             self._update_focus_dimming()
+        self._apply_font()
+        if hasattr(self, "left_ruler_cap"):
+            self.left_ruler_cap.update()
+            self.right_ruler_cap.update()
+            self.sync_ruler_caps_geometry()
+        if hasattr(self, "overlay"):
+            self.overlay.update()
         self.viewport().update()
 
     def _apply_font(self):
-        if self._use_mono_font:
+        theme_font = str(getattr(self.theme, "font_family", "") or "").strip()
+        if theme_font:
+            font = QFont(theme_font, self.font_size_pt)
+        elif self._use_mono_font:
             font = QFont("Courier Prime", self.font_size_pt)
             font.setStyleHint(QFont.StyleHint.Monospace)
         else:
@@ -827,7 +1066,10 @@ class TypewriterEditor(QTextEdit):
         if hasattr(self.highlighter, "refresh_font_scale"):
             self.highlighter.refresh_font_scale()
         self._update_document_margins()
+        doc = self.document()
+        doc.markContentsDirty(0, max(0, doc.characterCount()))
         QTimer.singleShot(0, self._align_cursor_to_platen)
+        self.sync_ruler_caps_geometry()
         self.viewport().update()
         self.overlay.update()
 
@@ -853,6 +1095,7 @@ class TypewriterEditor(QTextEdit):
 
     def set_ruler_visible(self, enabled: bool):
         self.overlay.show_ruler = enabled
+        self.sync_ruler_caps_geometry()
         self.overlay.update()
 
     def set_typebars_visible(self, enabled: bool):
@@ -861,6 +1104,134 @@ class TypewriterEditor(QTextEdit):
 
     def set_sound_enabled(self, enabled: bool):
         self.sound.enabled = enabled
+
+    def set_justify_preview(self, enabled: bool):
+        """Schaltet die optionale Blocksatz-Vorschau im Editor um (Spec 009)."""
+        flag = bool(enabled)
+        if self.justify_preview == flag:
+            # Sicherstellen, dass defaultTextOption synchron bleibt
+            self._apply_visual_alignments()
+            return
+        self.justify_preview = flag
+        self._apply_visual_alignments()
+
+    def _schedule_visual_alignments(self):
+        if not self._applying_alignment:
+            self._layout_align_timer.start()
+
+    def _apply_visual_alignments(self):
+        """
+        Wendet Live-Ausrichtungen (::: zentriert / ::: rechts) und optionalen Blocksatz
+        rein optisch an — ohne Textänderungen, ohne Geändert-Sternchen und ohne Undo-Ballast.
+        """
+        if self._applying_alignment:
+            return
+        self._applying_alignment = True
+        try:
+            doc = self.document()
+            desired_default = (
+                Qt.AlignmentFlag.AlignJustify
+                if self.justify_preview
+                else Qt.AlignmentFlag.AlignLeft
+            )
+            opt = doc.defaultTextOption()
+            default_changed = opt.alignment() != desired_default
+            if default_changed:
+                opt.setAlignment(desired_default)
+                doc.setDefaultTextOption(opt)
+
+            lines: list[str] = []
+            blocks = []
+            block = doc.begin()
+            while block.isValid():
+                lines.append(block.text())
+                blocks.append(block)
+                block = block.next()
+
+            targets = compute_block_alignments(lines, justify_preview=self.justify_preview)
+            align_map = {
+                "default": None,
+                "left": Qt.AlignmentFlag.AlignLeft,
+                "center": Qt.AlignmentFlag.AlignCenter,
+                "right": Qt.AlignmentFlag.AlignRight,
+            }
+
+            changes: list[tuple[object, Qt.AlignmentFlag | None]] = []
+            prop_align = QTextBlockFormat.Property.BlockAlignment
+            for blk, target_key in zip(blocks, targets):
+                want = align_map[target_key]
+                bf = blk.blockFormat()
+                has_prop = bf.hasProperty(prop_align)
+                cur = bf.alignment() if has_prop else None
+                if cur != want:
+                    changes.append((blk, want))
+
+            if changes:
+                was_modified = doc.isModified()
+                sb = self.verticalScrollBar()
+                prev_scroll = sb.value()
+                prev_cur = self.textCursor()
+                prev_anchor = prev_cur.anchor()
+                prev_pos = prev_cur.position()
+
+                self.blockSignals(True)
+                doc.blockSignals(True)
+                try:
+                    empty_history = not doc.isUndoAvailable() and not doc.isRedoAvailable()
+                    if empty_history:
+                        doc.setUndoRedoEnabled(False)
+                        try:
+                            self._apply_block_alignment_changes(changes)
+                        finally:
+                            doc.setUndoRedoEnabled(True)
+                    else:
+                        edit_cur = QTextCursor(doc)
+                        edit_cur.beginEditBlock()
+                        try:
+                            self._apply_block_alignment_changes(changes)
+                        finally:
+                            edit_cur.endEditBlock()
+
+                    doc.setModified(was_modified)
+
+                    restore_cur = self.textCursor()
+                    max_pos = max(0, doc.characterCount() - 1)
+                    restore_cur.setPosition(min(prev_anchor, max_pos))
+                    if prev_pos != prev_anchor:
+                        restore_cur.setPosition(
+                            min(prev_pos, max_pos),
+                            QTextCursor.MoveMode.KeepAnchor,
+                        )
+                    self.setTextCursor(restore_cur)
+                    sb.setValue(prev_scroll)
+                finally:
+                    doc.blockSignals(False)
+                    self.blockSignals(False)
+
+            if default_changed or changes:
+                if default_changed:
+                    doc.markContentsDirty(0, max(0, doc.characterCount()))
+                if self.typewriter_mode:
+                    QTimer.singleShot(0, self._align_cursor_to_platen)
+                self.viewport().update()
+        finally:
+            self._applying_alignment = False
+
+    @staticmethod
+    def _apply_block_alignment_changes(
+        changes: list[tuple[object, Qt.AlignmentFlag | None]],
+    ) -> None:
+        prop_align = QTextBlockFormat.Property.BlockAlignment
+        for blk, want in changes:
+            cur = QTextCursor(blk)
+            if want is None:
+                fmt = QTextBlockFormat(blk.blockFormat())
+                fmt.clearProperty(prop_align)
+                cur.setBlockFormat(fmt)
+            else:
+                fmt = QTextBlockFormat()
+                fmt.setAlignment(want)
+                cur.mergeBlockFormat(fmt)
 
     def set_typography_profile(self, profile: TypographyProfile):
         self.typography.profile = profile
@@ -1262,7 +1633,9 @@ class TypewriterEditor(QTextEdit):
 
     def setPlainText(self, text: str):
         super().setPlainText(text)
+        self._update_document_margins()
         self._apply_line_spacing()
+        self._apply_visual_alignments()
         self._recompute_page_breaks()
         if getattr(self, "analyzer", None) is not None:
             self.analyzer.reparse_now()
@@ -1276,15 +1649,22 @@ class TypewriterEditor(QTextEdit):
         self.blockSignals(True)
         doc.blockSignals(True)
         try:
-            cursor = self.textCursor()
-            pos = cursor.position()
-            cursor.select(QTextCursor.SelectionType.Document)
-            fmt = QTextBlockFormat()
-            fmt.setLineHeight(138.0, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
-            cursor.mergeBlockFormat(fmt)
-            cursor.clearSelection()
-            cursor.setPosition(pos)
-            self.setTextCursor(cursor)
+            empty_history = not doc.isUndoAvailable() and not doc.isRedoAvailable()
+            if empty_history:
+                doc.setUndoRedoEnabled(False)
+            try:
+                cursor = self.textCursor()
+                pos = cursor.position()
+                cursor.select(QTextCursor.SelectionType.Document)
+                fmt = QTextBlockFormat()
+                fmt.setLineHeight(138.0, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+                cursor.mergeBlockFormat(fmt)
+                cursor.clearSelection()
+                cursor.setPosition(pos)
+                self.setTextCursor(cursor)
+            finally:
+                if empty_history:
+                    doc.setUndoRedoEnabled(True)
             doc.setModified(was_modified)
         finally:
             doc.blockSignals(False)
@@ -1333,11 +1713,18 @@ class TypewriterEditor(QTextEdit):
                 self.blockSignals(True)
                 doc.blockSignals(True)
                 try:
-                    fmt.setLeftMargin(side_margin)
-                    fmt.setRightMargin(side_margin)
-                    fmt.setTopMargin(top_margin)
-                    fmt.setBottomMargin(bottom_margin)
-                    root_frame.setFrameFormat(fmt)
+                    empty_history = not doc.isUndoAvailable() and not doc.isRedoAvailable()
+                    if empty_history:
+                        doc.setUndoRedoEnabled(False)
+                    try:
+                        fmt.setLeftMargin(side_margin)
+                        fmt.setRightMargin(side_margin)
+                        fmt.setTopMargin(top_margin)
+                        fmt.setBottomMargin(bottom_margin)
+                        root_frame.setFrameFormat(fmt)
+                    finally:
+                        if empty_history:
+                            doc.setUndoRedoEnabled(True)
                     doc.setModified(was_modified)
                 finally:
                     doc.blockSignals(False)
@@ -1352,6 +1739,7 @@ class TypewriterEditor(QTextEdit):
         ):
             self.overlay.sync_geometry()
             self._update_document_margins()
+            self.sync_ruler_caps_geometry()
             QTimer.singleShot(0, self._align_cursor_to_platen)
         return super().eventFilter(watched, event)
 
@@ -1359,6 +1747,7 @@ class TypewriterEditor(QTextEdit):
         super().resizeEvent(event)
         self.overlay.sync_geometry()
         self._update_document_margins()
+        self.sync_ruler_caps_geometry()
         QTimer.singleShot(0, self._align_cursor_to_platen)
 
     def paintEvent(self, event):
@@ -1370,16 +1759,55 @@ class TypewriterEditor(QTextEdit):
         scroll_y = float(self.verticalScrollBar().value())
         doc_top = float(self.document().rootFrame().frameFormat().topMargin())
 
-        # Optionale Schreibtisch-Textur kacheln
-        if self._desk_texture_brush is not None:
-            painter.fillRect(QRectF(0.0, 0.0, vw, vh), self._desk_texture_brush)
-
+        # 1. Optionale Schreibtisch-Ebene (Vollbild-Schreibtischbild oder gekachelte Textur)
         paper_left, paper_w = self.paper_horizontal_bounds()
         paper_top_y = doc_top - self.PAPER_HEAD_MARGIN - scroll_y
 
         visible_top = max(-10.0, paper_top_y)
         paper_rect = QRectF(paper_left, visible_top, paper_w, vh - visible_top + 12.0)
 
+        render_info = {
+            "viewport_w": vw,
+            "viewport_h": vh,
+            "paper_rect": paper_rect,
+            "paper_left": paper_left,
+            "paper_w": paper_w,
+            "paper_top_y": paper_top_y,
+            "scroll_y": scroll_y,
+            "theme": self.theme,
+            "editor": self,
+        }
+
+        if self.atmosphere_effects:
+            if self._desk_image_source is not None and not self._desk_image_source.isNull():
+                ivw, ivh = max(1, int(vw)), max(1, int(vh))
+                if self._desk_image_scaled is None or self._desk_image_cache_key != (ivw, ivh):
+                    scaled = self._desk_image_source.scaled(
+                        ivw,
+                        ivh,
+                        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                    # Zentriert auf Viewport zuschneiden (Cover-Modus)
+                    cx = max(0, (scaled.width() - ivw) // 2)
+                    cy = max(0, (scaled.height() - ivh) // 2)
+                    self._desk_image_scaled = scaled.copy(cx, cy, ivw, ivh)
+                    self._desk_image_cache_key = (ivw, ivh)
+                painter.drawPixmap(0, 0, self._desk_image_scaled)
+            elif self._desk_texture_brush is not None:
+                painter.fillRect(QRectF(0.0, 0.0, vw, vh), self._desk_texture_brush)
+
+            # Registrierte Desk-Renderer-Hooks (unter Papierblatt & Blattschatten)
+            for desk_fn in self._desk_renderers:
+                painter.save()
+                try:
+                    desk_fn(painter, render_info)
+                except Exception:
+                    traceback.print_exc()
+                finally:
+                    painter.restore()
+
+        # 2. Papierblatt-Schatten & Papiergrund
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(30, 26, 20, 26))
         painter.drawRect(paper_rect.translated(0.0, 3.0).adjusted(-3.0, 0.0, 3.0, 0.0))
@@ -1387,12 +1815,23 @@ class TypewriterEditor(QTextEdit):
         painter.setBrush(QColor(self.theme.paper_bg))
         painter.drawRect(paper_rect)
 
-        # Optionale halbtransparente Papier-Textur (mit Scroll-Versatz, damit das Korn mitwandert)
-        if self._paper_texture_brush is not None:
-            painter.save()
-            painter.setBrushOrigin(int(paper_left), int(-scroll_y))
-            painter.fillRect(paper_rect, self._paper_texture_brush)
-            painter.restore()
+        # 3. Optionale halbtransparente Papier-Textur & Paper-Renderer-Hooks (hinter dem Text)
+        if self.atmosphere_effects:
+            if self._paper_texture_brush is not None:
+                painter.save()
+                painter.setBrushOrigin(int(paper_left), int(-scroll_y))
+                painter.fillRect(paper_rect, self._paper_texture_brush)
+                painter.restore()
+
+            for paper_fn in self._paper_renderers:
+                painter.save()
+                painter.setClipRect(paper_rect)
+                try:
+                    paper_fn(painter, render_info)
+                except Exception:
+                    traceback.print_exc()
+                finally:
+                    painter.restore()
 
         painter.setPen(QPen(QColor(self.theme.paper_border), 1.0))
         painter.drawLine(QPointF(paper_left, visible_top), QPointF(paper_left, vh))
@@ -1450,6 +1889,8 @@ class TypewriterEditor(QTextEdit):
         desk_color = QColor(self.theme.desk_bg)
         border_color = QColor(self.theme.paper_border)
         label_color = QColor(self.theme.comment_fg)
+        accent_color = QColor(getattr(self.theme, "ribbon_accent", "#A8342E"))
+        pb_style = str(getattr(self.theme, "page_break_style", "simple") or "simple").strip().lower()
         is_brief = self.page_profile.mode == "brief"
 
         painter.save()
@@ -1466,18 +1907,52 @@ class TypewriterEditor(QTextEdit):
                 continue
 
             if self.typewriter_mode:
-                band_h = 6.0
-                painter.fillRect(
-                    QRectF(paper_left + 1.0, y - band_h * 0.5, paper_w - 2.0, band_h),
-                    desk_color,
-                )
-
-                pen_edge = QPen(border_color, 1.0, Qt.PenStyle.DashLine)
-                painter.setPen(pen_edge)
-                painter.drawLine(
-                    QPointF(paper_left + 10.0, y),
-                    QPointF(paper_left + paper_w - 10.0, y),
-                )
+                if pb_style == "classic":
+                    # Klassische Zier-Doppellinie mit kleiner Mittelraute
+                    line_c = QColor(border_color)
+                    line_c.setAlpha(185)
+                    painter.setPen(QPen(line_c, 0.9))
+                    painter.drawLine(QPointF(paper_left + 16.0, y - 1.5), QPointF(paper_left + paper_w - 16.0, y - 1.5))
+                    painter.drawLine(QPointF(paper_left + 26.0, y + 1.5), QPointF(paper_left + paper_w - 26.0, y + 1.5))
+                    mid_x = paper_left + paper_w * 0.5
+                    dia = QPainterPath()
+                    dia.moveTo(mid_x, y - 4.0)
+                    dia.lineTo(mid_x + 4.5, y)
+                    dia.lineTo(mid_x, y + 4.0)
+                    dia.lineTo(mid_x - 4.5, y)
+                    dia.closeSubpath()
+                    painter.setBrush(QBrush(QColor(self.theme.paper_bg)))
+                    painter.setPen(QPen(accent_color, 1.0))
+                    painter.drawPath(dia)
+                elif pb_style == "tech":
+                    # Technische Daten-Linie mit End-Markierungen
+                    tech_c = QColor(getattr(self.theme, "heading_fg", "#4FC3F7"))
+                    tech_c.setAlpha(165)
+                    painter.setPen(QPen(tech_c, 1.0, Qt.PenStyle.DashDotLine))
+                    painter.drawLine(QPointF(paper_left + 12.0, y), QPointF(paper_left + paper_w - 12.0, y))
+                    painter.setPen(QPen(tech_c, 1.5))
+                    for tx in (paper_left + 12.0, paper_left + paper_w - 12.0):
+                        painter.drawLine(QPointF(tx, y - 4.0), QPointF(tx, y + 4.0))
+                elif pb_style == "dossier":
+                    # Markanter Akten-Strich mit kurzem rotem Akzent-Tab links
+                    painter.setPen(QPen(border_color, 1.2))
+                    painter.drawLine(QPointF(paper_left + 10.0, y), QPointF(paper_left + paper_w - 10.0, y))
+                    acc = QColor(accent_color)
+                    acc.setAlpha(190)
+                    painter.setPen(QPen(acc, 2.5))
+                    painter.drawLine(QPointF(paper_left + 10.0, y), QPointF(paper_left + 44.0, y))
+                else:
+                    band_h = 6.0
+                    painter.fillRect(
+                        QRectF(paper_left + 1.0, y - band_h * 0.5, paper_w - 2.0, band_h),
+                        desk_color,
+                    )
+                    pen_edge = QPen(border_color, 1.0, Qt.PenStyle.DashLine)
+                    painter.setPen(pen_edge)
+                    painter.drawLine(
+                        QPointF(paper_left + 10.0, y),
+                        QPointF(paper_left + paper_w - 10.0, y),
+                    )
 
                 badge = f" Brief S. {page_num} " if is_brief else f" Seite {page_num} "
                 fm = painter.fontMetrics()
@@ -1487,6 +1962,9 @@ class TypewriterEditor(QTextEdit):
                 by = y - bh * 0.5
 
                 painter.fillRect(QRectF(bx, by, bw, bh), QColor(self.theme.paper_bg))
+                if pb_style == "dossier":
+                    painter.setPen(QPen(accent_color, 0.8))
+                    painter.drawRect(QRectF(bx, by, bw, bh))
                 painter.setPen(label_color)
                 painter.drawText(QRectF(bx, by, bw, bh), Qt.AlignmentFlag.AlignCenter, badge)
             else:
@@ -1525,10 +2003,50 @@ class TypewriterEditor(QTextEdit):
     # ------------------------------------------------------------------
     # Eingabe, Zoom, Ghostwriter & Kontextmenü
     # ------------------------------------------------------------------
+    def undo(self):
+        """Überspringt reine optische Ausrichtungs-Schritte ohne Rohtextänderung."""
+        doc = self.document()
+        if not doc.isUndoAvailable():
+            return
+        before_text = doc.toRawText()
+        self._applying_alignment = True
+        try:
+            for _ in range(64):
+                super().undo()
+                if doc.toRawText() != before_text or not doc.isUndoAvailable():
+                    break
+        finally:
+            self._applying_alignment = False
+        self._schedule_visual_alignments()
+
+    def redo(self):
+        """Überspringt reine optische Ausrichtungs-Schritte beim Wiederherstellen."""
+        doc = self.document()
+        if not doc.isRedoAvailable():
+            return
+        before_text = doc.toRawText()
+        self._applying_alignment = True
+        try:
+            for _ in range(64):
+                super().redo()
+                if doc.toRawText() != before_text or not doc.isRedoAvailable():
+                    break
+        finally:
+            self._applying_alignment = False
+        self._schedule_visual_alignments()
+
     def keyPressEvent(self, event):
         self.hide_hover_preview()
         key = event.key()
         char = event.text()
+
+        # Reines Text-Undo/Redo ohne sichtbare Zwischenschritte durch Live-Ausrichtung
+        if event.matches(QKeySequence.StandardKey.Undo):
+            self.undo()
+            return
+        if event.matches(QKeySequence.StandardKey.Redo):
+            self.redo()
+            return
 
         # Zuverlässiger Zoom (inkl. Nummernblock)
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -1834,6 +2352,7 @@ class TypewriterEditor(QTextEdit):
     def set_typewriter_mode(self, enabled: bool):
         self.typewriter_mode = enabled
         self._update_document_margins()
+        self.sync_ruler_caps_geometry()
         if enabled:
             QTimer.singleShot(0, self._align_cursor_to_platen)
         self.viewport().update()
@@ -1849,10 +2368,21 @@ class TypewriterEditor(QTextEdit):
             self._update_focus_dimming()
         if getattr(self, "capsule_manager", None) is not None and self.capsule_manager.enabled:
             self.viewport().update()
+        if hasattr(self, "left_ruler_cap"):
+            self.left_ruler_cap.refresh_active_states()
+            self.right_ruler_cap.refresh_active_states()
         self.overlay.update()
+
+    def _on_selection_changed(self):
+        self.overlay.update()
+        if hasattr(self, "left_ruler_cap"):
+            self.left_ruler_cap.refresh_active_states()
+            self.right_ruler_cap.refresh_active_states()
 
     def _on_text_changed(self):
         self._recompute_page_breaks()
+        if not self._applying_alignment:
+            self._schedule_visual_alignments()
         if self.typewriter_mode:
             QTimer.singleShot(0, self._align_cursor_to_platen)
 
@@ -1888,8 +2418,82 @@ class TypewriterEditor(QTextEdit):
         self._apply_plugin_highlights()
 
     # ------------------------------------------------------------------
-    # Djot-Formatierungs- & Blockhelfer (2D.2)
+    # Djot-Formatierungs- & Blockhelfer (2D.2 / Spec 009)
     # ------------------------------------------------------------------
+    def join_lines(self) -> bool:
+        """
+        Fasst markierte Zeilen (absatzweise) oder ohne Auswahl die aktuelle mit der
+        nächsten nicht-leeren Zeile intelligent zusammen (Strg+J, ein Undo-Schritt).
+        """
+        cursor = self.textCursor()
+
+        if cursor.hasSelection():
+            start = cursor.selectionStart()
+            end = cursor.selectionEnd()
+            # Wenn die Auswahl exakt am Beginn einer neuen Zeile endet, diese nicht einbeziehen
+            end_cur = QTextCursor(self.document())
+            end_cur.setPosition(end)
+            if end > start and end_cur.positionInBlock() == 0:
+                end -= 1
+
+            work = QTextCursor(self.document())
+            work.setPosition(start)
+            work.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            selected = work.selectedText().replace("\u2029", "\n")
+            if "\n" not in selected:
+                return False
+
+            joined = join_lines_smart(selected)
+            if joined == selected:
+                return False
+
+            work.beginEditBlock()
+            work.insertText(joined)
+            work.endEditBlock()
+            self.setTextCursor(work)
+            self._align_cursor_to_platen()
+            return True
+
+        block = cursor.block()
+        next_block = block.next()
+        if not next_block.isValid():
+            return False
+
+        line_a = block.text()
+        line_b = next_block.text()
+        if not line_a.strip() or not line_b.strip():
+            return False
+
+        # Schutz: Ohne Auswahl keine YAML- oder Codeblock-Zeilen zerstören
+        all_lines = self.toPlainText().split("\n")
+        block_num = block.blockNumber()
+        if is_in_protected_block(all_lines, block_num) or is_in_protected_block(
+            all_lines, block_num + 1
+        ):
+            return False
+
+        joined = join_two_lines_smart(line_a, line_b)
+        join_offset = len(line_a.rstrip())
+        if len(line_a.rstrip()) >= 2 and line_a.rstrip().endswith("-") and not joined.startswith(line_a.rstrip()):
+            join_offset = max(0, join_offset - 1)
+
+        work = QTextCursor(self.document())
+        work.setPosition(block.position())
+        work.setPosition(
+            next_block.position() + len(line_b),
+            QTextCursor.MoveMode.KeepAnchor,
+        )
+        work.beginEditBlock()
+        work.insertText(joined)
+        work.endEditBlock()
+
+        new_pos = min(block.position() + join_offset, block.position() + len(joined))
+        work.clearSelection()
+        work.setPosition(new_pos)
+        self.setTextCursor(work)
+        self._align_cursor_to_platen()
+        return True
+
     def wrap_selection(self, prefix: str, suffix: str | None = None):
         suffix = prefix if suffix is None else suffix
         cursor = self.textCursor()
@@ -2055,6 +2659,21 @@ class TypewriterEditor(QTextEdit):
         if getattr(self, "analyzer", None) is not None:
             self.analyzer.reparse_now()
         self.setFocus()
+
+    def cycle_heading_level(self):
+        """Schaltet die aktuelle Zeile zyklisch durch: # -> ## -> ### -> normaler Absatz."""
+        line = self.textCursor().block().text()
+        m = re.match(r"^(#{1,6})\s+", line)
+        if not m:
+            self.set_heading_level(1)
+            return
+        cur_lvl = len(m.group(1))
+        if cur_lvl == 1:
+            self.set_heading_level(2)
+        elif cur_lvl == 2:
+            self.set_heading_level(3)
+        else:
+            self.set_heading_level(cur_lvl)
 
     def insert_div_block(self, class_name: str = "brief"):
         """Umschließt die Auswahl (oder fügt einen neuen) Djot-Div-Container ::: ein."""

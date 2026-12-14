@@ -1,14 +1,57 @@
 # Code-Referenz: Einstieg & Werkzeuge (`root` / `tools/`)
 
-> **Version:** `v5.0.1.0` | **Module:** 3 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.1.0.0` | **Module:** 5 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Startskripte im Projektstamm sowie Entwickler-Werkzeuge unter `tools/`.
 
 ## Inhaltsverzeichnis
 
+- [`generate_textures.py`](#generate-texturespy) (604 Z.)
 - [`generate_theme_sounds.py`](#generate-theme-soundspy) (194 Z.)
 - [`main.py`](#mainpy) (149 Z.)
 - [`tools/generate_docs.py`](#toolsgenerate-docspy) (889 Z.) — AST- & Typst-Dokumentationsgenerator für SchreibmaschinePY.
+- [`tools/record_demo_webp.py`](#toolsrecord-demo-webppy) (277 Z.) — Nimmt einen kurzen, animierten WebP-Demo-Film eines SchreibmaschinePY-Themes auf
+
+---
+
+## `generate_textures.py`
+
+### Funktionen
+
+- **`_sample_periodic(grid: list[list[float]], x: int, y: int, tile: int = TILE_SIZE) -> float`** *(Z. 38)*
+  > Bilineares, mathematisch nahtloses Torus-Sampling auf einem periodischen Gitter.
+- **`_fbm_field(octaves: list[tuple[int, float, int]], tile: int = TILE_SIZE) -> list[float]`** *(Z. 60)*
+  > Erzeugt ein periodisches 2D-Rauschfeld in [0.0, 1.0] über mehrere Oktaven.
+- **`make_paper_buetten(out_dir: Path = PAPER_DIR) -> Path`** *(Z. 96)*
+  > Feines Bütten-/Archivpapier mit dezentem Korn und zarten eingestreuten Fasern (6–11 % Alpha).
+- **`make_paper_pergament(out_dir: Path = PAPER_DIR) -> Path`** *(Z. 130)*
+  > Weich wolkiges Pergamentkorn (7–13 % Alpha).
+- **`make_paper_akte(out_dir: Path = PAPER_DIR) -> Path`** *(Z. 146)*
+  > Raues Akten-/Recyclingpapier mit feinem Korn und zarten Sprenkeln (7–14 % Alpha).
+- **`make_paper_techgrid(out_dir: Path = PAPER_DIR) -> Path`** *(Z. 170)*
+  > Hauchfeines technisches Koordinatenraster für Sci-Fi / Notizen (6–11 % Alpha).
+- **`make_desk_filz(out_dir: Path = DESK_DIR) -> Path`** *(Z. 193)*
+  > Gewebter Archiv-Filz mit feiner Textilstruktur (7–13 % Alpha).
+- **`make_desk_holz(out_dir: Path = DESK_DIR) -> Path`** *(Z. 213)*
+  > Nahtlose dunkle Werkbank-/Holzmaserung (8–14 % Alpha).
+- **`make_desk_schiefer(out_dir: Path = DESK_DIR) -> Path`** *(Z. 236)*
+  > Feine Beton-/Schiefer-Oberfläche (7–13 % Alpha).
+- **`make_desk_carbon(out_dir: Path = DESK_DIR) -> Path`** *(Z. 254)*
+  > Nahtloses diagonales Carbon-Köpergewebe (8–14 % Alpha).
+- **`_save_corner_quad(base_tl: QImage, deco_dir: Path, prefix: str, *, overwrite_existing: bool = False) -> list[Path]`** *(Z. 288)*
+  > Speichert eine 256×256 Oben-Links-Ecke sowie die exakt gespiegelten Varianten tr/bl/br.
+- **`_make_corner_historiker() -> QImage`** *(Z. 315)*
+  > Klassische Messing-Buchecke mit doppelter Zierlinie & Eckrosette (256×256 RGBA, oben links).
+- **`_make_corner_steampunk() -> QImage`** *(Z. 375)*
+  > Genietete Messing-Eckplatte mit ineinandergreifendem Zahnrad (256×256 RGBA, oben links).
+- **`_make_corner_scifi() -> QImage`** *(Z. 460)*
+  > Cyan-HUD-Eckmodul mit Doppelkontur, Ticks und Status-Punkt (256×256 RGBA, oben links).
+- **`_make_corner_krimi() -> QImage`** *(Z. 510)*
+  > Dunkle Akten-/Fotoecke mit karmesinrotem Dossier-Streifen (256×256 RGBA, oben links).
+- **`generate_theme_corner_decos(deco_dir: Path = DECO_DIR) -> list[Path]`** *(Z. 552)*
+  > Erzeugt 4 themenspezifische 4-Ecken-Sets (je tl/tr/bl/br, 256×256 RGBA-PNG).
+- **`generate_all_textures(paper_dir: Path = PAPER_DIR, desk_dir: Path = DESK_DIR, deco_dir: Path = DECO_DIR) -> list[Path]`** *(Z. 563)*
+  > Erzeugt alle 8 Start-Texturen sowie die 4 themenspezifischen 4-Ecken-Deko-Sets.
 
 ---
 
@@ -115,3 +158,22 @@ Aufruf:
   > Schreibt Datei bei Bedarf und meldet True, falls der Inhalt abweicht/geändert wurde.
 - **`collect_and_generate(*, sync_readme: bool = False, check_only: bool = False) -> int`** *(Z. 772)*
 - **`main(argv: list[str] | None = None) -> int`** *(Z. 870)*
+
+---
+
+## `tools/record_demo_webp.py`
+
+Nimmt einen kurzen, animierten WebP-Demo-Film eines SchreibmaschinePY-Themes auf
+(inkl. Live-Tippen, fliegender Typenhebel, Einschlag-Fünkchen, Lineal-Auswahl-Schieber
+und Schreibtisch-Deko).
+
+Voraussetzung: ffmpeg mit libwebp im PATH.
+Beispiel:
+    uv run python tools/record_demo_webp.py
+    uv run python tools/record_demo_webp.py --theme scifi --out docs/demo_scifi.webp
+
+### Funktionen
+
+- **`build_demo_editor(theme_key: str, width: int, height: int) -> tuple[TypewriterEditor, PluginManager]`** *(Z. 39)*
+- **`record_demo_webp(*, theme_key: str = 'steampunk', headline: str = '# SchreibmaschinePY', line_text: str = 'Developed by Gemini and a Human', footnote_text: str = 'https://nonoma66-byte.github.io', out_path: Path = …, width: int = 1280, height: int = 720, out_width: int = 960, fps: int = 20, quality: int = 74, preview_frame_out: Path | None = None) -> Path`** *(Z. 99)*
+- **`main() -> None`** *(Z. 245)*

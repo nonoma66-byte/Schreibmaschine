@@ -580,8 +580,8 @@ class ProjectSettingsPanel(QWidget):
                 color: {theme.comment_fg};
             }}
             QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit {{
-                background-color: {theme.paper_bg};
-                color: {theme.text_fg};
+                background-color: {theme.input_bg};
+                color: {theme.input_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
                 padding: 3px 6px;

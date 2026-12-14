@@ -714,8 +714,10 @@ class ShortcutOverlayDialog(QWidget):
         dim_fg = str(getattr(theme, "marker_fg", "#6E6A62") or "#6E6A62")
         border = str(getattr(theme, "toolbar_border", "#CFC7B4") or "#CFC7B4")
         toolbar_bg = str(getattr(theme, "toolbar_bg", "#EFECE2") or "#EFECE2")
+        toolbar_fg = str(getattr(theme, "toolbar_fg", text_fg) or text_fg)
         hover_bg = str(getattr(theme, "button_hover", "#E2DCCB") or "#E2DCCB")
         checked_bg = str(getattr(theme, "button_checked", "#D6CEB8") or "#D6CEB8")
+        row_hover_bg = str(getattr(theme, "selection_bg", hover_bg) or hover_bg)
         accent = str(getattr(theme, "ribbon_accent", "#B23B3B") or "#B23B3B")
         code_bg = str(getattr(theme, "code_bg", "#EAE5D8") or "#EAE5D8")
 
@@ -757,7 +759,7 @@ class ShortcutOverlayDialog(QWidget):
             }}
             #shortcutSearchEdit {{
                 background: {input_bg};
-                color: {text_fg};
+                color: {toolbar_fg};
                 border: 1px solid {border};
                 border-radius: 6px;
                 padding: 5px 9px;
@@ -768,7 +770,7 @@ class ShortcutOverlayDialog(QWidget):
             }}
             #shortcutPinBtn, #shortcutCloseBtn {{
                 background: {input_bg};
-                color: {text_fg};
+                color: {toolbar_fg};
                 border: 1px solid {border};
                 border-radius: 5px;
                 padding: 4px 8px;
@@ -797,7 +799,7 @@ class ShortcutOverlayDialog(QWidget):
                 text-align: left;
             }}
             #shortcutRowBtn:hover {{
-                background: {hover_bg};
+                background: {row_hover_bg};
                 border-color: {border};
             }}
             #shortcutTitleLbl {{

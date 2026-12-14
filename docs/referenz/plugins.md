@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v5.0.1.0` | **Module:** 14 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.1.0.0` | **Module:** 15 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
@@ -11,7 +11,6 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 | `bib_editor.py` | BibTeX-Editor | `1.0` | Sonstiges | `alle` | Bearbeitet bestehende Einträge in literatur.bib verlustfrei (inkl. Kurztitel, Verlag, Ort und schnellem Entfernen von URLs). |
 | `bilder.py` | Bilder & Bildlayouts | `2.0` | Quellen & Medien | `alle` | Einzelbilder, 2er–6er-Bildreihen (::: bildreihe) und textumflossene Bilder (::: umfluss) mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff im Schreiben-Panel – nutzbar in allen Vorlagen (Buch, Artikel, Brief, Jahrbuch, HTML/ePub). |
 | `blindtext.py` | Blindtext-Generator | `1.0.0` | Sonstiges | `alle` | Erzeugt mehrsprachigen Blindtext (Deutsch, Englisch, Pseudo-Latein) inkl. Djot-Format-Mix, export-sicherem Platzhalterbild und BibTeX-Zitaten. |
-| `chassis_picker.py` | Chassis-Auswahl & Tester | `1.1` | Sonstiges | `alle` | Testet und wechselt Typenwerk-Chassis-Bilder live im laufenden Editor. |
 | `daisy_wheel.py` | Typenrad / Daisy Wheel | `2.0` | Optik & UI | `alle` | Realistisches rotierendes Typenrad (Hell-/Dunkel-Grafik mit Vektor-Fallback) inkl. 80er-Büro-Theme & Ansicht-Schalter. |
 | `feinsatz.py` | Feinsatz & Typografie | `1.2` | Lektorat | `alle` | Feintypografie direkt im Schreiben-Panel & per Djot-Syntax: Sperrsatz, Versalien, Kapitälchen, Umbruchschutz, kein Einzug, Ausrichtung (links/zentriert/rechts), Vers-/Gedichtblöcke, Leerzeilen, Seitenumbruch, geschützte Leerzeichen, weiches Trennzeichen und Umschalter für den ruhigen Highlighter. |
 | `fuellwoerter.py` | Stilprüfung (Füllwörter & Wiederholungen) | `1.0` | Sonstiges | `alle` | Findet Füllwörter, nahe Wortwiederholungen und doppelte Satzanfänge. |
@@ -20,7 +19,9 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 | `komma_lektorat.py` | Komma- & Satzanfang-Hinweise (80/20) | `1.0` | Lektorat | `alle` | Pragmatische 80/20-Hinweise (⚠) für fehlende Kommas vor eindeutigen Konjunktionen und Infinitivgruppen (um/ohne/statt … zu) sowie Kleinschreibung am Satzanfang — 100 % offline und ohne stille Automatik. |
 | `mikrotypografie.py` | Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate) | `1.2` | Sonstiges | `alle` | Setzt feste/schmale geschützte Leerzeichen, Bis-/Gedankenstriche, Auslassungs-Ellipsen und prüft Anführungszeichen nach Voreinstellung. |
 | `openthesaurus.py` | OpenThesaurus (Synonyme) | `1.1` | Sonstiges | `alle` | Offline-Synonymwörterbuch über assets/dicts/openthesaurus.txt mit Kontextmenü und schwebendem Synonym-Fenster. |
+| `schreibtisch_deko.py` | Schreibtisch- & Papier-Deko | `1.0` | Optik & UI | `publication` | Atmosphärische Schreibtisch- und Papier-Details mit 60-FPS-Caching: Kreatives Chaos (Stufe 0–3, deterministischer Seed), 4-Ecken- & eigene PNG-Requisiten, Lampen-Lichtkegel, Sci-Fi-Scanlines, Papier-Vignette, Akten-Lochung, Korrekturrand, Mikrodots-Punktraster, Blattstapel-Kante und dezente Stempel/Wasserzeichen. |
 | `shortcut_drawer.py` | Shortcut-Spickzettel (Overlay) | `1.0` | Optik & UI | `alle` | Schnelles Shortcut-Overlay (Umschalt+F1) mit allen aktiven Kern- und Plugin-Kürzeln als Tastenkappen, Live-Suchfilter, direkter Ausführung per Klick und Pin-Modus. |
+| `theme_editor.py` | Theme-Studio | `1.0` | Optik & UI | `publication` | Grafischer Live-Editor für eigene Themes: Farben mit WCAG-Kontrast-Ampel, Papier- & Schreibtisch-Texturen, Vollbild-Schreibtisch, Lineal-, Typenhebel- & Chassis-Auswahl mit Vorschau, Schriftart, Sound-Probehören, JSON-Import/-Export und direkte Projekt-Theme-Zuweisung. |
 | `url_to_bib.py` | URL to Bib | `1.3` | Sonstiges | `alle` | Lädt Buch- & Web-Metadaten (DNB, OpenLibrary, Google Books mit HTML-Fallback, Amazon/ISBN, Zeno.org & Webseiten) und legt BibTeX-Einträge in literatur.bib an. |
 
 ## Inhaltsverzeichnis
@@ -28,16 +29,17 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 - [`plugins/bib_editor.py`](#pluginsbib-editorpy) (858 Z.) — BibTeX-Editor
 - [`plugins/bilder.py`](#pluginsbilderpy) (1230 Z.) — Bilder & Bildlayouts
 - [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
-- [`plugins/chassis_picker.py`](#pluginschassis-pickerpy) (282 Z.) — Chassis-Auswahl & Tester
 - [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (291 Z.) — Typenrad / Daisy Wheel
-- [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1192 Z.) — Feinsatz & Typografie
+- [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1236 Z.) — Feinsatz & Typografie
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
 - [`plugins/handbuch.py`](#pluginshandbuchpy) (968 Z.) — Programm-Handbuch
 - [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (771 Z.) — Jahrbuch & Sammelband
 - [`plugins/komma_lektorat.py`](#pluginskomma-lektoratpy) (593 Z.) — Komma- & Satzanfang-Hinweise (80/20)
 - [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy) (730 Z.) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)
 - [`plugins/openthesaurus.py`](#pluginsopenthesauruspy) (632 Z.) — OpenThesaurus (Synonyme)
-- [`plugins/shortcut_drawer.py`](#pluginsshortcut-drawerpy) (1021 Z.) — Shortcut-Spickzettel (Overlay-Plugin) für SchreibmaschinePY (Plugin-API v2.1).
+- [`plugins/schreibtisch_deko.py`](#pluginsschreibtisch-dekopy) (1146 Z.) — Schreibtisch- & Papier-Deko
+- [`plugins/shortcut_drawer.py`](#pluginsshortcut-drawerpy) (1023 Z.) — Shortcut-Spickzettel (Overlay-Plugin) für SchreibmaschinePY (Plugin-API v2.1).
+- [`plugins/theme_editor.py`](#pluginstheme-editorpy) (1334 Z.) — Theme-Studio
 - [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy) (960 Z.) — URL to Bib
 
 ---
@@ -129,24 +131,6 @@ Komfortabler Dialog für Einzelbilder, Bildreihen (::: bildreihe) und Textumflus
 
 ---
 
-## `plugins/chassis_picker.py`
-
-### Klassen
-
-#### `class ChassisPickerDialog(QDialog)` *(Z. 31)*
-
-Nicht-modaler Live-Tester für Typenwerk-Chassis-Bilder.
-
-- **`__init__(self, ctx, parent = None)`**
-- **`_collect_images(self) -> list[tuple[str, str]]`**
-  > Liefert [(Anzeigename, chassis_image_wert), ...].
-
-### Funktionen
-
-- **`register(ctx) -> None`** *(Z. 229)*
-
----
-
 ## `plugins/daisy_wheel.py`
 
 ### Funktionen
@@ -164,23 +148,23 @@ Nicht-modaler Live-Tester für Typenwerk-Chassis-Bilder.
 
 ### Klassen
 
-#### `class _FeinsatzConfigDialog(QDialog)` *(Z. 726)*
+#### `class _FeinsatzConfigDialog(QDialog)` *(Z. 731)*
 
 - **`__init__(self, ctx, parent = None)`**
 
 ### Funktionen
 
-- **`toggle_inline_class_in_text(full_text: str, sel_start: int, sel_end: int, css_class: str) -> tuple[int, int, str, int, int]`** *(Z. 301)*
+- **`toggle_inline_class_in_text(full_text: str, sel_start: int, sel_end: int, css_class: str) -> tuple[int, int, str, int, int]`** *(Z. 304)*
   > Reine Logik zum Ein-/Auswickeln von [...]{.<css_class>}.
   > Liefert (replace_start, replace_end, new_text, new_cursor_start, new_cursor_end).
-- **`_insert_empty_div(ctx, css_class: str, label: str) -> None`** *(Z. 473)*
+- **`_insert_empty_div(ctx, css_class: str, label: str) -> None`** *(Z. 476)*
   > Fügt einen freistehenden Struktur-Div (z. B. ::: leerzeile) sauber zwischen Absätzen ein.
   >
   > Ist Text markiert, wird er nicht überschrieben — der Block rutscht stattdessen
   > DAU-sicher direkt unter den markierten Absatz.
-- **`_attach_tools_panel_section(ctx, on_insert_shy, on_insert_nbsp, on_insert_nnbsp, on_toggle_shy, on_toggle_quiet, on_open_settings)`** *(Z. 516)*
+- **`_attach_tools_panel_section(ctx, on_insert_shy, on_insert_nbsp, on_insert_nnbsp, on_toggle_shy, on_toggle_quiet, on_open_settings)`** *(Z. 519)*
   > Hängt einen einklappbaren Feinsatz-Block direkt in ui/tools_panel.py ein.
-- **`register(ctx) -> None`** *(Z. 890)*
+- **`register(ctx) -> None`** *(Z. 895)*
 
 ---
 
@@ -374,6 +358,50 @@ Schwebendes, nicht-modales Synonym-Fenster mit Suche, Verlauf und Cursor-Folgen.
 
 ---
 
+## `plugins/schreibtisch_deko.py`
+
+### Klassen
+
+#### `class _DeskDecoEngine` *(Z. 155)*
+
+Hält gecachte Ebenen (60 FPS) und rendert Schreibtisch- und Papier-Deko deterministisch.
+
+- **`__init__(self, ctx)`**
+- **`invalidate_cache(self) -> None`**
+- **`clear_all_caches(self) -> None`**
+- **`update_config(self, new_cfg: dict[str, Any], *, persist: bool = True) -> None`**
+- **`reshuffle(self) -> int`**
+- **`render_desk(self, painter: QPainter, info: dict[str, Any]) -> None`**
+- **`_draw_under_sheet(painter: QPainter, side: str, paper_left: float, right_edge: float, y: float, rng: random.Random, dark_desk: bool) -> None`**
+  > Halb unter dem Hauptblatt hervorschauende Karteikarte / Unterlage.
+- **`_draw_postit(painter: QPainter, side: str, margin: float, right_edge: float, y: float, rng: random.Random, dark_desk: bool, theme_key: str) -> None`**
+  > Leicht schräge Haftnotiz mit weichem Schatten und angedeuteten Notizzeilen.
+- **`_draw_coffee_ring(painter: QPainter, side: str, margin: float, right_edge: float, y: float, rng: random.Random, dark_desk: bool) -> None`**
+  > Dezenter, realistischer Kaffeetassen-Ring auf dem Schreibtisch.
+- **`_draw_paperclip(painter: QPainter, side: str, margin: float, right_edge: float, y: float, rng: random.Random, dark_desk: bool) -> None`**
+  > Kleine metallische Büroklammer mit Schlagschatten.
+- **`_draw_pencil_marks(painter: QPainter, side: str, margin: float, right_edge: float, y: float, rng: random.Random, dark_desk: bool, theme: Any) -> None`**
+  > Dezenter Korrekturstift / Randstrich-Satz auf dem Schreibtisch.
+- **`render_paper(self, painter: QPainter, info: dict[str, Any]) -> None`**
+
+#### `class DeskDecoDialog(QDialog)` *(Z. 838)*
+
+Nicht-modaler, theme-fähiger Live-Konfigurationsdialog für Schreibtisch- & Papier-Deko.
+
+- **`__init__(self, engine: _DeskDecoEngine, parent = None)`**
+- **`apply_theme(self, theme: Any) -> None`**
+
+### Funktionen
+
+- **`normalize_deco_config(raw: dict[str, Any] | None) -> dict[str, Any]`** *(Z. 74)*
+- **`_collect_custom_deco_pngs(theme_key: str = '') -> list[Path]`** *(Z. 125)*
+  > Sammelt optionale freigestellte PNG-Requisiten aus Benutzer- & App-Deko-Ordnern.
+  > 4-Ecken-Rahmen (*_tl/_tr/_bl/_br.png) werden ausgefiltert; themenspezifische Requisiten
+  > (prop_<theme>_*.png) werden bevorzugt dem jeweiligen Theme zugeordnet.
+- **`register(ctx) -> None`** *(Z. 1092)*
+
+---
+
 ## `plugins/shortcut_drawer.py`
 
 Shortcut-Spickzettel (Overlay-Plugin) für SchreibmaschinePY (Plugin-API v2.1).
@@ -440,8 +468,52 @@ Shortcut-Overlay: zentriertes Popup (ungepinnt) oder halbtransparente linke Schu
   > Sammelt live alle Kern-, Editor- und Plugin-Befehle inkl. Callbacks und Tastenkappen.
 - **`filter_shortcut_entries(entries: list[ShortcutEntry], query: str) -> list[ShortcutEntry]`** *(Z. 382)*
   > Filtert Shortcut-Einträge case-insensitiv über alle Wörter der Suchanfrage.
-- **`register(ctx: Any) -> None`** *(Z. 967)*
+- **`register(ctx: Any) -> None`** *(Z. 969)*
   > Registriert das Shortcut-Spickzettel-Overlay samt Statusleisten-Button und on_unload-Hygiene.
+
+---
+
+## `plugins/theme_editor.py`
+
+### Klassen
+
+#### `class ColorSwatchButton(QPushButton)` *(Z. 186)*
+
+Kompakter Farb-Button mit Farbkästchen und Hex-Code; öffnet nativen QColorDialog.
+
+- **`__init__(self, initial_hex: str = '#FFFFFF', allow_empty: bool = False, parent = None)`**
+- **`hex_color(self) -> str`**
+- **`set_hex_color(self, hex_str: str) -> None`**
+
+#### `class ThemeStudioDialog(QDialog)` *(Z. 236)*
+
+Nicht-modaler 4-Reiter-Live-Editor für SchreibmaschinePY-Themes (Spec 010).
+
+- **`__init__(self, ctx, parent = None)`**
+- **`duplicate_working_theme(self, new_name: str) -> Theme`**
+  > Legt eine kollisionsfreie Benutzer-Kopie des aktuellen Arbeits-Themes an.
+- **`delete_theme_by_key(self, key: str) -> bool`**
+  > Löscht ein Benutzer-Theme; fällt bei aktivem Theme sauber auf 'buero' zurück.
+- **`import_theme_file(self, src_path: Path | str) -> Theme`**
+  > Importiert eine Theme-JSON-Datei defensiv als neues kollisionsfreies Benutzer-Theme.
+- **`assign_to_current_project(self) -> bool`**
+  > Setzt das aktuelle Theme als Projekt-Theme in projekt.yaml.
+- **`preview_sound(self, kind: str) -> tuple[bool, str]`**
+  > Spielt den gewählten Tipp- oder Klingelsound sofort ab (auch bei stummem Tippsound).
+- **`apply_theme(self, theme: Theme | None) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+- **`evaluate_theme_contrast(theme: Theme) -> dict[str, dict[str, Any]]`** *(Z. 94)*
+  > Bewertet die drei zentralen Lesbarkeits-Kontraste eines Themes nach WCAG 2.1:
+  >   - text:       paper_bg <-> text_fg       (Ziel >= 4.5)
+  >   - spellcheck: paper_bg <-> spellcheck_fg (Ziel >= 3.0)
+  >   - editorial:  paper_bg <-> insert_fg & delete_fg (niedrigeres Paar, Ziel >= 3.0)
+  > Liefert je Paar {'ratio', 'level' ('green'|'yellow'|'red'), 'target', 'detail'}.
+- **`collect_asset_choices(subfolders: tuple[str, ...], exts: frozenset[str], *, include_none: bool = True, none_label: str = '— Keine —', extra_entries: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]`** *(Z. 142)*
+  > Sammelt verfügbare Assets aus Benutzer-Theme-Ordner (vorrangig) und assets/.
+- **`register(ctx) -> None`** *(Z. 1288)*
 
 ---
 

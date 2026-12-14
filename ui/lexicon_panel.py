@@ -573,8 +573,8 @@ class LexiconPanel(QWidget):
                 max-height: 1px;
             }}
             QLineEdit, QPlainTextEdit, QComboBox, QListWidget {{
-                background-color: {theme.paper_bg};
-                color: {theme.text_fg};
+                background-color: {theme.input_bg};
+                color: {theme.input_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
                 padding: 3px 6px;
@@ -586,10 +586,10 @@ class LexiconPanel(QWidget):
             }}
             QListWidget::item:selected {{
                 background-color: {theme.button_checked};
-                color: {theme.text_fg};
+                color: {theme.toolbar_fg};
             }}
             QPushButton {{
-                background-color: {theme.paper_bg};
+                background-color: {theme.button_bg};
                 color: {theme.toolbar_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;

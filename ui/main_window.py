@@ -45,6 +45,7 @@ from ui.notes_panel import NotesPanel
 from ui.plugin_dialog import PluginManagerDialog
 from ui.project_settings_panel import ProjectSettingsPanel
 from ui.project_tree import ProjectTreePanel
+from ui.ruler_widgets import RulerAction
 from ui.search_dialog import SearchReplaceDialog
 from ui.settings_dialog import SettingsDialog
 from ui.table_dialog import TableEditorDialog, find_djot_table_at_cursor
@@ -169,6 +170,10 @@ class MainWindow(QMainWindow):
         self.apply_theme(self.theme)
 
         self._set_menubar_visible(self.settings.show_menubar, persist=False)
+        self._set_justify_preview(self.settings.justify_preview, persist=False)
+        self._set_atmosphere_effects(self.settings.atmosphere_effects, persist=False)
+        self._register_core_ruler_actions()
+        self.editor.set_ruler_slots(self.settings.ruler_slots, emit_signal=False)
         self._apply_page_profile(self.project_settings.current_values())
 
         # Beispieltext zum Start
@@ -189,6 +194,7 @@ class MainWindow(QMainWindow):
             on_manage=self.open_plugin_manager,
             pinned_ids=self.settings.pinned_plugins,
         )
+        self.editor.refresh_ruler_caps()
         self.refresh_themes(reload_disk=False)
 
         # Interaktives Papier: Plugin-Hooks (hover_providers, element_handlers) & Ressourcen-Resolver
@@ -282,6 +288,7 @@ class MainWindow(QMainWindow):
 
         m_edit = mb.addMenu(tr("menu.edit"))
         m_edit.addAction("Bereinigt einfügen (Djot / Text)… (Strg+Umschalt+V)", self.editor.paste_special_dialog)
+        m_edit.addAction("Zeilen zusammenfassen (Strg+J)", self.join_editor_lines)
         m_edit.addSeparator()
         m_edit.addAction("Suchen & Ersetzen… (Strg+F)", lambda: self.open_search_dialog(project_mode=False))
         m_edit.addAction("Projektweit suchen… (Strg+Umschalt+H)", lambda: self.open_search_dialog(project_mode=True))
@@ -307,6 +314,14 @@ class MainWindow(QMainWindow):
         self.act_page_breaks.setChecked(True)
         self.act_page_breaks.toggled.connect(self.editor.set_page_breaks_visible)
         m_view.addAction(self.act_page_breaks)
+        self.act_justify = QAction("Blocksatz-Vorschau", self, checkable=True)
+        self.act_justify.setChecked(False)
+        self.act_justify.toggled.connect(self._set_justify_preview)
+        m_view.addAction(self.act_justify)
+        self.act_atmosphere = QAction("Atmosphäre-Effekte", self, checkable=True)
+        self.act_atmosphere.setChecked(True)
+        self.act_atmosphere.toggled.connect(self._set_atmosphere_effects)
+        m_view.addAction(self.act_atmosphere)
         self.act_capsules = QAction("Block-Kapseln (Tabellen & Bilder einklappen)", self, checkable=True)
         self.act_capsules.setChecked(True)
         self.act_capsules.toggled.connect(self.editor.set_capsules_enabled)
@@ -471,6 +486,7 @@ class MainWindow(QMainWindow):
         # Editor
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.cursorPositionChanged.connect(self._update_word_count)
+        self.editor.rulerSlotsChanged.connect(self._on_ruler_slots_changed)
 
         # Linker Projektbaum
         self.project_tree.fileSelected.connect(self.load_document)
@@ -564,6 +580,8 @@ class MainWindow(QMainWindow):
         vp.btn_typewriter.toggled.connect(self.editor.set_typewriter_mode)
         vp.btn_sound.toggled.connect(self.editor.set_sound_enabled)
         vp.btn_sidebar.toggled.connect(self._set_left_panel_visible)
+        vp.chk_justify.toggled.connect(self._set_justify_preview)
+        vp.chk_atmosphere.toggled.connect(self._set_atmosphere_effects)
         vp.btn_zoom_out.clicked.connect(self.editor.zoom_out)
         vp.btn_zoom_reset.clicked.connect(self.editor.reset_zoom)
         vp.btn_zoom_in.clicked.connect(self.editor.zoom_in)
@@ -587,6 +605,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+E"), self, activated=self.open_export_dialog)
         QShortcut(QKeySequence("Ctrl+Shift+I"), self, activated=self.open_import_dialog)
         QShortcut(QKeySequence("Ctrl+Shift+V"), self, activated=self.editor.paste_special_dialog)
+        QShortcut(QKeySequence("Ctrl+J"), self, activated=self.join_editor_lines)
         QShortcut(QKeySequence("Ctrl+Shift+T"), self, activated=self.open_table_dialog)
         QShortcut(QKeySequence("Ctrl+Shift+L"), self, activated=self.open_lexicon_tab)
         QShortcut(QKeySequence("Ctrl+Alt+Z"), self, activated=self.open_timeline_dialog)
@@ -1498,6 +1517,7 @@ class MainWindow(QMainWindow):
                 on_manage=self.open_plugin_manager,
                 pinned_ids=self.settings.pinned_plugins,
             )
+            self.editor.refresh_ruler_caps()
             self.refresh_themes()
             self.statusBar().showMessage("Plugin-Einstellungen übernommen.", 3000)
 
@@ -1598,6 +1618,9 @@ class MainWindow(QMainWindow):
             PaletteCommand("Dokument importieren (.docx, .odt, .html, .md)", "Strg+Umschalt+I", self.open_import_dialog, "pandoc import word"),
             PaletteCommand("Fachdaten importieren (TaxoLang / Cooklang)", "", self.open_fach_import_dialog, "taxolang cooklang rezept botanik warenkunde jinja import"),
             PaletteCommand("Zwischenablage bereinigt einfügen (Djot / Reintext)", "Strg+Umschalt+V", self.editor.paste_special_dialog, "paste html clipboard"),
+            PaletteCommand("Zeilen zusammenfassen", "Strg+J", self.join_editor_lines, "zeilen absatz verbinden join umbruch"),
+            PaletteCommand("Blocksatz-Vorschau umschalten", "", self.toggle_justify_preview, "blocksatz ausrichtung satzansicht justify"),
+            PaletteCommand("Atmosphäre-Effekte umschalten", "", self.toggle_atmosphere_effects, "atmosphaere deko textur ruhe effekte"),
             PaletteCommand("Exportieren (PDF, DIN-5008-Brief, ePub, HTML…)", "Strg+E", self.open_export_dialog, "pandoc typst druck"),
             PaletteCommand("Programmeinstellungen", "Strg+,", self.open_app_settings, "pandoc typst wörterbuch"),
             PaletteCommand("Plugins verwalten…", "", self.open_plugin_manager, "plugins erweiterungen aktivieren deaktivieren"),
@@ -1654,12 +1677,14 @@ class MainWindow(QMainWindow):
         self.view_panel.btn_sidebar.blockSignals(True)
         self.view_panel.btn_sidebar.setChecked(visible)
         self.view_panel.btn_sidebar.blockSignals(False)
+        QTimer.singleShot(0, self.editor.sync_ruler_caps_geometry)
 
     def toggle_left_panel(self):
         self._set_left_panel_visible(not self.left_tabs.isVisible())
 
     def toggle_right_panel(self):
         self.right_tabs.setVisible(not self.right_tabs.isVisible())
+        QTimer.singleShot(0, self.editor.sync_ruler_caps_geometry)
 
     def open_notes_tab(self):
         self.right_tabs.setVisible(True)
@@ -1676,6 +1701,155 @@ class MainWindow(QMainWindow):
         if persist:
             self.settings.show_menubar = visible
             self.settings.save()
+
+    def toggle_justify_preview(self):
+        self._set_justify_preview(not self.editor.justify_preview, persist=True)
+
+    def _set_justify_preview(self, enabled: bool, persist: bool = True):
+        flag = bool(enabled)
+        self.editor.set_justify_preview(flag)
+        self.view_panel.chk_justify.blockSignals(True)
+        self.view_panel.chk_justify.setChecked(flag)
+        self.view_panel.chk_justify.blockSignals(False)
+        if hasattr(self, "act_justify"):
+            self.act_justify.blockSignals(True)
+            self.act_justify.setChecked(flag)
+            self.act_justify.blockSignals(False)
+        if persist:
+            self.settings.justify_preview = flag
+            self.settings.save()
+
+    def toggle_atmosphere_effects(self):
+        self._set_atmosphere_effects(not self.editor.atmosphere_effects, persist=True)
+
+    def _set_atmosphere_effects(self, enabled: bool, persist: bool = True):
+        flag = bool(enabled)
+        self.editor.set_atmosphere_effects(flag)
+        self.view_panel.chk_atmosphere.blockSignals(True)
+        self.view_panel.chk_atmosphere.setChecked(flag)
+        self.view_panel.chk_atmosphere.blockSignals(False)
+        if hasattr(self, "act_atmosphere"):
+            self.act_atmosphere.blockSignals(True)
+            self.act_atmosphere.setChecked(flag)
+            self.act_atmosphere.blockSignals(False)
+        if persist:
+            self.settings.atmosphere_effects = flag
+            self.settings.save()
+
+    def join_editor_lines(self):
+        if self.editor.join_lines():
+            self.statusBar().showMessage("Zeilen zusammengefasst (Strg+Z zum Rückgängigmachen).", 2500)
+
+    def _on_ruler_slots_changed(self, slots: dict):
+        self.settings.ruler_slots = slots
+        self.settings.save()
+
+    def _register_core_ruler_actions(self):
+        """Registriert die 13 Kern-Formatierungsaktionen für die runden Lineal-Endknöpfe (Spec 007)."""
+        ed = self.editor
+        core_actions = [
+            RulerAction(
+                action_id="bold",
+                label="B",
+                title="Fett",
+                tooltip="Fett (*…*) — Strg+B",
+                callback=lambda: ed.smart_toggle_inline("strong", "*", "*"),
+                is_active=lambda: ed.is_inline_active("strong"),
+            ),
+            RulerAction(
+                action_id="italic",
+                label="I",
+                title="Kursiv",
+                tooltip="Kursiv (_…_) — Strg+I",
+                callback=lambda: ed.smart_toggle_inline("emphasis", "_", "_"),
+                is_active=lambda: ed.is_inline_active("emphasis"),
+            ),
+            RulerAction(
+                action_id="heading_cycle",
+                label="H",
+                title="Überschrift (# → ## → ###)",
+                tooltip="Überschrift-Ebene durchschalten (# → ## → ### → aus)",
+                callback=ed.cycle_heading_level,
+                is_active=ed.is_heading_active,
+            ),
+            RulerAction(
+                action_id="superscript",
+                label="x²",
+                title="Hochgestellt",
+                tooltip="Hochgestellt (^…^) — Strg+Alt+H",
+                callback=lambda: ed.smart_toggle_inline("superscript", "^", "^"),
+                is_active=lambda: ed.is_inline_active("superscript"),
+            ),
+            RulerAction(
+                action_id="subscript",
+                label="x₂",
+                title="Tiefgestellt",
+                tooltip="Tiefgestellt (~…~) — Strg+Alt+T",
+                callback=lambda: ed.smart_toggle_inline("subscript", "~", "~"),
+                is_active=lambda: ed.is_inline_active("subscript"),
+            ),
+            RulerAction(
+                action_id="inline_code",
+                label="<>",
+                title="Inline-Code",
+                tooltip="Inline-Code (`…`)",
+                callback=lambda: ed.smart_toggle_inline("verbatim", "`", "`"),
+                is_active=lambda: ed.is_inline_active("verbatim"),
+            ),
+            RulerAction(
+                action_id="highlight",
+                label="=",
+                title="Textmarker",
+                tooltip="Textmarker ({=…=}) — Strg+Umschalt+M",
+                callback=lambda: ed.smart_toggle_inline("mark", "{=", "=}"),
+                is_active=lambda: ed.is_inline_active("mark"),
+            ),
+            RulerAction(
+                action_id="blockquote",
+                label="»",
+                title="Zitat",
+                tooltip="Blockzitat (>) ein-/ausschalten",
+                callback=ed.toggle_blockquote,
+                is_active=ed.is_blockquote_active,
+            ),
+            RulerAction(
+                action_id="scene_break",
+                label="—",
+                title="Szenentrenner",
+                tooltip="Szenenwechsel-Linie (---) einfügen",
+                callback=ed.insert_scene_break,
+            ),
+            RulerAction(
+                action_id="footnote",
+                label="¹",
+                title="Fußnote",
+                tooltip="Fußnote ([^n]) einfügen — Strg+Umschalt+F",
+                callback=ed.insert_footnote,
+            ),
+            RulerAction(
+                action_id="editorial_note",
+                label="%",
+                title="Lektorats-Notiz",
+                tooltip="Lektorats-Notiz ({% … %}) — Strg+Umschalt+N",
+                callback=lambda: ed.wrap_selection("{% ", " %}"),
+            ),
+            RulerAction(
+                action_id="glyph_picker",
+                label="Ω",
+                title="Glyphen-Picker",
+                tooltip="Glyphen & Sonderzeichen… (Strg+G)",
+                callback=self.open_glyph_picker,
+            ),
+            RulerAction(
+                action_id="table",
+                label="⊞",
+                title="Tabelle",
+                tooltip="Tabelle einfügen / bearbeiten… (Strg+Umschalt+T)",
+                callback=self.open_table_dialog,
+            ),
+        ]
+        for act in core_actions:
+            ed.register_core_ruler_action(act)
 
     def _is_path_in_project(self, path: Path | None) -> bool:
         """Prüft, ob eine geöffnete Datei innerhalb des aktuellen Projektordners liegt."""
@@ -1781,7 +1955,7 @@ class MainWindow(QMainWindow):
                 color: {theme.comment_fg};
             }}
             QDialog QPushButton, QMessageBox QPushButton {{
-                background-color: {theme.paper_bg};
+                background-color: {theme.button_bg};
                 color: {theme.toolbar_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
@@ -1798,12 +1972,30 @@ class MainWindow(QMainWindow):
             QDialog QComboBox, QPlainTextEdit, QDialog QTextEdit,
             QDialog QTextBrowser, QDialog QListWidget, QDialog QTreeWidget,
             QDialog QTableWidget {{
-                background-color: {theme.paper_bg};
-                color: {theme.text_fg};
+                background-color: {theme.input_bg};
+                color: {theme.input_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
                 selection-background-color: {theme.button_checked};
-                selection-color: {theme.text_fg};
+                selection-color: {theme.toolbar_fg};
+            }}
+            QCheckBox::indicator {{
+                width: 14px;
+                height: 14px;
+                border: 1px solid {theme.toolbar_border};
+                border-radius: 3px;
+                background-color: {theme.input_bg};
+            }}
+            QCheckBox::indicator:hover {{
+                border: 1px solid {theme.ribbon_accent};
+            }}
+            QCheckBox::indicator:checked {{
+                background-color: {theme.ribbon_accent};
+                border: 1px solid {theme.ribbon_accent};
+            }}
+            QCheckBox::indicator:disabled {{
+                background-color: {theme.desk_bg};
+                border: 1px solid {theme.toolbar_border};
             }}
             QHeaderView::section {{
                 background-color: {theme.desk_bg};
@@ -1830,7 +2022,7 @@ class MainWindow(QMainWindow):
             }}
             QMenu::item:selected {{
                 background-color: {theme.button_checked};
-                color: {theme.text_fg};
+                color: {theme.toolbar_fg};
             }}
             QMenu::separator {{
                 height: 1px;
@@ -1865,10 +2057,10 @@ class MainWindow(QMainWindow):
                 background-color: {theme.button_hover};
             }}
             QComboBox QAbstractItemView {{
-                background-color: {theme.paper_bg};
-                color: {theme.text_fg};
+                background-color: {theme.input_bg};
+                color: {theme.input_fg};
                 selection-background-color: {theme.button_checked};
-                selection-color: {theme.text_fg};
+                selection-color: {theme.toolbar_fg};
                 border: 1px solid {theme.toolbar_border};
             }}
             QStatusBar {{

@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v5.0.1.0` | **Module:** 26 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.1.0.0` | **Module:** 27 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -10,7 +10,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/bib_dialog.py`](#uibib-dialogpy) (442 Z.)
 - [`ui/capsule_manager.py`](#uicapsule-managerpy) (776 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
-- [`ui/editor.py`](#uieditorpy) (2148 Z.)
+- [`ui/editor.py`](#uieditorpy) (2767 Z.)
 - [`ui/export_dialog.py`](#uiexport-dialogpy) (1773 Z.)
 - [`ui/fach_import_dialog.py`](#uifach-import-dialogpy) (625 Z.) — Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang v0.2.0 & Cooklang (.cook).
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
@@ -19,11 +19,12 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/hover_preview.py`](#uihover-previewpy) (588 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
 - [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
 - [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
-- [`ui/main_window.py`](#uimain-windowpy) (1915 Z.)
-- [`ui/notes_panel.py`](#uinotes-panelpy) (292 Z.)
+- [`ui/main_window.py`](#uimain-windowpy) (2107 Z.)
+- [`ui/notes_panel.py`](#uinotes-panelpy) (299 Z.)
 - [`ui/plugin_dialog.py`](#uiplugin-dialogpy) (185 Z.)
 - [`ui/project_settings_panel.py`](#uiproject-settings-panelpy) (589 Z.)
 - [`ui/project_tree.py`](#uiproject-treepy) (526 Z.)
+- [`ui/ruler_widgets.py`](#uiruler-widgetspy) (1029 Z.)
 - [`ui/search_dialog.py`](#uisearch-dialogpy) (783 Z.)
 - [`ui/settings_dialog.py`](#uisettings-dialogpy) (533 Z.)
 - [`ui/splash.py`](#uisplashpy) (248 Z.)
@@ -31,7 +32,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/timeline_dialog.py`](#uitimeline-dialogpy) (571 Z.)
 - [`ui/tools_panel.py`](#uitools-panelpy) (252 Z.)
 - [`ui/typst_params_widget.py`](#uitypst-params-widgetpy) (259 Z.) — Wiederverwendbares Qt-Formular-Widget für Typst-`@param`-Vorlagenfelder (`ui/typst_params_widget.py`).
-- [`ui/view_panel.py`](#uiview-panelpy) (188 Z.)
+- [`ui/view_panel.py`](#uiview-panelpy) (210 Z.)
 
 ---
 
@@ -144,11 +145,11 @@ Mauslose Befehlspalette (Strg+P) zum schnellen Auslösen aller App-Aktionen.
 
 ### Klassen
 
-#### `class TypebarStrike` *(dataclass)* *(Z. 81)*
+#### `class TypebarStrike` *(dataclass)* *(Z. 95)*
 
 - **Felder:** `char: str`, `start_x: float`, `start_y: float`, `target_x: float`, `target_y: float`, `created_at: float`, `duration_s: float`
 
-#### `class FixedTypewriterOverlay(QWidget)` *(Z. 91)*
+#### `class FixedTypewriterOverlay(QWidget)` *(Z. 105)*
 
 Fest in der App verankertes Mechanik-Overlay (V4: Caching, Stile & Plugin-Renderer).
 
@@ -164,19 +165,41 @@ Fest in der App verankertes Mechanik-Overlay (V4: Caching, Stile & Plugin-Render
 - **`sync_geometry(self)`**
 - **`trigger_strike(self, char: str)`**
 - **`trigger_carriage_return(self)`**
+- **`ruler_y_top(self) -> float`**
+  > Vertikale Position des Zeilenlineals (Walzen-Linie bei F9 an, sonst unterer Rand).
 - **`paintEvent(self, event)`**
+- **`_draw_strike_micro_effect(self, painter: QPainter, strike: TypebarStrike, impact: float, alpha: float)`**
+  > Dezente Einschlag-Mikroeffekte je nach theme.strike_effect.
 - **`_draw_laser_strike(self, painter: QPainter, strike: TypebarStrike, extend: float, impact: float, alpha: float)`**
   > Sci-Fi-Laserstrahl: hauchdünner Kern + roter Glüh-Halo + Einschlagfunken.
 - **`_draw_image_strike(self, painter: QPainter, strike: TypebarStrike, extend: float, impact: float, alpha: float)`**
   > Dreht und skaliert eine senkrechte Typenhebel-Grafik (Kopf oben, Stange unten).
 
-#### `class TypewriterEditor(QTextEdit)` *(Z. 645)*
+#### `class TypewriterEditor(QTextEdit)` *(Z. 672)*
 
 Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik & Normseiten.
 
 - **`__init__(self, parent = None)`**
 - **`register_typebar_renderer(self, style_name: str, draw_fn: Callable)`**
 - **`clear_plugin_typebar_renderers(self)`**
+- **`register_desk_renderer(self, draw_fn: Callable) -> None`**
+- **`register_paper_renderer(self, draw_fn: Callable) -> None`**
+- **`clear_plugin_canvas_renderers(self) -> None`**
+- **`set_atmosphere_effects(self, enabled: bool) -> None`**
+  > Globaler Ruhe-Schalter für Texturen, desk_image, Einschlag-Effekte, Shake & Deko-Renderer.
+- **`all_ruler_actions(self) -> dict[str, RulerAction]`**
+- **`register_core_ruler_action(self, action: RulerAction) -> None`**
+- **`register_ruler_action(self, *, action_id: str, label: str, callback: Callable, title: str = '', tooltip: str = '', is_active: Callable[[], bool] | None = None, category: str = 'Plugins', plugin_id: str = '') -> None`**
+- **`clear_plugin_ruler_actions(self) -> None`**
+- **`ruler_slots(self) -> dict[str, list[str]]`**
+- **`set_ruler_slots(self, slots: dict[str, list[str]] | None, *, emit_signal: bool = False) -> None`**
+- **`reset_ruler_slots(self) -> None`**
+- **`refresh_ruler_caps(self) -> None`**
+- **`sync_ruler_caps_geometry(self) -> None`**
+- **`is_inline_active(self, kind: str) -> bool`**
+  > Prüft leichtgewichtig, ob der Cursor in einer Djot-Inline-Formatierung steht.
+- **`is_heading_active(self) -> bool`**
+- **`is_blockquote_active(self) -> bool`**
 - **`apply_theme(self, theme: Theme)`**
 - **`set_font_size(self, pt: int)`**
 - **`zoom_in(self)`**
@@ -186,6 +209,11 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`set_ruler_visible(self, enabled: bool)`**
 - **`set_typebars_visible(self, enabled: bool)`**
 - **`set_sound_enabled(self, enabled: bool)`**
+- **`set_justify_preview(self, enabled: bool)`**
+  > Schaltet die optionale Blocksatz-Vorschau im Editor um (Spec 009).
+- **`_apply_visual_alignments(self)`**
+  > Wendet Live-Ausrichtungen (::: zentriert / ::: rechts) und optionalen Blocksatz
+  > rein optisch an — ohne Textänderungen, ohne Geändert-Sternchen und ohne Undo-Ballast.
 - **`set_typography_profile(self, profile: TypographyProfile)`**
 - **`set_page_profile(self, profile: PageProfile)`**
 - **`set_page_breaks_visible(self, enabled: bool)`**
@@ -224,6 +252,10 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`paintEvent(self, event)`**
 - **`_draw_page_breaks(self, painter: QPainter, paper_left: float, paper_w: float, vh: float)`**
   > Zeichnet optische Normseiten-/Brief-Trenner direkt auf das Papierblatt.
+- **`undo(self)`**
+  > Überspringt reine optische Ausrichtungs-Schritte ohne Rohtextänderung.
+- **`redo(self)`**
+  > Überspringt reine optische Ausrichtungs-Schritte beim Wiederherstellen.
 - **`keyPressEvent(self, event)`**
 - **`mousePressEvent(self, event)`**
 - **`mouseDoubleClickEvent(self, event)`**
@@ -238,6 +270,9 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
   > Öffnet Duden, Wiktionary, Wikipedia oder Google zuverlässig im Browser.
 - **`set_typewriter_mode(self, enabled: bool)`**
 - **`set_focus_mode(self, enabled: bool)`**
+- **`join_lines(self) -> bool`**
+  > Fasst markierte Zeilen (absatzweise) oder ohne Auswahl die aktuelle mit der
+  > nächsten nicht-leeren Zeile intelligent zusammen (Strg+J, ein Undo-Schritt).
 - **`wrap_selection(self, prefix: str, suffix: str | None = None)`**
 - **`smart_toggle_inline(self, kind: str, prefix: str, suffix: str | None = None) -> bool`**
   > Schaltet eine Djot-Inline-Formatierung kontextsensitiv um (entpackt statt doppelt zu verschachteln).
@@ -251,6 +286,8 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
   > Gibt True zurück, wenn eingefügt/umschlossen wurde, und False, wenn entfernt wurde.
 - **`set_heading_level(self, level: int)`**
   > Setzt die aktuelle Zeile auf H1–H6 (erneutes Drücken entfernt die Überschrift wieder).
+- **`cycle_heading_level(self)`**
+  > Schaltet die aktuelle Zeile zyklisch durch: # -> ## -> ### -> normaler Absatz.
 - **`insert_div_block(self, class_name: str = 'brief')`**
   > Umschließt die Auswahl (oder fügt einen neuen) Djot-Div-Container ::: ein.
 - **`insert_code_block(self, language: str = '')`**
@@ -495,7 +532,7 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 
 ### Klassen
 
-#### `class MainWindow(QMainWindow)` *(Z. 66)*
+#### `class MainWindow(QMainWindow)` *(Z. 67)*
 
 - **`__init__(self, on_status = None, settings: AppSettings | None = None, themes: dict[str, Theme] | None = None)`**
 - **`_on_editor_element_activated(self, element_type: str, info: dict)`**
@@ -559,6 +596,11 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 - **`toggle_right_panel(self)`**
 - **`open_notes_tab(self)`**
 - **`toggle_menubar(self)`**
+- **`toggle_justify_preview(self)`**
+- **`toggle_atmosphere_effects(self)`**
+- **`join_editor_lines(self)`**
+- **`_register_core_ruler_actions(self)`**
+  > Registriert die 13 Kern-Formatierungsaktionen für die runden Lineal-Endknöpfe (Spec 007).
 - **`_is_path_in_project(self, path: Path | None) -> bool`**
   > Prüft, ob eine geöffnete Datei innerhalb des aktuellen Projektordners liegt.
 - **`_is_project_theme_active(self) -> bool`**
@@ -649,6 +691,59 @@ Versteckbare Projekt-Seitenleiste mit Kapitelbaum, Tag-Filter und YAML-Metadaten
 - **`refresh_tree(self)`**
 - **`show_document_metadata(self, doc: DjotDocument | None)`**
   > Zeigt die YAML-Metadaten (inkl. Brief-Feldern) der aktuell geöffneten Datei an.
+
+---
+
+## `ui/ruler_widgets.py`
+
+### Klassen
+
+#### `class RulerAction` *(dataclass)* *(Z. 41)*
+
+Einzelne belegbare Aktion für die 3+3 runden Lineal-Endknöpfe.
+
+- **Felder:** `action_id: str`, `label: str`, `title: str`, `tooltip: str`, `callback: Callable[[], Any]`, `category: str`, `is_active: Callable[[], bool] | None`, `plugin_id: str`
+
+#### `class RulerEndCapWidget(QWidget)` *(Z. 586)*
+
+Eigenständiges, klickbares End-Kapsel-Widget links oder rechts am Zeilenlineal.
+Zeichnet bis zu 3 runde, thematisch gestaltete Bedienelemente — das große 60-FPS-Overlay
+bleibt dadurch zu 100 % maus-transparent.
+
+- **`__init__(self, side: str, editor: Any)`**
+- **`set_data(self, slot_ids: list[str], actions_registry: dict[str, RulerAction]) -> None`**
+- **`visible_action_ids(self) -> list[str]`**
+- **`refresh_active_states(self) -> None`**
+- **`paintEvent(self, event)`**
+- **`_draw_cap_housing(self, painter: QPainter, style: str, pal: dict[str, QColor | bool]) -> None`**
+  > Zeichnet die zum ruler_style passende End-Kapsel-Halterung unter den runden Knöpfen.
+- **`mouseMoveEvent(self, event)`**
+- **`leaveEvent(self, event)`**
+- **`mousePressEvent(self, event)`**
+- **`contextMenuEvent(self, event)`**
+- **`build_context_menu(self, target_slot: int | None = None) -> QMenu`**
+  > Baut das Rechtsklick-Konfigurationsmenü für die Slots dieser Lineal-Seite.
+
+### Funktionen
+
+- **`_get_brass_ruler_pixmap() -> QPixmap | None`** *(Z. 31)*
+  > Lädt die fotorealistische Antik-Messing-Linealtextur einmalig (Nuitka- & Portable-sicher).
+- **`normalize_ruler_style(style: str | None) -> str`** *(Z. 54)*
+- **`compute_margin_warning_level(col: int, target_cols: int = MARGIN_WARN_END_COL) -> float`** *(Z. 59)*
+  > Liefert die optische Randwarner-Intensität (0.0 bis 1.0):
+  >   - Spalte 0..71  -> 0.0 (inaktiv)
+  >   - Spalte 72..80 -> 0.35..1.0
+  >   - > 80          -> 1.0
+- **`_style_palette(style: str, theme: Any) -> dict[str, QColor | bool]`** *(Z. 75)*
+  > Liefert eine abgestimmte Farbpalette für Lineal, Zeiger, Schieber und Knöpfe.
+- **`compute_selection_slider_span(editor: Any, text_left: float, text_right: float) -> tuple[float, float, bool] | None`** *(Z. 229)*
+  > Berechnet die horizontale Ausdehnung der Auswahl-Schieber auf dem Lineal.
+  > Liefert (x_start, x_end, is_multiline) oder None ohne Auswahl.
+- **`draw_themed_ruler(painter: QPainter, editor: Any, *, y_top: float, overlay_width: float, opacity_factor: float, carriage_flash: bool = False, docked_bottom: bool = False) -> dict[str, float]`** *(Z. 270)*
+  > Zeichnet das prozedurale Theme-Zeilenlineal inkl. Randwarner (Spalte 72–80),
+  > Auswahl-Schiebern und Zeigergabel. Gibt Geometrie-Metriken zurück.
+- **`_draw_selection_riders(painter: QPainter, x1: float, x2: float, y_top: float, ruler_h: float, pal: dict[str, QColor | bool], alpha: float) -> None`** *(Z. 490)*
+  > Zeichnet zwei haptische Tab-Reiter an den linken und rechten Kanten der Textauswahl.
 
 ---
 
@@ -811,7 +906,7 @@ Generiert aus Typst-`@param`-Kommentaren automatisch ein gruppiertes Qt-Formular
 
 ### Klassen
 
-#### `class ViewPanel(QWidget)` *(Z. 19)*
+#### `class ViewPanel(QWidget)` *(Z. 20)*
 
 Rechter Tab 'Ansicht': Mechanik, Zoom, Theme, Schreibhilfen & App-Steuerung.
 

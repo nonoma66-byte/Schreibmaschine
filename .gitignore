@@ -48,9 +48,14 @@ build_nuitka/
 Build.ps1.txt
 dir.txt
 settings.json
+regex_patterns.json
+plugins_config.json
+portable.flag
 assets/settings.json
 assets/sender_profiles.json
 assets/footer_profiles.json
+assets/regex_patterns.json
+assets/plugins_config.json
 dist_installer/
 export/
 tests/

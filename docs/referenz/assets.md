@@ -1,6 +1,6 @@
 # Code-Referenz: Assets & Typst-Vorlagen (`assets/`)
 
-> **Version:** `v5.0.1.0` | **Typst-Vorlagen:** 9 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.1.0.0` | **Typst-Vorlagen:** 9 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstruktur unter `assets/` generiert.
 
@@ -11,7 +11,7 @@ Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstrukt
 - [`assets/templates/buch_artikel_a4.typ`](#assetstemplatesbuch-artikel-a4typ) (399 Z.) — SchreibmaschinePY — Schlichte DIN-A4-Artikel-Vorlage (KOMA scrartcl-Stil)
 - [`assets/templates/buch_druck.typ`](#assetstemplatesbuch-drucktyp) (273 Z.) — SchreibmaschinePY — Parametrisierbare Buchdruck-Vorlage (Typst)
 - [`assets/templates/buch_jahrbuch.typ`](#assetstemplatesbuch-jahrbuchtyp) (391 Z.) — SchreibmaschinePY — Universelle Jahrbuch- & Sammelband-Vorlage (Typst)
-- [`assets/templates/feinsatz.typ`](#assetstemplatesfeinsatztyp) (127 Z.) — SchreibmaschinePY — Modulare Feinsatz- & Typografie-Bausteine
+- [`assets/templates/feinsatz.typ`](#assetstemplatesfeinsatztyp) (130 Z.) — SchreibmaschinePY — Modulare Feinsatz- & Typografie-Bausteine
 - [`assets/templates/image_style.typ`](#assetstemplatesimage-styletyp) (334 Z.) — SchreibmaschinePY — Zentrales Abbildungs-Styling (Rahmen & Ausnahmen)
 - [`assets/templates/jahrbuch_bausteine.typ`](#assetstemplatesjahrbuch-bausteinetyp) (260 Z.) — SchreibmaschinePY — Modulare Jahrbuch- & Sammelband-Bausteine
 - [`assets/templates/table_style.typ`](#assetstemplatestable-styletyp) (278 Z.) — SchreibmaschinePY — Zentrales Tabellen-Styling für Buchdruck & Geschäftsbriefe
@@ -255,20 +255,22 @@ eingebunden und funktioniert mit jeder Typst-Vorlage (Buch, Jahrbuch, Brief).
   > Geschützte Inline-Box gegen Zeilenumbruch (Signaturen, Namenskürzel, Daten)
 - **`#eng(body)`** *(Z. 44)*
   > Minimal engerer Satz (unauffälliger Mikroschubs gegen einzelne Hurenkind-Zeilen)
-- **`#zusammenhalten(body)`** *(Z. 52)*
+- **`#unterstrichen(body)`** *(Z. 50)*
+  > Sauberes Unterstreichen im Fließtext (strikt getrennt von Lektorats-{+Einfügen+})
+- **`#zusammenhalten(body)`** *(Z. 55)*
   > Verhindert Seitenumbruch innerhalb des Blocks (z. B. kurzes Gedicht, Signaturblock)
-- **`#kein_einzug(body)`** *(Z. 61)*
+- **`#kein_einzug(body)`** *(Z. 64)*
   > Absatz / Block ohne Erstzeileneinzug (wie \noindent in LaTeX)
-- **`#ausrichten_rechts(body)`** *(Z. 67)*
+- **`#ausrichten_rechts(body)`** *(Z. 70)*
   > Manuelle Ausrichtung trotz globalem Blocksatz (mit sauberem vertikalem Abstand)
-- **`#ausrichten_zentriert(body)`** *(Z. 74)*
-- **`#ausrichten_links(body)`** *(Z. 81)*
-- **`#vers(body)`** *(Z. 90)*
-- **`#vers_zentriert(body)`** *(Z. 100)*
-- **`#leerzeile(hoehe: auto)`** *(Z. 111)*
-- **`#halbe_leerzeile()`** *(Z. 115)*
-- **`#seitenumbruch()`** *(Z. 119)*
-- **`#rechte_seite()`** *(Z. 123)*
+- **`#ausrichten_zentriert(body)`** *(Z. 77)*
+- **`#ausrichten_links(body)`** *(Z. 84)*
+- **`#vers(body)`** *(Z. 93)*
+- **`#vers_zentriert(body)`** *(Z. 103)*
+- **`#leerzeile(hoehe: auto)`** *(Z. 114)*
+- **`#halbe_leerzeile()`** *(Z. 118)*
+- **`#seitenumbruch()`** *(Z. 122)*
+- **`#rechte_seite()`** *(Z. 126)*
 
 ---
 
@@ -373,11 +375,13 @@ Unterstützt ein- und mehrzeilige Tabellenköpfe (table.header), verbundene Zell
 | `assets/bin/` | 3 | `cook2json.exe`, `README.txt`, `taxolang.exe` |
 | `assets/chassis/` | 9 | `daisywheel_chassis.jpg`, `daisywheel_chassis.png`, `krimi_chassis.jpg`, `krimi_chassis.png`, `scifi_chassis.jpg`, … (+4) |
 | `assets/csl/` | 4 | `deutsche-sprache.csl`, `deutsches-archaologisches-institut-romisch-germanische-kommission-author-date.csl`, `stadtarchiv.csl`, `stadtarchiv_lang.csl` |
+| `assets/deco/` | 20 | `deco_historiker_bl.png`, `deco_historiker_br.png`, `deco_historiker_tl.png`, `deco_historiker_tr.png`, `deco_krimi_bl.png`, … (+15) |
 | `assets/dicts/` | 8 | `de_DE.aff`, `de_DE.dic`, `en_GB.aff`, `en_GB.dic`, `fr_FR.aff`, … (+3) |
 | `assets/i18n/` | 2 | `de.json`, `en.json` |
 | `assets/import_templates/` | 6 | `kochbuch.dj.j2`, `botanik.dj.j2`, `inventar.dj.j2`, `liste.dj.j2`, `sammlung.dj.j2`, … (+1) |
 | `assets/lua/` | 5 | `clean_import.lua`, `djot_citations.lua`, `djot_endnotes_pos.lua`, `djot_figures.lua`, `djot_icml_divs.lua` |
 | `assets/sounds/` | 14 | `bell.wav`, `buero_bell.wav`, `buero_key.wav`, `daisywheel_bell.wav`, `daisywheel_key.wav`, … (+9) |
-| `assets/splash/` | 3 | `splash_buero.jpg`, `splash_buero80.jpg`, `splash_scifi.jpg` |
+| `assets/splash/` | 5 | `splash_buero.jpg`, `splash_buero80.jpg`, `splash_historiker.jpg`, `splash_krimi.jpg`, `splash_scifi.jpg` |
 | `assets/templates/` | 10 | `brief_din5008.typ`, `brief_geschaeftlich.typ`, `buch_artikel_a4.typ`, `buch_druck.typ`, `buch_jahrbuch.typ`, … (+5) |
-| `assets/typebars/` | 4 | `daisywheel_dark.png`, `daisywheel_light.png`, `typenhebel_messing.svg`, `typenhebel_stahl.svg` |
+| `assets/textures/` | 10 | `desk_carbon.png`, `desk_filz.png`, `desk_holz.png`, `desk_schiefer.png`, `desk_steampunk_full.jpg`, … (+5) |
+| `assets/typebars/` | 5 | `daisywheel_dark.png`, `daisywheel_light.png`, `typenhebel_messing.svg`, `typenhebel_stahl.svg`, `typenhebel_steampunk.png` |

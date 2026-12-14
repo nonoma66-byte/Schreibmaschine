@@ -133,6 +133,13 @@ class NotesPanel(QWidget):
         layout.addLayout(act_row)
 
     def apply_theme(self, theme: Theme):
+        from core.themes import wcag_contrast_ratio
+
+        btn_bg = theme.button_bg
+        ed_ins_fg = theme.insert_fg if wcag_contrast_ratio(btn_bg, theme.insert_fg) >= 3.2 else theme.toolbar_fg
+        ed_del_fg = theme.delete_fg if wcag_contrast_ratio(btn_bg, theme.delete_fg) >= 3.2 else theme.toolbar_fg
+        ed_mrk_fg = theme.heading_fg if wcag_contrast_ratio(btn_bg, theme.heading_fg) >= 3.2 else theme.toolbar_fg
+        ed_not_fg = theme.footnote_fg if wcag_contrast_ratio(btn_bg, theme.footnote_fg) >= 3.2 else theme.toolbar_fg
         self.setStyleSheet(f"""
             NotesPanel {{
                 background-color: {theme.toolbar_bg};
@@ -143,8 +150,8 @@ class NotesPanel(QWidget):
                 font-size: 11px;
             }}
             QPushButton#btnEdInsert {{
-                background-color: {theme.paper_bg};
-                color: {theme.insert_fg};
+                background-color: {btn_bg};
+                color: {ed_ins_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-left: 3px solid {theme.insert_fg};
                 border-radius: 4px;
@@ -155,8 +162,8 @@ class NotesPanel(QWidget):
             QPushButton#btnEdInsert:hover {{ background-color: {theme.button_hover}; }}
 
             QPushButton#btnEdDelete {{
-                background-color: {theme.paper_bg};
-                color: {theme.delete_fg};
+                background-color: {btn_bg};
+                color: {ed_del_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-left: 3px solid {theme.delete_fg};
                 border-radius: 4px;
@@ -167,8 +174,8 @@ class NotesPanel(QWidget):
             QPushButton#btnEdDelete:hover {{ background-color: {theme.button_hover}; }}
 
             QPushButton#btnEdMark {{
-                background-color: {theme.paper_bg};
-                color: {theme.heading_fg};
+                background-color: {btn_bg};
+                color: {ed_mrk_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-left: 3px solid {theme.heading_fg};
                 border-radius: 4px;
@@ -179,8 +186,8 @@ class NotesPanel(QWidget):
             QPushButton#btnEdMark:hover {{ background-color: {theme.button_hover}; }}
 
             QPushButton#btnEdNote {{
-                background-color: {theme.paper_bg};
-                color: {theme.footnote_fg};
+                background-color: {btn_bg};
+                color: {ed_not_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-left: 3px solid {theme.footnote_fg};
                 border-radius: 4px;
@@ -191,16 +198,16 @@ class NotesPanel(QWidget):
             QPushButton#btnEdNote:hover {{ background-color: {theme.button_hover}; }}
 
             QComboBox {{
-                background-color: {theme.paper_bg};
-                color: {theme.text_fg};
+                background-color: {theme.input_bg};
+                color: {theme.input_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
                 padding: 3px 6px;
                 font-size: 11px;
             }}
             QListWidget {{
-                background-color: {theme.paper_bg};
-                color: {theme.text_fg};
+                background-color: {theme.input_bg};
+                color: {theme.input_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
                 padding: 4px;
@@ -212,10 +219,10 @@ class NotesPanel(QWidget):
             }}
             QListWidget::item:selected {{
                 background-color: {theme.button_checked};
-                color: {theme.text_fg};
+                color: {theme.toolbar_fg};
             }}
             QPushButton {{
-                background-color: {theme.paper_bg};
+                background-color: {btn_bg};
                 color: {theme.toolbar_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;

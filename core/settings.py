@@ -27,6 +27,29 @@ VALID_EXPORT_FORMATS: tuple[str, ...] = (
 VALID_PAPER_FORMATS: tuple[str, ...] = ("a5", "jahrbuch", "taschenbuch", "a4")
 VALID_NOTES_MODES: tuple[str, ...] = ("footnotes", "end_before_refs", "end_after_refs", "chapter")
 
+DEFAULT_RULER_SLOTS: dict[str, list[str]] = {
+    "left": ["bold", "italic", "heading_cycle"],
+    "right": ["feinsatz.sperren", "feinsatz.kapitaelchen", "footnote"],
+}
+
+
+def normalize_ruler_slots(raw: dict[str, Any] | None) -> dict[str, list[str]]:
+    """Normalisiert die 3+3 Lineal-Endknopf-Slots defensiv auf je genau 3 String-Einträge."""
+    src = raw if isinstance(raw, dict) else {}
+    out: dict[str, list[str]] = {}
+    for side in ("left", "right"):
+        default_list = list(DEFAULT_RULER_SLOTS[side])
+        raw_side = src.get(side)
+        if isinstance(raw_side, list):
+            cleaned = [str(item).strip() if item is not None else "" for item in raw_side[:3]]
+            while len(cleaned) < 3:
+                cleaned.append("")
+            out[side] = cleaned
+        else:
+            out[side] = default_list
+    return out
+
+
 DEFAULT_EXPORT_DEFAULTS: dict[str, Any] = {
     "format_key": "pdf_book",
     "template_name": "",
@@ -340,6 +363,11 @@ class AppSettings:
     default_project_language: str = "de"
     theme: str = "papier"
     show_menubar: bool = True
+    justify_preview: bool = False
+    atmosphere_effects: bool = True
+    ruler_slots: dict[str, list[str]] = field(
+        default_factory=lambda: normalize_ruler_slots(None)
+    )
     tool_paths: dict[str, str] = field(
         default_factory=lambda: {
             "pandoc": "",
@@ -437,6 +465,9 @@ class AppSettings:
             "default_project_language": self.default_project_language,
             "theme": self.theme,
             "show_menubar": self.show_menubar,
+            "justify_preview": self.justify_preview,
+            "atmosphere_effects": self.atmosphere_effects,
+            "ruler_slots": normalize_ruler_slots(self.ruler_slots),
             "tool_paths": dict(self.tool_paths),
             "language_dicts": dict(self.language_dicts),
             "normseite": dict(self.normseite),
@@ -472,6 +503,14 @@ class AppSettings:
                     )
                     settings.theme = str(raw.get("theme", settings.theme))
                     settings.show_menubar = bool(raw.get("show_menubar", settings.show_menubar))
+                    settings.justify_preview = bool(
+                        raw.get("justify_preview", settings.justify_preview)
+                    )
+                    settings.atmosphere_effects = bool(
+                        raw.get("atmosphere_effects", settings.atmosphere_effects)
+                    )
+                    if isinstance(raw.get("ruler_slots"), dict):
+                        settings.ruler_slots = normalize_ruler_slots(raw["ruler_slots"])
 
                     if isinstance(raw.get("tool_paths"), dict):
                         settings.tool_paths.update(

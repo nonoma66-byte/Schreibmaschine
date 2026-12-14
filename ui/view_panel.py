@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QFrame,
     QGridLayout,
@@ -80,6 +81,21 @@ class ViewPanel(QWidget):
         grid_view.addWidget(self.btn_sound, 2, 0)
         grid_view.addWidget(self.btn_sidebar, 2, 1)
         layout.addLayout(grid_view)
+
+        self.chk_justify = QCheckBox("Blocksatz-Vorschau")
+        self.chk_justify.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_justify.setToolTip(
+            "Fließtext-Absätze im Blocksatz anzeigen (inkl. Live-Umbruch weicher Trennzeichen)"
+        )
+        layout.addWidget(self.chk_justify)
+
+        self.chk_atmosphere = QCheckBox("Atmosphäre-Effekte")
+        self.chk_atmosphere.setChecked(True)
+        self.chk_atmosphere.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_atmosphere.setToolTip(
+            "Texturen, Schreibtischbilder, Deko-Renderer, Einschlag-Effekte und Chassis-Shake ein-/ausschalten"
+        )
+        layout.addWidget(self.chk_atmosphere)
 
         # Schrift-Zoom & Theme
         zoom_row = QHBoxLayout()
@@ -165,7 +181,7 @@ class ViewPanel(QWidget):
                 max-height: 1px;
             }}
             QPushButton {{
-                background-color: {theme.paper_bg};
+                background-color: {theme.button_bg};
                 color: {theme.toolbar_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
@@ -178,11 +194,17 @@ class ViewPanel(QWidget):
                 font-weight: bold;
             }}
             QComboBox {{
-                background-color: {theme.paper_bg};
-                color: {theme.text_fg};
+                background-color: {theme.input_bg};
+                color: {theme.input_fg};
                 border: 1px solid {theme.toolbar_border};
                 border-radius: 4px;
                 padding: 4px 6px;
                 font-size: 11.5px;
+            }}
+            QCheckBox {{
+                color: {theme.toolbar_fg};
+                font-size: 11.5px;
+                spacing: 6px;
+                padding: 2px 1px;
             }}
         """)
