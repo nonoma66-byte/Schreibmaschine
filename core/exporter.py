@@ -72,11 +72,27 @@ def is_helper_typst_file(filename: str) -> bool:
     return any(low.endswith(suf) for suf in TYPST_HELPER_SUFFIXES)
 
 
+def get_user_typst_templates_dir() -> Path:
+    """Liefert das Benutzer-/Portable-Verzeichnis für eigene Typst-Vorlagen."""
+    from core.settings import get_user_data_dir
+
+    return get_user_data_dir() / "templates"
+
+
 def list_available_typst_templates(prefix: str = "") -> list[Path]:
-    """Listet alle nutzbaren Typst-Hauptvorlagen aus assets/templates/ (ohne Hilfsmodule)."""
-    if not TEMPLATES_DIR.exists():
-        return []
-    files = [f for f in sorted(TEMPLATES_DIR.glob("*.typ")) if not is_helper_typst_file(f.name)]
+    """Listet alle nutzbaren Typst-Hauptvorlagen aus Benutzer-templates/ und assets/templates/ (ohne Hilfsmodule)."""
+    by_name: dict[str, Path] = {}
+    for folder in (get_user_typst_templates_dir(), TEMPLATES_DIR):
+        if not folder.exists():
+            continue
+        for f in sorted(folder.glob("*.typ")):
+            if is_helper_typst_file(f.name):
+                continue
+            key = f.name.lower()
+            if key not in by_name:
+                by_name[key] = f
+
+    files = [by_name[k] for k in sorted(by_name.keys())]
     if prefix:
         filtered = [f for f in files if f.name.lower().startswith(prefix.lower())]
         return filtered or files
@@ -84,7 +100,9 @@ def list_available_typst_templates(prefix: str = "") -> list[Path]:
 
 
 def list_available_csl_files(project_root: Path | None = None) -> list[tuple[str, Path]]:
-    """Listet verfügbare .csl-Dateien auf (Projektordner vor assets/csl vor assets/templates)."""
+    """Listet verfügbare .csl-Dateien auf (Projektordner vor Benutzer-csl vor assets/csl vor assets/templates)."""
+    from core.settings import get_user_data_dir
+
     found: list[tuple[str, Path]] = []
     seen_names: set[str] = set()
 
@@ -94,6 +112,14 @@ def list_available_csl_files(project_root: Path | None = None) -> list[tuple[str
             if key not in seen_names:
                 seen_names.add(key)
                 found.append((f"{csl.stem} (Projekt)", csl))
+
+    user_csl_dir = get_user_data_dir() / "csl"
+    if user_csl_dir.exists():
+        for csl in sorted(user_csl_dir.glob("*.csl")):
+            key = csl.name.lower()
+            if key not in seen_names:
+                seen_names.add(key)
+                found.append((csl.stem, csl))
 
     for folder in (CSL_DIR, TEMPLATES_DIR):
         if folder.exists():
@@ -108,6 +134,8 @@ def list_available_csl_files(project_root: Path | None = None) -> list[tuple[str
 
 def resolve_csl_path(csl_ref: str, project_root: Path | None = None) -> Path | None:
     """Löst einen CSL-Dateinamen oder Pfad (z. B. aus projekt.yaml) zu einer echten Datei auf."""
+    from core.settings import get_user_data_dir
+
     ref = (csl_ref or "").strip()
     if not ref or ref == "__none__":
         return None
@@ -119,6 +147,7 @@ def resolve_csl_path(csl_ref: str, project_root: Path | None = None) -> Path | N
     candidates: list[Path] = []
     if project_root is not None:
         candidates.append(project_root / ref)
+    candidates.append(get_user_data_dir() / "csl" / ref)
     candidates.append(CSL_DIR / ref)
     candidates.append(TEMPLATES_DIR / ref)
 
@@ -1024,6 +1053,11 @@ class Exporter:
                         if style_file.name not in copied_styles:
                             shutil.copy2(style_file, tmp_dir / style_file.name)
                             copied_styles.add(style_file.name)
+
+            # Optionalen Asset-Ordner neben einer Benutzer-Vorlage (<stem>_assets/) mitkopieren
+            tpl_assets_dir = template_src.parent / f"{template_src.stem}_assets"
+            if tpl_assets_dir.is_dir():
+                shutil.copytree(tpl_assets_dir, tmp_dir / tpl_assets_dir.name, dirs_exist_ok=True)
 
             # Zusätzliche Typst-Module aus Plugins (extra_typst_files) kopieren
             for extra_file in opt.extra_typst_files or []:

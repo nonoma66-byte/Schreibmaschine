@@ -245,12 +245,46 @@ class SettingsDialog(QDialog):
         btn_add.clicked.connect(lambda: self._add_dict_row("", IGNORE_DICT_TOKEN))
         btn_rem = QPushButton(tr("settings.dicts.remove"))
         btn_rem.clicked.connect(self._remove_selected_dict_row)
+        self.btn_download_dicts = QPushButton("Wörterbücher herunterladen…")
+        self.btn_download_dicts.clicked.connect(self._open_dict_downloader)
         btn_row.addWidget(btn_add)
         btn_row.addWidget(btn_rem)
         btn_row.addStretch()
+        btn_row.addWidget(self.btn_download_dicts)
         layout.addLayout(btn_row)
 
         return tab
+
+    def _open_dict_downloader(self) -> None:
+        from ui.resource_downloader_dialog import ResourceDownloaderDialog
+
+        theme = getattr(self.parent(), "theme", None)
+        dlg = ResourceDownloaderDialog(
+            self.settings,
+            initial_category="dicts",
+            theme=theme,
+            parent=self,
+        )
+        dlg.exec()
+        if dlg.downloaded_files:
+            self.installed_dicts = list_installed_dicts()
+            for row in range(self.dict_table.rowCount()):
+                combo = self.dict_table.cellWidget(row, 1)
+                if isinstance(combo, QComboBox):
+                    cur_txt = combo.currentText()
+                    cur_data = combo.currentData()
+                    combo.clear()
+                    combo.addItem(tr("settings.dicts.ignore"), userData=IGNORE_DICT_TOKEN)
+                    for d in self.installed_dicts:
+                        combo.addItem(d, userData=d)
+                    if cur_data == IGNORE_DICT_TOKEN:
+                        combo.setCurrentIndex(0)
+                    else:
+                        idx = combo.findData(cur_txt)
+                        if idx >= 0:
+                            combo.setCurrentIndex(idx)
+                        else:
+                            combo.setCurrentText(cur_txt)
 
     def _add_dict_row(self, tag: str, dict_name: str) -> None:
         row = self.dict_table.rowCount()

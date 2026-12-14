@@ -36,6 +36,17 @@ class SpellChecker:
 
         self._scan_available_dicts()
 
+    def reload_dictionaries(self, dicts_dir: Path | None = None) -> None:
+        """Scannt die Wörterbuch-Ordner neu und leert den Cache (z. B. nach Ressourcen-Download)."""
+        if dicts_dir is not None:
+            self._dict_dirs = [dicts_dir]
+            self.dicts_dir = dicts_dir
+        else:
+            self._dict_dirs = get_dict_dirs()
+        self._dictionaries.clear()
+        self._cache.clear()
+        self._scan_available_dicts()
+
     def _scan_available_dicts(self) -> None:
         """Merkt sich alle vorhandenen .dic/.aff-Paare (Lazy Loading beim ersten Zugriff)."""
         self._lang_aliases.clear()

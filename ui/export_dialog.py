@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
@@ -146,6 +147,7 @@ class ExportDialog(QDialog):
         self._table_header_color = "#EAE6DC"
         self._syncing_sender = False
         self._loading = False
+        self._last_auto_output_path = ""
         self._resolved_defaults: dict = {}
         self._dynamic_param_widgets: dict[str, dict[str, tuple[TypstParam, QWidget]]] = {
             "pdf_book": {},
@@ -232,6 +234,8 @@ class ExportDialog(QDialog):
         if self.project is None or not self.project.chapters:
             self.rb_project.setEnabled(False)
             self.rb_project.setToolTip("Kein Buchprojekt geöffnet.")
+        self.rb_current.toggled.connect(self._on_source_changed)
+        self.rb_project.toggled.connect(self._on_source_changed)
         src_row.addWidget(self.rb_current)
         src_row.addWidget(self.rb_project)
         src_row.addStretch()
@@ -292,6 +296,42 @@ class ExportDialog(QDialog):
         self.chk_open_after = QCheckBox("Nach dem Export direkt öffnen")
         self.chk_open_after.setChecked(True)
         form.addRow("", self.chk_open_after)
+
+        # Generische Plugin-Export-Hooks (Plugin-API v2.1 — z. B. Druckvorstufe PDF/X)
+        self._plugin_export_hooks: list[dict[str, Any]] = []
+        pm = getattr(self.exporter, "plugin_manager", None)
+        reg_hooks = getattr(pm, "export_dialog_hooks", None) if pm is not None else None
+        if isinstance(reg_hooks, dict):
+            for hid, meta in reg_hooks.items():
+                factory = meta.get("factory")
+                if not callable(factory):
+                    continue
+                try:
+                    built = factory(self)
+                except Exception:
+                    continue
+                if not isinstance(built, dict):
+                    continue
+                widget = built.get("widget")
+                if not isinstance(widget, QWidget):
+                    continue
+                label_txt = str(built.get("label") or "").strip()
+                lbl_widget = QLabel(label_txt) if label_txt else None
+                if lbl_widget is not None:
+                    form.addRow(lbl_widget, widget)
+                else:
+                    form.addRow("", widget)
+                self._plugin_export_hooks.append(
+                    {
+                        "hook_id": hid,
+                        "formats": tuple(meta.get("formats") or ()),
+                        "label_widget": lbl_widget,
+                        "widget": widget,
+                        "on_format_changed": built.get("on_format_changed"),
+                        "apply_to_options": built.get("apply_to_options"),
+                        "post_export": built.get("post_export"),
+                    }
+                )
 
         layout.addLayout(form)
         layout.addStretch()
@@ -691,10 +731,16 @@ class ExportDialog(QDialog):
         cite_form.setContentsMargins(10, 8, 10, 8)
         cite_form.setSpacing(6)
 
+        csl_row = QHBoxLayout()
         self.csl_combo = QComboBox()
         self._populate_csl_styles()
         self.csl_combo.currentIndexChanged.connect(self._refresh_summary)
-        cite_form.addRow("Zitierstil (CSL):", self.csl_combo)
+        self.btn_download_csl = QPushButton("+ Stil laden…")
+        self.btn_download_csl.setToolTip("Weitere CSL-Zitierstile (z. B. Deutsche Sprache, RGK/DAI, APA) herunterladen")
+        self.btn_download_csl.clicked.connect(self._open_csl_downloader)
+        csl_row.addWidget(self.csl_combo, stretch=1)
+        csl_row.addWidget(self.btn_download_csl)
+        cite_form.addRow("Zitierstil (CSL):", csl_row)
 
         self.chk_bibliography = QCheckBox("Literaturverzeichnis am Ende anfügen")
         self.chk_bibliography.setChecked(True)
@@ -1085,28 +1131,52 @@ class ExportDialog(QDialog):
         if idx >= 0:
             combo.setCurrentIndex(idx)
 
-    def _populate_csl_styles(self):
+    def _populate_csl_styles(self, select_path: Path | None = None):
+        from core.exporter import list_available_csl_files
+
+        prev_data = str(self.csl_combo.currentData() or "") if select_path is None else str(select_path)
         self.csl_combo.clear()
         self.csl_combo.addItem("— Pandoc-Standard (ohne CSL) —", userData="")
 
-        seen: set[str] = set()
+        proj_root = None
         if self.project is not None:
             proj_root = getattr(self.project, "root_dir", self.project.root)
-            for csl_file in sorted(proj_root.glob("*.csl")):
-                seen.add(csl_file.name.lower())
-                self.csl_combo.addItem(f"{csl_file.stem} (Projekt)", userData=str(csl_file))
 
-        for folder in (CSL_DIR, TEMPLATES_DIR):
-            if folder.exists():
-                for csl_file in sorted(folder.glob("*.csl")):
-                    if csl_file.name.lower() not in seen:
-                        seen.add(csl_file.name.lower())
-                        self.csl_combo.addItem(csl_file.stem, userData=str(csl_file))
+        for label, csl_file in list_available_csl_files(proj_root):
+            self.csl_combo.addItem(label, userData=str(csl_file))
+
+        if select_path is not None:
+            idx = self.csl_combo.findData(str(select_path))
+            if idx >= 0:
+                self.csl_combo.setCurrentIndex(idx)
+                return
+
+        if prev_data:
+            idx = self.csl_combo.findData(prev_data)
+            if idx >= 0:
+                self.csl_combo.setCurrentIndex(idx)
+                return
 
         for i in range(self.csl_combo.count()):
             if "stadtarchiv" in self.csl_combo.itemText(i).lower():
                 self.csl_combo.setCurrentIndex(i)
                 break
+
+    def _open_csl_downloader(self) -> None:
+        from ui.resource_downloader_dialog import ResourceDownloaderDialog
+
+        theme = getattr(self.parent(), "theme", None)
+        dlg = ResourceDownloaderDialog(
+            self.settings,
+            initial_category="csl",
+            theme=theme,
+            parent=self,
+        )
+        dlg.exec()
+        if dlg.downloaded_files:
+            newest = dlg.downloaded_files[-1]
+            self._populate_csl_styles(select_path=newest if newest.suffix.lower() == ".csl" else None)
+            self._refresh_summary()
 
     @staticmethod
     def _read_json_profiles(path: Path) -> dict[str, dict]:
@@ -1419,11 +1489,38 @@ class ExportDialog(QDialog):
                 return spec
         return FORMAT_SPECS[0]
 
+    @staticmethod
+    def _safe_export_stem(name: str, fallback: str = "dokument") -> str:
+        """Erzeugt einen dateisystemsicheren Dateinamen-Stamm (ohne Endung)."""
+        cleaned = "".join(
+            c if (c.isalnum() or c in ("-", "_")) else ("_" if c.isspace() else "")
+            for c in (name or "").strip()
+        )
+        while "__" in cleaned:
+            cleaned = cleaned.replace("__", "_")
+        cleaned = cleaned.strip("._- ")
+        return cleaned or fallback
+
     def _default_output_path(self, fmt_key: str, ext: str) -> Path:
         if self.project:
             proj_root = getattr(self.project, "root_dir", self.project.root)
             base_dir = proj_root / "export"
-            stem = self.project.title.replace(" ", "_") or "buch"
+            proj_stem = self._safe_export_stem(self.project.title, fallback="buch")
+            if self.rb_current.isChecked() and self.current_doc is not None:
+                meta = self.current_doc.metadata if isinstance(self.current_doc.metadata, dict) else {}
+                raw_doc_title = str(
+                    meta.get("titel") or meta.get("title") or self.current_doc.path.stem
+                ).strip()
+                doc_stem = self._safe_export_stem(raw_doc_title, fallback=self.current_doc.path.stem)
+                if doc_stem and doc_stem.lower() != proj_stem.lower():
+                    if doc_stem.lower().startswith(f"{proj_stem.lower()}_"):
+                        stem = doc_stem
+                    else:
+                        stem = f"{proj_stem}_{doc_stem}"
+                else:
+                    stem = proj_stem
+            else:
+                stem = proj_stem
         elif self.current_doc:
             base_dir = self.current_doc.path.parent
             stem = self.current_doc.path.stem
@@ -1444,6 +1541,20 @@ class ExportDialog(QDialog):
         if fmt_key == "pdf_letter":
             return base_dir / f"{stem}_brief.pdf"
         return base_dir / f"{stem}{ext}"
+
+    def _apply_default_output_path(self, fmt_key: str, ext: str):
+        new_path = str(self._default_output_path(fmt_key, ext))
+        self._last_auto_output_path = new_path
+        self.output_edit.setText(new_path)
+
+    def _on_source_changed(self, checked: bool = True):
+        if not checked or self._loading:
+            return
+        current_text = self.output_edit.text().strip()
+        if current_text and self._last_auto_output_path and current_text != self._last_auto_output_path:
+            return
+        fmt_key, _label, ext, _req = self._current_format_spec()
+        self._apply_default_output_path(fmt_key, ext)
 
     def _refresh_summary(self):
         fmt_key = str(self.format_combo.currentData() or "pdf_book")
@@ -1522,7 +1633,22 @@ class ExportDialog(QDialog):
             self.tool_warning_lbl.hide()
             self.btn_export.setEnabled(True)
 
-        self.output_edit.setText(str(self._default_output_path(fmt_key, ext)))
+        self._apply_default_output_path(fmt_key, ext)
+
+        # Formatabhängige Plugin-Export-Zeilen ein-/ausblenden
+        for hook in getattr(self, "_plugin_export_hooks", []):
+            fmts = hook.get("formats") or ()
+            visible = (not fmts) or (fmt_key in fmts)
+            hook["widget"].setVisible(visible)
+            if hook.get("label_widget") is not None:
+                hook["label_widget"].setVisible(visible)
+            cb = hook.get("on_format_changed")
+            if callable(cb):
+                try:
+                    cb(fmt_key)
+                except Exception:
+                    pass
+
         self._refresh_summary()
 
     def _browse_output(self):
@@ -1699,6 +1825,19 @@ class ExportDialog(QDialog):
             include_bibliography=self.chk_bibliography.isChecked(),
         )
 
+        # Aktive Plugin-Export-Hooks vor dem Export Optionen ergänzen lassen
+        active_hooks = [
+            h for h in getattr(self, "_plugin_export_hooks", [])
+            if (not (h.get("formats") or ())) or (fmt_key in (h.get("formats") or ()))
+        ]
+        for hook in active_hooks:
+            apply_fn = hook.get("apply_to_options")
+            if callable(apply_fn):
+                try:
+                    apply_fn(options)
+                except Exception:
+                    pass
+
         self.setCursor(Qt.CursorShape.WaitCursor)
         try:
             result_path = self.exporter.export_djot(
@@ -1711,12 +1850,42 @@ class ExportDialog(QDialog):
             self.unsetCursor()
             self._handle_export_error(exc)
             return
+
+        # Optionale Plugin-Nachbearbeitung (z. B. Druckvorstufe PDF/X)
+        final_open_path = result_path
+        extra_notes: list[str] = []
+        post_warnings: list[str] = []
+        for hook in active_hooks:
+            post_fn = hook.get("post_export")
+            if not callable(post_fn):
+                continue
+            try:
+                post_res = post_fn(result_path, fmt_key, options)
+                if isinstance(post_res, tuple) and len(post_res) >= 2:
+                    new_path, note = post_res[0], post_res[1]
+                    if isinstance(new_path, Path) and new_path.exists():
+                        final_open_path = new_path
+                    if note:
+                        extra_notes.append(str(note))
+                elif isinstance(post_res, Path) and post_res.exists():
+                    final_open_path = post_res
+            except Exception as exc:
+                post_warnings.append(str(exc))
+
         self.unsetCursor()
 
         if self.chk_open_after.isChecked():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(result_path.resolve())))
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(final_open_path.resolve())))
 
-        QMessageBox.information(self, "Export erfolgreich", f"Datei wurde erstellt:\n{result_path}")
+        msg_lines = [f"Datei wurde erstellt:\n{result_path}"]
+        if extra_notes:
+            msg_lines.append("\n\n".join(extra_notes))
+        if post_warnings:
+            msg_lines.append(
+                "Hinweis zur Nachbearbeitung (die Standard-Ausgabe blieb erhalten):\n"
+                + "\n".join(post_warnings)
+            )
+        QMessageBox.information(self, "Export erfolgreich", "\n\n".join(msg_lines))
         self.accept()
 
     def _handle_export_error(self, exc: ExportError) -> None:

@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v5.1.0.0` | **Module:** 26 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.2.0.0` | **Module:** 27 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
@@ -8,21 +8,22 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 
 - [`core/__init__.py`](#core-init-py) (0 Z.)
 - [`core/completer.py`](#corecompleterpy) (87 Z.)
-- [`core/djot_engine.py`](#coredjot-enginepy) (85 Z.) — Zentrale Python-Brücke zum nativen Rust/PyO3-Djot-Parser (`djot_core` auf Basis von `jotdown`).
+- [`core/djot_engine.py`](#coredjot-enginepy) (190 Z.) — Zentrale Python-Brücke zum nativen Rust/PyO3-Djot-Parser (`djot_core` auf Basis von `jotdown`).
 - [`core/djot_parser.py`](#coredjot-parserpy) (213 Z.)
 - [`core/document.py`](#coredocumentpy) (100 Z.)
 - [`core/document_analyzer.py`](#coredocument-analyzerpy) (324 Z.) — Zentrale Editor-Analyse-Schicht (`DocumentAnalyzer`) für SchreibmaschinePY.
-- [`core/exporter.py`](#coreexporterpy) (1488 Z.)
+- [`core/downloader.py`](#coredownloaderpy) (728 Z.) — Zentraler, lizenzsauberer Ressourcen-Downloader für SchreibmaschinePY (Spec 012 / Issue #1).
+- [`core/exporter.py`](#coreexporterpy) (1522 Z.)
 - [`core/i18n.py`](#corei18npy) (93 Z.)
 - [`core/import_pipeline.py`](#coreimport-pipelinepy) (1319 Z.) — Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`core/lexicon.py`](#corelexiconpy) (261 Z.)
 - [`core/pagination.py`](#corepaginationpy) (83 Z.)
-- [`core/plugins.py`](#corepluginspy) (1104 Z.)
+- [`core/plugins.py`](#corepluginspy) (1143 Z.)
 - [`core/project.py`](#coreprojectpy) (506 Z.)
 - [`core/regex_store.py`](#coreregex-storepy) (292 Z.) — Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
-- [`core/settings.py`](#coresettingspy) (556 Z.)
+- [`core/settings.py`](#coresettingspy) (572 Z.)
 - [`core/sound.py`](#coresoundpy) (113 Z.)
-- [`core/spellchecker.py`](#corespellcheckerpy) (197 Z.)
+- [`core/spellchecker.py`](#corespellcheckerpy) (208 Z.)
 - [`core/tables.py`](#coretablespy) (1966 Z.) — Reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Schicht für Tabellen
 - [`core/taxolang_engine.py`](#coretaxolang-enginepy) (585 Z.) — TaxoLang-Engine (`core/taxolang_engine.py`) für TaxoLang v0.2.0.
 - [`core/text_layout_utils.py`](#coretext-layout-utilspy) (298 Z.)
@@ -102,6 +103,10 @@ Struktur-Protokoll für einen geparsten Djot-Span (nativ oder Mock).
   > Extrahiert den vollständigen Djot-Quelltext eines Spans (nur für `utf16=False`).
 - **`slice_span_content(text: str, span: Any) -> str`** *(Z. 83)*
   > Extrahiert den inneren Inhalt eines Spans ohne äußere Marker (nur für `utf16=False`).
+- **`_fallback_render_html(text: str) -> str`** *(Z. 118)*
+  > Leichtgewichtiger Pure-Python-Fallback für Djot -> HTML, falls djot_core.render_html fehlt.
+- **`render_html(text: str) -> str`** *(Z. 181)*
+  > Rendert Djot-Text zu HTML (bevorzugt nativ via `djot_core`/`jotdown`, sonst Python-Fallback).
 
 ---
 
@@ -222,35 +227,99 @@ Entprellter Djot-Span-Analyzer für `QTextEdit` / `TypewriterEditor`.
 
 ---
 
+## `core/downloader.py`
+
+Zentraler, lizenzsauberer Ressourcen-Downloader für SchreibmaschinePY (Spec 012 / Issue #1).
+
+- Reine Python-Standardbibliothek (urllib, hashlib, zipfile, xml, tempfile) — keine Fremdpakete.
+- Lädt optionale, fremdlizenzierte Ressourcen auf ausdrücklichen Nutzerklick nach
+  %APPDATA%\SchreibmaschinePY\ (bzw. relativ im Portable-Modus):
+    * Hunspell-Wörterbücher (dicts/)
+    * OpenThesaurus (dicts/openthesaurus.txt)
+    * CSL-Zitierstile (csl/)
+    * ECI-CMYK-Farbprofile für die Druckvorstufe (icc/)
+- SHA-256-Integritätsprüfung für gepinnte Standard-Quellen (und optional für eigene Intranet-URLs),
+  Inhaltsvalidierung gegen HTML-Fehlerseiten, Zip-Slip-Schutz und atomares Schreiben.
+
+### Klassen
+
+#### `class DownloadError(RuntimeError)` *(Z. 40)*
+
+Benutzerverständlicher Fehler bei Download, SHA-256-Prüfung oder Validierung.
+
+
+#### `class DownloadCancelled(DownloadError)` *(Z. 44)*
+
+Wird ausgelöst, wenn der Nutzer einen laufenden Download abbricht.
+
+
+#### `class ResourceFilePart` *(dataclass)* *(Z. 49)*
+
+- **Felder:** `url_key: str`, `target_filename: str`, `default_url: str`, `default_sha256: str`, `kind: str`
+
+#### `class ResourceSpec` *(dataclass)* *(Z. 58)*
+
+- **Felder:** `id: str`, `category: str`, `title: str`, `description: str`, `target_subdir: str`, `parts: tuple[ResourceFilePart, ...]`, `check_files: tuple[str, ...]`, `license_hint: str`
+
+#### `class DownloadResult` *(dataclass)* *(Z. 70)*
+
+- **Felder:** `ok: bool`, `installed_files: list[Path]`, `sha256_map: dict[str, str]`, `sha256_verified: bool`, `message: str`
+
+### Funktionen
+
+- **`get_resource_by_id(resource_id: str) -> ResourceSpec | None`** *(Z. 335)*
+- **`get_resource_target_dir(subdir: str, user_data_dir: Path | None = None) -> Path`** *(Z. 342)*
+- **`is_resource_installed(spec: ResourceSpec, user_data_dir: Path | None = None) -> bool`** *(Z. 349)*
+  > Prüft, ob die Ressource im Benutzerverzeichnis (oder im lokalen assets/-Ordner) vorhanden ist.
+- **`normalize_sha256(value: str) -> str`** *(Z. 364)*
+- **`verify_sha256_bytes(data: bytes, expected_sha256: str) -> tuple[bool, str]`** *(Z. 375)*
+- **`resolve_part_url_and_sha256(part: ResourceFilePart, custom_urls: dict[str, str] | None = None, custom_hashes: dict[str, str] | None = None) -> tuple[str, str]`** *(Z. 383)*
+  > Liefert (effektive_url, effektive_expected_sha256).
+  > - Bei unveränderter Standard-URL bleibt die gepinnte Standard-SHA-256 zwingend aktiv.
+  > - Bei geänderter Benutzer-URL (z. B. Intranet-Spiegel) gilt ein optionaler Benutzer-Hash;
+  >   ist keiner eingetragen, wird der alte Standard-Hash nicht fälschlich erzwungen.
+- **`validate_resource_bytes(kind: str, data: bytes, filename: str = '') -> None`** *(Z. 412)*
+  > Prüft heruntergeladene Bytes gegen offensichtliche Fehlerseiten oder beschädigte Strukturen.
+- **`download_url_bytes(url: str, *, expected_sha256: str = '', timeout: int = DEFAULT_TIMEOUT, progress_cb: Callable[[int, int], None] | None = None, cancel_check: Callable[[], bool] | None = None) -> tuple[bytes, str, bool]`** *(Z. 475)*
+  > Lädt eine HTTP(S)-URL im Stream, prüft Abbruch & optionale SHA-256-Prüfsumme.
+  > Liefert (bytes, actual_sha256_hex, sha256_was_verified).
+- **`download_resource(spec: ResourceSpec, *, user_data_dir: Path | None = None, custom_urls: dict[str, str] | None = None, custom_hashes: dict[str, str] | None = None, timeout: int = DEFAULT_TIMEOUT, progress_cb: Callable[[int, int, str], None] | None = None, cancel_check: Callable[[], bool] | None = None) -> DownloadResult`** *(Z. 614)*
+  > Lädt alle Teile einer ResourceSpec herunter, prüft SHA-256 & Inhalt, entpackt sicher
+  > und schreibt atomar ins Zielverzeichnis (%APPDATA%\SchreibmaschinePY\<subdir>).
+- **`download_custom_csl(url: str, *, filename: str = '', expected_sha256: str = '', user_data_dir: Path | None = None, timeout: int = DEFAULT_TIMEOUT, progress_cb: Callable[[int, int, str], None] | None = None, cancel_check: Callable[[], bool] | None = None) -> DownloadResult`** *(Z. 679)*
+  > Lädt eine beliebige .csl-Direkt-URL ins Benutzer-CSL-Verzeichnis (inkl. XML- & optionalem SHA-256-Check).
+
+---
+
 ## `core/exporter.py`
 
 ### Klassen
 
-#### `class ExportOptions` *(dataclass)* *(Z. 132)*
+#### `class ExportOptions` *(dataclass)* *(Z. 161)*
 
 Konfiguration für einen einzelnen Export-Lauf.
 
 - **Felder:** `format_key: str`, `output_path: Path`, `title: str`, `subtitle: str`, `author: str`, `imprint: str`, `lang: str`, `paper: str`, `columns: int`, `font_size: float`, `margin_inside: float`, `margin_outside: float`, `include_frontmatter: bool | None`, `include_toc: bool`, `toc_depth: int`, `template_path: Path | None`, `sender_name: str`, `sender_address: str`, `sender_contact: str`, `recipient: str`, `subject: str`, `letter_date: str`, `reference: str`, `footer_text: str`, `logo_path: Path | None`, `fold_marks: bool`, `cover_path: Path | None`, `css_path: Path | None`, `resource_dir: Path | None`, `extra_meta: dict[str, str]`, `typst_extra_inputs: dict[str, str]`, `extra_typst_files: list[Path]`, `typst_imports: list[str]`, `extra_css: list[str]`, `extra_lua_filters: list[Path]`, `bibliography_path: Path | None`, `csl_path: Path | None`, `auto_csl: bool`, `citeproc: bool`, `include_bibliography: bool`
 
-#### `class TypstErrorLocation` *(dataclass)* *(Z. 183)*
+#### `class TypstErrorLocation` *(dataclass)* *(Z. 212)*
 
 Strukturierte Ortsangabe für einen Typst-Kompilierungsfehler.
 
 - **Felder:** `source_file: str`, `typst_line: int`, `typst_col: int`, `message: str`, `is_template_error: bool`, `typst_snippet: str`, `djot_line: int | None`, `matched_text: str`, `chapter_index: int | None`, `chapter_title: str`, `chapter_path: Path | None`
 
-#### `class ExportError(RuntimeError)` *(Z. 199)*
+#### `class ExportError(RuntimeError)` *(Z. 228)*
 
 Wird geworfen, wenn Pandoc oder Typst einen Fehler meldet.
 
 - **`__init__(self, message: str, *, location: TypstErrorLocation | None = None)`**
 
-#### `class ImportMediaResult` *(dataclass)* *(Z. 639)*
+#### `class ImportMediaResult` *(dataclass)* *(Z. 668)*
 
 Ergebnis eines Dokument-Imports inkl. extrahierter Medien (noch nicht auf Platte geschrieben).
 
 - **Felder:** `djot_text: str`, `media_files: dict[str, bytes]`
 
-#### `class Exporter` *(Z. 759)*
+#### `class Exporter` *(Z. 788)*
 
 Zentrale Export- und Import-Engine für Pandoc & Typst.
 
@@ -284,38 +353,40 @@ Zentrale Export- und Import-Engine für Pandoc & Typst.
   > Löst einen Pandoc-Lua-Filter Nuitka-sicher aus assets/lua/ auf.
 - **`is_helper_typst_file(filename: str) -> bool`** *(Z. 67)*
   > Prüft, ob eine .typ-Datei ein internes Hilfsmodul statt einer Hauptvorlage ist.
-- **`list_available_typst_templates(prefix: str = '') -> list[Path]`** *(Z. 75)*
-  > Listet alle nutzbaren Typst-Hauptvorlagen aus assets/templates/ (ohne Hilfsmodule).
-- **`list_available_csl_files(project_root: Path | None = None) -> list[tuple[str, Path]]`** *(Z. 86)*
-  > Listet verfügbare .csl-Dateien auf (Projektordner vor assets/csl vor assets/templates).
-- **`resolve_csl_path(csl_ref: str, project_root: Path | None = None) -> Path | None`** *(Z. 109)*
+- **`get_user_typst_templates_dir() -> Path`** *(Z. 75)*
+  > Liefert das Benutzer-/Portable-Verzeichnis für eigene Typst-Vorlagen.
+- **`list_available_typst_templates(prefix: str = '') -> list[Path]`** *(Z. 82)*
+  > Listet alle nutzbaren Typst-Hauptvorlagen aus Benutzer-templates/ und assets/templates/ (ohne Hilfsmodule).
+- **`list_available_csl_files(project_root: Path | None = None) -> list[tuple[str, Path]]`** *(Z. 102)*
+  > Listet verfügbare .csl-Dateien auf (Projektordner vor Benutzer-csl vor assets/csl vor assets/templates).
+- **`resolve_csl_path(csl_ref: str, project_root: Path | None = None) -> Path | None`** *(Z. 135)*
   > Löst einen CSL-Dateinamen oder Pfad (z. B. aus projekt.yaml) zu einer echten Datei auf.
-- **`parse_typst_error_location(stderr: str) -> tuple[str, int, int, str] | None`** *(Z. 235)*
+- **`parse_typst_error_location(stderr: str) -> tuple[str, int, int, str] | None`** *(Z. 264)*
   > Extrahiert (Dateiname, Zeile, Spalte, Kurztext) aus einer Typst-Fehlermeldung.
-- **`_extract_probe_tokens(typst_line_text: str) -> list[str]`** *(Z. 251)*
+- **`_extract_probe_tokens(typst_line_text: str) -> list[str]`** *(Z. 280)*
   > Gewinnt saubere Such-Tokens (Wörter/Pfade/Zitate) aus einer Typst-Codezeile.
-- **`locate_typst_error_in_djot(content_typ_text: str, typst_line: int, djot_source: str, *, summary_msg: str = '', chapters: list[tuple[str, str]] | None = None, chapter_paths: list[Path | None] | None = None) -> tuple[int | None, str, int | None, str, Path | None]`** *(Z. 357)*
+- **`locate_typst_error_in_djot(content_typ_text: str, typst_line: int, djot_source: str, *, summary_msg: str = '', chapters: list[tuple[str, str]] | None = None, chapter_paths: list[Path | None] | None = None) -> tuple[int | None, str, int | None, str, Path | None]`** *(Z. 386)*
   > Ordnet eine Zeilennummer in content.typ der wahrscheinlichsten Stelle im .dj-Manuskript zu.
   >
   > Liefert (djot_line_1based, matched_text, chapter_index, chapter_title, chapter_path).
-- **`_run_cmd(cmd: list[str], cwd: Path | None = None, input_text: str | None = None) -> str`** *(Z. 434)*
+- **`_run_cmd(cmd: list[str], cwd: Path | None = None, input_text: str | None = None) -> str`** *(Z. 463)*
   > Führt ein externes CLI-Werkzeug sauber (unter Windows ohne Konsolenfenster) aus.
-- **`_localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None`** *(Z. 491)*
+- **`_localize_typst_remote_images(content_typ: Path, tmp_dir: Path) -> None`** *(Z. 520)*
   > Lädt http(s)-Bilder in content.typ lokal in tmp_dir herunter (Typst blockt Netzwerkzugriff).
-- **`_localize_typst_local_images(content_typ: Path, tmp_dir: Path, res_dir: Path | None) -> None`** *(Z. 545)*
+- **`_localize_typst_local_images(content_typ: Path, tmp_dir: Path, res_dir: Path | None) -> None`** *(Z. 574)*
   > Kopiert lokale Bilder außerhalb von tmp_dir (z. B. absolute Pfade oder ../...) in den Typst-Root.
   >
   > Verhindert Typst-Fehler vom Typ 'access denied: cannot read outside of root',
   > ohne das eigentliche .dj-Manuskript zu verändern.
-- **`save_imported_media(djot_text: str, media_files: dict[str, bytes], target_base_dir: Path) -> tuple[str, int]`** *(Z. 646)*
+- **`save_imported_media(djot_text: str, media_files: dict[str, bytes], target_base_dir: Path) -> tuple[str, int]`** *(Z. 675)*
   > Speichert importierte Medien kollisionsfrei nach <target_base_dir>/bilder/ und aktualisiert Pfade im Djot.
   >
   > Liefert (aktualisierter_djot_text, anzahl_gespeicherter_oder_wiederverwendeter_bilder).
-- **`_prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None`** *(Z. 691)*
+- **`_prepend_typst_imports(content_typ: Path, imports: list[str], tmp_dir: Path) -> None`** *(Z. 720)*
   > Schreibt angeforderte Typst-Modul-Imports (#import "<modul>.typ": *) an den Kopf von content.typ.
-- **`_register_icml_custom_styles(icml_path: Path) -> None`** *(Z. 725)*
+- **`_register_icml_custom_styles(icml_path: Path) -> None`** *(Z. 754)*
   > Trägt eigene Div-Absatzformate (ParagraphStyle/...) sauber in <RootParagraphStyleGroup> der ICML ein.
-- **`_prefix_chapter_footnotes(body: str, prefix: str) -> str`** *(Z. 751)*
+- **`_prefix_chapter_footnotes(body: str, prefix: str) -> str`** *(Z. 780)*
   > Macht Fußnoten-Labels ([^1], [^1]:) pro Kapitel eindeutig, damit sie beim Projekt-Export nicht kollidieren.
 
 ---
@@ -574,6 +645,11 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
   > Registriert eine frei belegbare Aktion für die runden End-Knöpfe am Zeilenlineal (Spec 007).
 - **`register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None`**
   > Wandelt Plugin-Blöcke (z. B. ::: rezept) vor Pandoc in Djot oder Raw-Typst um.
+- **`register_export_dialog_hook(self, hook_id: str, factory: Callable[[Any], dict[str, Any] | None], formats: tuple[str, ...] | list[str] | None = None) -> None`**
+  > Klinkt eine kompakte optionale Nachbearbeitungs-Zeile in den Schnellstart-Tab des Export-Dialogs ein.
+  > `factory(dialog)` liefert ein Dict mit `widget` sowie optionalen Callbacks:
+  > `on_format_changed(fmt_key)`, `apply_to_options(options)`,
+  > `post_export(result_path, fmt_key, options) -> tuple[Path | None, str] | None`.
 - **`register_import_postprocessor(self, fn: Callable[[str, str], str], priority: int = 50) -> None`**
   > Bereinigt oder transformiert Djot-Text direkt nach Import oder bereinigtem Einfügen.
 - **`register_metadata_schema(self, schema_id: str, title: str, fields: list[dict[str, Any]]) -> None`**
@@ -613,7 +689,7 @@ Offizielle Schnittstelle (API v2.1), die jedes Plugin in register(ctx) erhält.
 - **`save_project_config(self, data: dict[str, Any]) -> bool`**
   > Speichert projektbezogene Plugin-Daten unter plugins.<plugin_id> in projekt.yaml.
 
-#### `class PluginManager` *(Z. 599)*
+#### `class PluginManager` *(Z. 618)*
 
 Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & Rechte.
 
@@ -634,6 +710,7 @@ Lädt .py- und .pyc-Plugins (API v2.1), verwaltet Kategorien, Pinning, Hooks & R
 - **`register_capsule_provider(self, div_class: str, *, label_fn: Callable[[str, Any], tuple[str, str]] | None = None, icon: str = '◆') -> None`**
 - **`register_ruler_action(self, *, plugin_id: str, action_id: str, label: str, callback: Callable[[], Any], title: str = '', tooltip: str = '', is_active: Callable[[], bool] | None = None, category: str = 'Plugins') -> None`**
 - **`register_export_preprocessor(self, fn: Callable[[str, Any], str], priority: int = 50) -> None`**
+- **`register_export_dialog_hook(self, hook_id: str, factory: Callable[[Any], dict[str, Any] | None], formats: tuple[str, ...] | list[str] | None = None, plugin_id: str = '') -> None`**
 - **`register_import_postprocessor(self, fn: Callable[[str, str], str], priority: int = 50) -> None`**
 - **`run_export_preprocessors(self, djot_text: str, options: Any) -> str`**
   > Führt alle registrierten Export-Preprocessoren nach Priorität aus.
@@ -791,7 +868,7 @@ Verwaltet Suchverlauf (max. 20) und benannte Regex-Favoriten als JSON.
 
 Globale Programmeinstellungen (gespeichert in settings.json).
 
-- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `show_menubar: bool`, `justify_preview: bool`, `atmosphere_effects: bool`, `ruler_slots: dict[str, list[str]]`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`
+- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `show_menubar: bool`, `justify_preview: bool`, `atmosphere_effects: bool`, `ruler_slots: dict[str, list[str]]`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`, `resource_urls: dict[str, str]`, `resource_sha256: dict[str, str]`
 - **`add_recent_file(self, path: Path | str, limit: int = 5) -> None`**
   > Merkt eine zuletzt geöffnete Datei (neueste zuerst, max. `limit` Einträge).
 - **`remove_recent_file(self, path: Path | str) -> None`**
@@ -876,6 +953,8 @@ Spielt Tippgeräusche und Wagenrücklauf-Klingel ab (inkl. Live-Soundwechsel pro
 Kapselt spylls (Hunspell), Sprach-Tags ({lang=...}) und das Projektwörterbuch.
 
 - **`__init__(self, dicts_dir: Path | None = None, default_lang: str = 'de_DE')`**
+- **`reload_dictionaries(self, dicts_dir: Path | None = None) -> None`**
+  > Scannt die Wörterbuch-Ordner neu und leert den Cache (z. B. nach Ressourcen-Download).
 - **`_scan_available_dicts(self) -> None`**
   > Merkt sich alle vorhandenen .dic/.aff-Paare (Lazy Loading beim ersten Zugriff).
 - **`available_languages(self) -> list[str]`**

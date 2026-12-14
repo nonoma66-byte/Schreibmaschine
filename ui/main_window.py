@@ -339,6 +339,7 @@ class MainWindow(QMainWindow):
         m_tools.addAction("Quellensammlung (.bib)…", self.open_bib_dialog)
         m_tools.addSeparator()
         m_tools.addAction("Befehlspalette… (Strg+P)", self.open_command_palette)
+        m_tools.addAction("Zusatz-Ressourcen herunterladen…", lambda: self.open_resource_downloader("dicts"))
         m_tools.addAction("Programmeinstellungen… (Strg+,)", self.open_app_settings)
 
         self._plugins_menu = mb.addMenu("Plugins")
@@ -1485,12 +1486,38 @@ class MainWindow(QMainWindow):
                 5000,
             )
 
+    def open_resource_downloader(self, initial_category: str = "dicts"):
+        from ui.resource_downloader_dialog import ResourceDownloaderDialog
+
+        dlg = ResourceDownloaderDialog(
+            self.settings,
+            initial_category=initial_category,
+            theme=self.theme,
+            parent=self,
+        )
+        dlg.exec()
+        self.settings = AppSettings.load()
+        if "dicts" in dlg.downloaded_categories:
+            sc = getattr(self.editor, "spellchecker", None)
+            if sc is not None and hasattr(sc, "reload_dictionaries"):
+                sc.reload_dictionaries()
+            self.editor.highlighter.rehighlight()
+        if dlg.downloaded_files:
+            self.statusBar().showMessage(
+                f"Ressourcen geladen: {len(dlg.downloaded_files)} Datei(en)",
+                4000,
+            )
+
     def open_app_settings(self):
         dlg = SettingsDialog(self.settings, parent=self)
         if dlg.exec():
             self.settings = AppSettings.load()
-            if self.editor.spellchecker is not None and hasattr(self.editor.spellchecker, "set_language_map"):
-                self.editor.spellchecker.set_language_map(self.settings.language_dicts)
+            sc = getattr(self.editor, "spellchecker", None)
+            if sc is not None:
+                if hasattr(sc, "reload_dictionaries"):
+                    sc.reload_dictionaries()
+                if hasattr(sc, "set_language_map"):
+                    sc.set_language_map(self.settings.language_dicts)
             self.editor.highlighter.rehighlight()
             self.project_settings.set_available_languages(list(self.settings.language_dicts.keys()))
             proj_root = getattr(self.project, "root_dir", self.project.root) if self.project else None
@@ -1623,6 +1650,7 @@ class MainWindow(QMainWindow):
             PaletteCommand("Atmosphäre-Effekte umschalten", "", self.toggle_atmosphere_effects, "atmosphaere deko textur ruhe effekte"),
             PaletteCommand("Exportieren (PDF, DIN-5008-Brief, ePub, HTML…)", "Strg+E", self.open_export_dialog, "pandoc typst druck"),
             PaletteCommand("Programmeinstellungen", "Strg+,", self.open_app_settings, "pandoc typst wörterbuch"),
+            PaletteCommand("Zusatz-Ressourcen herunterladen (Wörterbücher, CSL, ICC…)", "", lambda: self.open_resource_downloader("dicts"), "download wörterbuch openthesaurus csl icc sha256"),
             PaletteCommand("Plugins verwalten…", "", self.open_plugin_manager, "plugins erweiterungen aktivieren deaktivieren"),
             PaletteCommand("Glyphen & Sonderzeichen einfügen", "Strg+G", self.open_glyph_picker, "sonderzeichen"),
             PaletteCommand("Suchen & Ersetzen", "Strg+F", lambda: self.open_search_dialog(False), "find"),

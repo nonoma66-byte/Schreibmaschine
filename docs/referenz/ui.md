@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v5.1.0.0` | **Module:** 27 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.2.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -11,7 +11,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/capsule_manager.py`](#uicapsule-managerpy) (776 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
 - [`ui/editor.py`](#uieditorpy) (2767 Z.)
-- [`ui/export_dialog.py`](#uiexport-dialogpy) (1773 Z.)
+- [`ui/export_dialog.py`](#uiexport-dialogpy) (1942 Z.)
 - [`ui/fach_import_dialog.py`](#uifach-import-dialogpy) (625 Z.) — Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang v0.2.0 & Cooklang (.cook).
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
 - [`ui/help_dialogs.py`](#uihelp-dialogspy) (115 Z.)
@@ -19,14 +19,15 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/hover_preview.py`](#uihover-previewpy) (588 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
 - [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
 - [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
-- [`ui/main_window.py`](#uimain-windowpy) (2107 Z.)
+- [`ui/main_window.py`](#uimain-windowpy) (2135 Z.)
 - [`ui/notes_panel.py`](#uinotes-panelpy) (299 Z.)
 - [`ui/plugin_dialog.py`](#uiplugin-dialogpy) (185 Z.)
 - [`ui/project_settings_panel.py`](#uiproject-settings-panelpy) (589 Z.)
 - [`ui/project_tree.py`](#uiproject-treepy) (526 Z.)
+- [`ui/resource_downloader_dialog.py`](#uiresource-downloader-dialogpy) (532 Z.) — Theme-konformer Ressourcen-Downloader-Dialog (Spec 012 / Issue #1).
 - [`ui/ruler_widgets.py`](#uiruler-widgetspy) (1029 Z.)
 - [`ui/search_dialog.py`](#uisearch-dialogpy) (783 Z.)
-- [`ui/settings_dialog.py`](#uisettings-dialogpy) (533 Z.)
+- [`ui/settings_dialog.py`](#uisettings-dialogpy) (567 Z.)
 - [`ui/splash.py`](#uisplashpy) (248 Z.)
 - [`ui/table_dialog.py`](#uitable-dialogpy) (1237 Z.) — PySide6-Tabelleneditor für SchreibmaschinePY.
 - [`ui/timeline_dialog.py`](#uitimeline-dialogpy) (571 Z.)
@@ -306,13 +307,15 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 
 ### Klassen
 
-#### `class ExportDialog(QDialog)` *(Z. 122)*
+#### `class ExportDialog(QDialog)` *(Z. 123)*
 
 Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Quellen).
 
 - **`__init__(self, settings: AppSettings, current_text: str, current_doc: DjotDocument | None = None, project: BookProject | None = None, project_lang: str = 'de', parent = None, plugin_manager = None)`**
 - **`_on_book_template_changed(self)`**
   > Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor.
+- **`_safe_export_stem(name: str, fallback: str = 'dokument') -> str`**
+  > Erzeugt einen dateisystemsicheren Dateinamen-Stamm (ohne Endung).
 - **`_handle_export_error(self, exc: ExportError) -> None`**
   > Zeigt Exportfehler verständlich an und bietet bei Typst-Fehlern einen Sprung ins Dokument.
 
@@ -578,6 +581,7 @@ Linker Tab 'Lexikon': Projektlexikon für Figuren, Orte, eigene Kategorien & Djo
 - **`open_export_dialog(self)`**
 - **`_jump_to_export_error(self, chapter_path: Path | None, line_1based: int, matched_text: str)`**
   > Springt nach einem Typst-Exportfehler zur zugeordneten Zeile (ggf. inkl. Kapitelwechsel).
+- **`open_resource_downloader(self, initial_category: str = 'dicts')`**
 - **`open_app_settings(self)`**
 - **`open_plugin_manager(self)`**
 - **`open_search_dialog(self, project_mode: bool = False)`**
@@ -691,6 +695,32 @@ Versteckbare Projekt-Seitenleiste mit Kapitelbaum, Tag-Filter und YAML-Metadaten
 - **`refresh_tree(self)`**
 - **`show_document_metadata(self, doc: DjotDocument | None)`**
   > Zeigt die YAML-Metadaten (inkl. Brief-Feldern) der aktuell geöffneten Datei an.
+
+---
+
+## `ui/resource_downloader_dialog.py`
+
+Theme-konformer Ressourcen-Downloader-Dialog (Spec 012 / Issue #1).
+
+Erlaubt das optionale Ein-Klick-Nachladen fremdlizenzierter Zusatz-Ressourcen
+(Hunspell-Wörterbücher, OpenThesaurus, CSL-Zitierstile, ECI-ICC-Farbprofile)
+inkl. SHA-256-Integritätsprüfung, editierbarer URLs & Fortschrittsanzeige.
+
+### Klassen
+
+#### `class _DownloadWorker(QThread)` *(Z. 48)*
+
+- **`__init__(self, *, spec: ResourceSpec | None = None, custom_csl_url: str = '', custom_csl_sha256: str = '', custom_urls: dict[str, str] | None = None, custom_hashes: dict[str, str] | None = None, user_data_dir: Path | None = None)`**
+- **`cancel(self) -> None`**
+- **`run(self) -> None`**
+
+#### `class ResourceDownloaderDialog(QDialog)` *(Z. 105)*
+
+Zentraler 4-Reiter-Dialog zum Nachladen optionaler Ressourcen (mit SHA-256-Prüfung).
+
+- **`__init__(self, settings: AppSettings | None = None, *, initial_category: str = 'dicts', theme: Any = None, user_data_dir: Path | None = None, parent: QWidget | None = None)`**
+- **`apply_theme(self, theme: Any) -> None`**
+- **`closeEvent(self, event) -> None`**
 
 ---
 

@@ -43,6 +43,7 @@
 }
 #let page_w = page_dims.at(0)
 #let page_h = page_dims.at(1)
+#let bleed_mm = float(sys.inputs.at("bleed_mm", default: "0")) * 1mm
 
 #let margin_mode = sys.inputs.at("margin_mode", default: "auto")
 #let div_val = float(sys.inputs.at("div", default: "10"))
@@ -78,11 +79,22 @@
 // -----------------------------------------------------------------------------
 // 1. Seite, Schrift, Blocksatz & Schusterjungen-/Hurenkinder-Schutz
 // -----------------------------------------------------------------------------
+#let final_margins = if bleed_mm > 0mm {
+  (
+    inside: page_margins.inside + bleed_mm,
+    outside: page_margins.outside + bleed_mm,
+    top: page_margins.top + bleed_mm,
+    bottom: page_margins.bottom + bleed_mm,
+  )
+} else {
+  page_margins
+}
+
 #set page(
-  width: page_w,
-  height: page_h,
+  width: page_w + 2 * bleed_mm,
+  height: page_h + 2 * bleed_mm,
   columns: col_count,
-  margin: page_margins,
+  margin: final_margins,
   footer-descent: 35%,
   footer: context {
     let phys = here().page()

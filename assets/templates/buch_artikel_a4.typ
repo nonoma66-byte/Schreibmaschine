@@ -49,6 +49,8 @@
 #let margin_outside = _in_float("margin_outside", 25.0) * 1mm
 #let margin_top = _in_float("margin_top", 25.0) * 1mm
 #let margin_bottom = _in_float("margin_bottom", 25.0) * 1mm
+#let bleed_mm = _in_float("bleed_mm", 0.0) * 1mm
+#let use_cmyk_black = sys.inputs.at("cmyk_black", default: "false") == "true"
 
 // Dokument-Metadaten (optionaler kompakter Kopfbereich oben auf Seite 1)
 #let doc_title = sys.inputs.at("title", default: "")
@@ -99,12 +101,22 @@
   body_fonts
 }
 
-#let page_setup = if paper_key == "a5" {
-  (paper: "a5")
+#let page_dims = if paper_key == "a5" {
+  (148mm, 210mm)
 } else if paper_key == "taschenbuch" {
-  (width: 135mm, height: 215mm)
+  (135mm, 215mm)
 } else if paper_key == "jahrbuch" {
-  (width: 170mm, height: 240mm)
+  (170mm, 240mm)
+} else {
+  (210mm, 297mm)
+}
+
+#let page_setup = if bleed_mm > 0mm {
+  (width: page_dims.at(0) + 2 * bleed_mm, height: page_dims.at(1) + 2 * bleed_mm)
+} else if paper_key == "a5" {
+  (paper: "a5")
+} else if paper_key == "taschenbuch" or paper_key == "jahrbuch" {
+  (width: page_dims.at(0), height: page_dims.at(1))
 } else {
   (paper: "a4")
 }
@@ -123,10 +135,10 @@
   ..page_setup,
   columns: col_count,
   margin: (
-    inside: margin_inside,
-    outside: margin_outside,
-    top: margin_top,
-    bottom: margin_bottom,
+    inside: margin_inside + bleed_mm,
+    outside: margin_outside + bleed_mm,
+    top: margin_top + bleed_mm,
+    bottom: margin_bottom + bleed_mm,
   ),
   header-ascent: 35%,
   footer-descent: 35%,
@@ -187,7 +199,7 @@
 #set text(
   font: body_fonts,
   size: font_size,
-  fill: luma(20),
+  fill: if use_cmyk_black { cmyk(0%, 0%, 0%, 100%) } else { luma(20) },
   lang: doc_lang,
   region: if doc_lang == "de" { "DE" } else { auto },
   hyphenate: true,

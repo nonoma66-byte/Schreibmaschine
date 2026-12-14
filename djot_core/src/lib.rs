@@ -337,10 +337,24 @@ fn parse_spans(text: &str, utf16: bool) -> Vec<DjotSpan> {
     spans
 }
 
+/// Rendert Djot-Quelltext (nach optionalem YAML-Frontmatter) blitzschnell über `jotdown` zu HTML.
+#[pyfunction]
+fn render_html(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let body = match detect_frontmatter(text) {
+        Some((_c_start, _c_end, total_end)) => &text[total_end..],
+        None => text,
+    };
+    jotdown::html::render_to_string(Parser::new(body))
+}
+
 #[pymodule]
 fn djot_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<DjotSpan>()?;
     m.add_function(wrap_pyfunction!(parse_spans, m)?)?;
+    m.add_function(wrap_pyfunction!(render_html, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

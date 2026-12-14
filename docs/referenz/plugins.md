@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v5.1.0.0` | **Module:** 15 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.2.0.0` | **Module:** 19 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
@@ -12,17 +12,21 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 | `bilder.py` | Bilder & Bildlayouts | `2.0` | Quellen & Medien | `alle` | Einzelbilder, 2er–6er-Bildreihen (::: bildreihe) und textumflossene Bilder (::: umfluss) mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff im Schreiben-Panel – nutzbar in allen Vorlagen (Buch, Artikel, Brief, Jahrbuch, HTML/ePub). |
 | `blindtext.py` | Blindtext-Generator | `1.0.0` | Sonstiges | `alle` | Erzeugt mehrsprachigen Blindtext (Deutsch, Englisch, Pseudo-Latein) inkl. Djot-Format-Mix, export-sicherem Platzhalterbild und BibTeX-Zitaten. |
 | `daisy_wheel.py` | Typenrad / Daisy Wheel | `2.0` | Optik & UI | `alle` | Realistisches rotierendes Typenrad (Hell-/Dunkel-Grafik mit Vektor-Fallback) inkl. 80er-Büro-Theme & Ansicht-Schalter. |
+| `druckvorstufe.py` | Druckvorstufe (PDF/X) | `1.0` | Werkzeuge | `alle` | Bereitet Typst- und andere PDFs über externes Ghostscript druckreif für Buch- und Online-Druckereien auf: PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 & PDF/X-4, CMYK-Konvertierung mit ECI-ICC-Profilen, 100-%-K-Textschwarz, TrimBox/BleedBox, Beschnittzugabe, optionale Schnittmarken, Preflight-Kurzbericht und Export-Dialog-Haken. |
 | `feinsatz.py` | Feinsatz & Typografie | `1.2` | Lektorat | `alle` | Feintypografie direkt im Schreiben-Panel & per Djot-Syntax: Sperrsatz, Versalien, Kapitälchen, Umbruchschutz, kein Einzug, Ausrichtung (links/zentriert/rechts), Vers-/Gedichtblöcke, Leerzeilen, Seitenumbruch, geschützte Leerzeichen, weiches Trennzeichen und Umschalter für den ruhigen Highlighter. |
+| `format_pruefung.py` | Import-Formatprüfung & Fußnoten | `1.0` | Lektorat | `alle` | Prüft Manuskripte nach .docx/.odt-Import auf Format-Altlasten, nummeriert Fußnoten lückenlos neu (1, 2, 3, …) und überführt Literatur-Fußnoten halbautomatisch nach literatur.bib + [@key]. |
 | `fuellwoerter.py` | Stilprüfung (Füllwörter & Wiederholungen) | `1.0` | Sonstiges | `alle` | Findet Füllwörter, nahe Wortwiederholungen und doppelte Satzanfänge. |
 | `handbuch.py` | Programm-Handbuch | `1.0` | Werkzeuge | `alle` | Erzeugt ein immer aktuelles Benutzerhandbuch als Djot-Datei (.dj) oder direkt als druckfertiges DIN-A4-PDF – inklusive Live-Übersicht aller Befehle, Tastenkürzel, aktiven Plugins, Themes, Vorlagen und Wörterbücher. |
 | `jahrbuch.py` | Jahrbuch & Sammelband | `1.3` | Werkzeuge | `publication` | Beitragsköpfe (::: beitrag), Korrespondenzanschrift, Impressum-/Infoblöcke, Reihen-Einstellungen (projekt.yaml) und LaTeX-Import (.tex -> .dj) für Jahrbücher und Sammelbände. (Bildreihen & Umfluss liegen jetzt in Bilder & Bildlayouts.) |
 | `komma_lektorat.py` | Komma- & Satzanfang-Hinweise (80/20) | `1.0` | Lektorat | `alle` | Pragmatische 80/20-Hinweise (⚠) für fehlende Kommas vor eindeutigen Konjunktionen und Infinitivgruppen (um/ohne/statt … zu) sowie Kleinschreibung am Satzanfang — 100 % offline und ohne stille Automatik. |
 | `mikrotypografie.py` | Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate) | `1.2` | Sonstiges | `alle` | Setzt feste/schmale geschützte Leerzeichen, Bis-/Gedankenstriche, Auslassungs-Ellipsen und prüft Anführungszeichen nach Voreinstellung. |
 | `openthesaurus.py` | OpenThesaurus (Synonyme) | `1.1` | Sonstiges | `alle` | Offline-Synonymwörterbuch über assets/dicts/openthesaurus.txt mit Kontextmenü und schwebendem Synonym-Fenster. |
+| `papier_vorschau.py` | Papier-Lesevorschau | `1.0` | Optik & UI | `alle` | Blitzschnelle, umschaltbare Papier-Lesevorschau (F5) im aktuellen Theme — powered by jotdown (djot_core), mit Reinfassung-/Lektorats-Umschalter, Buch-Serif/Schreibmaschine, Blocksatz, Zoom, Bildern, Tabellen, Fußnoten & BibTeX. |
 | `schreibtisch_deko.py` | Schreibtisch- & Papier-Deko | `1.0` | Optik & UI | `publication` | Atmosphärische Schreibtisch- und Papier-Details mit 60-FPS-Caching: Kreatives Chaos (Stufe 0–3, deterministischer Seed), 4-Ecken- & eigene PNG-Requisiten, Lampen-Lichtkegel, Sci-Fi-Scanlines, Papier-Vignette, Akten-Lochung, Korrekturrand, Mikrodots-Punktraster, Blattstapel-Kante und dezente Stempel/Wasserzeichen. |
 | `shortcut_drawer.py` | Shortcut-Spickzettel (Overlay) | `1.0` | Optik & UI | `alle` | Schnelles Shortcut-Overlay (Umschalt+F1) mit allen aktiven Kern- und Plugin-Kürzeln als Tastenkappen, Live-Suchfilter, direkter Ausführung per Klick und Pin-Modus. |
 | `theme_editor.py` | Theme-Studio | `1.0` | Optik & UI | `publication` | Grafischer Live-Editor für eigene Themes: Farben mit WCAG-Kontrast-Ampel, Papier- & Schreibtisch-Texturen, Vollbild-Schreibtisch, Lineal-, Typenhebel- & Chassis-Auswahl mit Vorschau, Schriftart, Sound-Probehören, JSON-Import/-Export und direkte Projekt-Theme-Zuweisung. |
 | `url_to_bib.py` | URL to Bib | `1.3` | Sonstiges | `alle` | Lädt Buch- & Web-Metadaten (DNB, OpenLibrary, Google Books mit HTML-Fallback, Amazon/ISBN, Zeno.org & Webseiten) und legt BibTeX-Einträge in literatur.bib an. |
+| `word_zu_typst.py` | Word-Briefvorlagen-Extraktor | `1.0.0` | Büro & Post | `alle` | Extrahiert Maße, Schrift, Farben, Logos, Kopf-/Fußzeilen und Textfelder aus Word-Vorlagen (.dotx/.docx) und erzeugt saubere Typst-Briefvorlagen. |
 
 ## Inhaltsverzeichnis
 
@@ -30,17 +34,21 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 - [`plugins/bilder.py`](#pluginsbilderpy) (1230 Z.) — Bilder & Bildlayouts
 - [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
 - [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (291 Z.) — Typenrad / Daisy Wheel
+- [`plugins/druckvorstufe.py`](#pluginsdruckvorstufepy) (2005 Z.) — Druckvorstufen-Plugin (PDF/X-3, PDF/X-1a & PDF/X-4) via externem Ghostscript.
 - [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1236 Z.) — Feinsatz & Typografie
+- [`plugins/format_pruefung.py`](#pluginsformat-pruefungpy) (1199 Z.) — Import-Formatprüfung & Fußnoten-Bereinigung mit BibTeX-Überführung (Spec 014).
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
 - [`plugins/handbuch.py`](#pluginshandbuchpy) (968 Z.) — Programm-Handbuch
 - [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (771 Z.) — Jahrbuch & Sammelband
 - [`plugins/komma_lektorat.py`](#pluginskomma-lektoratpy) (593 Z.) — Komma- & Satzanfang-Hinweise (80/20)
 - [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy) (730 Z.) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)
-- [`plugins/openthesaurus.py`](#pluginsopenthesauruspy) (632 Z.) — OpenThesaurus (Synonyme)
+- [`plugins/openthesaurus.py`](#pluginsopenthesauruspy) (663 Z.) — OpenThesaurus (Synonyme)
+- [`plugins/papier_vorschau.py`](#pluginspapier-vorschaupy) (768 Z.) — Umschaltbare Papier-Lesevorschau für SchreibmaschinePY (Spec 013 / Issue #2 F3).
 - [`plugins/schreibtisch_deko.py`](#pluginsschreibtisch-dekopy) (1146 Z.) — Schreibtisch- & Papier-Deko
 - [`plugins/shortcut_drawer.py`](#pluginsshortcut-drawerpy) (1023 Z.) — Shortcut-Spickzettel (Overlay-Plugin) für SchreibmaschinePY (Plugin-API v2.1).
 - [`plugins/theme_editor.py`](#pluginstheme-editorpy) (1334 Z.) — Theme-Studio
 - [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy) (960 Z.) — URL to Bib
+- [`plugins/word_zu_typst.py`](#pluginsword-zu-typstpy) (1973 Z.) — Plugin: Word-Briefvorlagen-Extraktor (.dotx/.docx -> Typst).
 
 ---
 
@@ -144,6 +152,90 @@ Komfortabler Dialog für Einzelbilder, Bildreihen (::: bildreihe) und Textumflus
 
 ---
 
+## `plugins/druckvorstufe.py`
+
+Druckvorstufen-Plugin (PDF/X-3, PDF/X-1a & PDF/X-4) via externem Ghostscript.
+
+Lizenz- & Architektur-Prinzipien (Verfassung Artikel 2, 3, 4, 5, 6, 8):
+- Ghostscript (Artifex, AGPL v3) wird strikt als externes Sidecar-Werkzeug via subprocess
+  aufgerufen und niemals im Repository, Nuitka-Build, Installer oder Portable-ZIP gebündelt.
+- ICC-Farbprofile (z. B. ECI ISO Coated v2 300%, PSO Uncoated v3 FOGRA52) werden niemals
+  mitgeliefert, sondern vom Nutzer in %APPDATA%\SchreibmaschinePY\icc\ (bzw. portable icc\)
+  importiert oder aus dem Windows-Farbspeicher gelesen.
+- Reines Python (Stdlib) + PySide6 — keine zusätzlichen pip-Abhängigkeiten.
+
+### Klassen
+
+#### `class IccProfileInfo` *(dataclass)* *(Z. 212)*
+
+- **Felder:** `path: Path`, `name: str`, `color_space: str`, `source: str`, `is_fallback: bool`, `condition_id: str`, `condition_desc: str`
+- **`display_label(self) -> str`**
+
+#### `class PageBoxSpec` *(dataclass)* *(Z. 228)*
+
+- **Felder:** `media_box: tuple[float, float, float, float]`, `bleed_box: tuple[float, float, float, float]`, `trim_box: tuple[float, float, float, float]`, `translate_x: float`, `translate_y: float`, `trim_w_mm: float`, `trim_h_mm: float`, `bleed_w_mm: float`, `bleed_h_mm: float`
+
+#### `class PreflightReport` *(dataclass)* *(Z. 241)*
+
+- **Felder:** `pdf_path: Path`, `pdf_version: str`, `pdfx_version: str`, `has_output_intent: bool`, `output_condition: str`, `page_count: int`, `trim_w_mm: float`, `trim_h_mm: float`, `bleed_w_mm: float`, `bleed_h_mm: float`, `media_w_mm: float`, `media_h_mm: float`, `file_size_kb: float`, `warnings: list[str]`
+- **`format_summary(self) -> str`**
+
+#### `class ConversionResult` *(dataclass)* *(Z. 278)*
+
+- **Felder:** `ok: bool`, `output_path: Path | None`, `preflight: PreflightReport | None`, `log_text: str`, `error_message: str`
+
+#### `class _PrepressWorker(QThread)` *(Z. 1150)*
+
+- **`__init__(self, src_pdf: Path, dst_pdf: Path, cfg: dict[str, Any], gs_exe: Path, title: str = '')`**
+- **`run(self) -> None`**
+
+#### `class PrepressDialog(QDialog)` *(Z. 1169)*
+
+- **`__init__(self, ctx, parent: QWidget | None = None)`**
+- **`apply_theme(self, theme: Any) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+- **`find_ghostscript(custom_path: str = '') -> Path | None`** *(Z. 302)*
+  > Sucht Ghostscript (gswin64c.exe / gswin32c.exe / gs) defensiv im System.
+- **`get_ghostscript_version(gs_exe: Path | None) -> str`** *(Z. 340)*
+- **`get_icc_dir(data_dir: Path) -> Path`** *(Z. 372)*
+- **`parse_icc_metadata(path: Path) -> tuple[str, str]`** *(Z. 378)*
+  > Liest Farbraum (Bytes 16..20, z. B. 'CMYK', 'RGB ', 'GRAY') und den eingebetteten
+  > Profilnamen ('desc'-Tag) aus einer ICC-/ICM-Datei ohne externe Bibliotheken.
+- **`guess_output_condition(name_or_filename: str) -> tuple[str, str]`** *(Z. 425)*
+  > Ordnet bekannten ECI-/FOGRA-Profilnamen den passenden OutputConditionIdentifier zu.
+- **`discover_icc_profiles(data_dir: Path, gs_exe: Path | None = None) -> list[IccProfileInfo]`** *(Z. 447)*
+  > Findet alle gültigen CMYK-ICC-Profile (Benutzerordner → Windows-Farbspeicher → GS-Fallback).
+- **`import_icc_or_zip(src_path: Path, target_icc_dir: Path) -> list[Path]`** *(Z. 507)*
+  > Importiert eine einzelne .icc/.icm-Datei oder entpackt alle gültigen CMYK-Profile
+  > flach (Zip-Slip-sicher!) aus einem ECI-.zip-Archiv in den Benutzer-ICC-Ordner.
+- **`_ps_escape(text: str) -> str`** *(Z. 568)*
+  > Escapet Strings sicher für PostScript-Klammerliterale (ASCII).
+- **`compute_pdfx_boxes(page_w_pt: float, page_h_pt: float, bleed_mm: float = 0.0, bleed_mode: str = 'add_margin', crop_marks: bool = False) -> PageBoxSpec`** *(Z. 574)*
+  > Berechnet MediaBox, BleedBox, TrimBox sowie den Versatz (translate_x/y) in PostScript-Points.
+  >
+  > - bleed_mode == "add_margin": Quell-PDF ist Endformat; bei bleed_mm > 0 wird symmetrisch erweitert.
+  > - bleed_mode == "already_included": Quell-PDF enthält bereits Beschnitt (z. B. Typst bleed_mm);
+  >   TrimBox wird um bleed_mm nach innen eingerückt.
+- **`build_pdfx_def_ps(*, standard_key: str, icc_ascii_path: str, title: str, output_condition_id: str, output_condition_desc: str) -> str`** *(Z. 648)*
+  > Erzeugt die Ghostscript-pdfmark-Konfiguration für PDF/X-3:2002, X-3:2003, X-1a:2001 oder X-4.
+- **`build_boxes_and_marks_ps(box: PageBoxSpec, crop_marks: bool = False) -> str`** *(Z. 751)*
+  > Erzeugt PostScript-BeginPage/EndPage-Anweisungen für TrimBox, BleedBox und optionale Schnittmarken.
+- **`query_pdf_page_boxes(pdf_path: Path, gs_exe: Path) -> list[dict[str, tuple[float, float, float, float]]]`** *(Z. 814)*
+  > Liest MediaBox, BleedBox und TrimBox pro Seite zuverlässig über Ghostscript -dNODISPLAY aus.
+- **`inspect_pdf_preflight(pdf_path: Path, gs_exe: Path | None = None) -> PreflightReport`** *(Z. 869)*
+  > Führt einen leichten, rein lokalen Struktur-Preflight auf der fertigen PDF-Datei aus.
+- **`default_pdfx_output_path(src_pdf: Path, standard_key: str) -> Path`** *(Z. 940)*
+- **`convert_pdf_to_pdfx(src_pdf: Path, dst_pdf: Path, cfg: dict[str, Any], gs_exe: Path, *, title: str = '') -> ConversionResult`** *(Z. 950)*
+  > Konvertiert eine beliebige Quell-PDF über externes Ghostscript in eine druckfertige
+  > PDF/X-Datei (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 oder PDF/X-4).
+  > Arbeitet strikt in einem ASCII-Temporärverzeichnis mit --permit-file-read.
+- **`register(ctx) -> None`** *(Z. 1810)*
+
+---
+
 ## `plugins/feinsatz.py`
 
 ### Klassen
@@ -165,6 +257,72 @@ Komfortabler Dialog für Einzelbilder, Bildreihen (::: bildreihe) und Textumflus
 - **`_attach_tools_panel_section(ctx, on_insert_shy, on_insert_nbsp, on_insert_nnbsp, on_toggle_shy, on_toggle_quiet, on_open_settings)`** *(Z. 519)*
   > Hängt einen einklappbaren Feinsatz-Block direkt in ui/tools_panel.py ein.
 - **`register(ctx) -> None`** *(Z. 895)*
+
+---
+
+## `plugins/format_pruefung.py`
+
+Import-Formatprüfung & Fußnoten-Bereinigung mit BibTeX-Überführung (Spec 014).
+
+Lektorats-Plugin (Kategorie: Lektorat, Plugin-API v2.1):
+- Reiter 1: Spürt typische .docx/.odt/OCR-Import-Altlasten auf (Mehrfach-Leerzeichen,
+  3+ Leerzeilen, Leerzeichen vor Satzzeichen, Trennstrich-Umbrüche mit Bindestrich-Schutz,
+  überflüssige Pandoc-Escapes, Überschriften-Ebenensprünge, verwaiste Fußnoten).
+- Reiter 2: Nummeriert Fußnoten lückenlos neu (1, 2, 3, …) und überführt Literatur-Fußnoten
+  halbautomatisch in literatur.bib + [@key, S. …]-Zitate.
+- Strikt Artikel-6-konform: längentreue Maskierung geschützter Djot-Bereiche, keine stillen
+  Eingriffe, 1 Undo-Schritt pro Aktion, sauberes Aufräumen über on_unload.
+
+### Klassen
+
+#### `class FormatIssue` *(dataclass)* *(Z. 67)*
+
+- **Felder:** `rule_id: str`, `category: str`, `start: int`, `end: int`, `line: int`, `original: str`, `replacement: str | None`, `detail: str`
+- **`is_warning(self) -> bool`**
+
+#### `class FootnoteRef` *(dataclass)* *(Z. 83)*
+
+- **Felder:** `label: str`, `start: int`, `end: int`, `line: int`
+
+#### `class FootnoteDef` *(dataclass)* *(Z. 91)*
+
+- **Felder:** `label: str`, `start: int`, `end: int`, `label_start: int`, `label_end: int`, `line: int`, `body: str`
+
+#### `class ParsedBibCandidate` *(dataclass)* *(Z. 102)*
+
+- **Felder:** `entry_type: str`, `key: str`, `author: str`, `title: str`, `year: str`, `address: str`, `publisher: str`, `prefix: str`, `locator: str`
+
+#### `class FormatCheckDialog(QDialog)` *(Z. 694)*
+
+- **`__init__(self, ctx, parent: QWidget | None = None)`**
+- **`run_format_scan(self) -> None`**
+- **`refresh_footnotes(self) -> None`**
+- **`apply_theme(self, theme: Any) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+- **`_mask_protected(text: str) -> str`** *(Z. 135)*
+  > Ersetzt geschützte Bereiche längentreu durch '#' (Zeilenumbrüche bleiben erhalten).
+- **`scan_format_issues(text: str, enabled_rules: dict[str, bool] | None = None) -> list[FormatIssue]`** *(Z. 164)*
+  > Prüft Djot-Text außerhalb geschützter Bereiche auf Import-Altlasten & Strukturhinweise.
+- **`apply_safe_issues_to_text(text: str, issues: list[FormatIssue]) -> tuple[str, int]`** *(Z. 344)*
+  > Wendet nicht-überlappende, sichere Korrekturen (replacement != None) auf Text an.
+- **`scan_footnotes(text: str) -> tuple[list[FootnoteRef], list[FootnoteDef]]`** *(Z. 370)*
+  > Findet alle Djot-Fußnotenverweise und (auch mehrzeilige) Fußnotendefinitionen.
+- **`renumber_footnotes_text(text: str) -> tuple[str, list[tuple[str, str]]]`** *(Z. 443)*
+  > Nummeriert alle Fußnoten in Lesereihenfolge lückenlos auf '1', '2', '3', ... um.
+  > Liefert (neuer_text, [(alt_label, neu_label), ...]).
+- **`classify_footnote_as_literature(body: str) -> tuple[bool, str]`** *(Z. 482)*
+  > Offline-Heuristik: unterscheidet Literatur-Fußnoten von reinen Inhalts-Anmerkungen.
+- **`parse_literature_footnote(body: str, existing_keys: set[str] | None = None) -> ParsedBibCandidate`** *(Z. 516)*
+  > Zerlegt eine deutsche/internationale Literatur-Fußnote heuristisch in BibTeX-Felder.
+- **`format_djot_citation(key: str, prefix: str = '', locator: str = '') -> str`** *(Z. 629)*
+- **`replace_footnote_with_citation(text: str, label: str, citation_str: str, *, remove_definition: bool = True) -> str`** *(Z. 642)*
+  > Ersetzt [^label] durch citation_str und entfernt auf Wunsch die Definition [^label]: ... sauber.
+- **`_apply_full_text_single_undo(editor: Any, new_text: str) -> None`** *(Z. 676)*
+  > Ersetzt den gesamten Editor-Text atomar in einem einzigen Undo-Schritt.
+- **`register(ctx) -> None`** *(Z. 1146)*
 
 ---
 
@@ -353,8 +511,62 @@ Schwebendes, nicht-modales Synonym-Fenster mit Suche, Verlauf und Cursor-Folgen.
   > Ermittelt das markierte Wort oder das Wort unter dem Cursor samt passendem QTextCursor.
 - **`_replace_with_synonym(editor, target_cursor: QTextCursor, original_word: str, synonym: str) -> tuple[QTextCursor, str]`** *(Z. 166)*
   > Ersetzt den Bereich von target_cursor und liefert den neuen Cursor-Bereich + eingesetztes Wort.
-- **`register(ctx) -> None`** *(Z. 502)*
+- **`register(ctx) -> None`** *(Z. 533)*
   > Einstiegspunkt des OpenThesaurus-Plugins.
+
+---
+
+## `plugins/papier_vorschau.py`
+
+Umschaltbare Papier-Lesevorschau für SchreibmaschinePY (Spec 013 / Issue #2 F3).
+
+- Nutzt das native Rust-Modul `djot_core` (`jotdown::html::render_to_string`) mit
+  sicherem Python-Fallback (`core/djot_engine.render_html`) — kein QtWebEngine!
+- Registriert sich vollständig entkoppelt über `ctx.register_view_mode("papier_vorschau", ..., shortcut="F5")`
+  und fügt einen Schnell-Button im Ansicht-Panel hinzu.
+- Unterstützt Theme-Look, Buch-Serif vs. Schreibmaschine, Blocksatz, Zoom,
+  Lektorat-Umschalter (Reinfassung vs. Änderungen sichtbar), YAML-Titelkopf,
+  Ausrichtungen (`zentriert`/`rechts`/`hinweis`), Feinsatz-Klassen, lokale Bilder,
+  klickbare Fußnoten, BibTeX-Kurzbelege und Offline-`=typst`-Tabellen.
+
+### Klassen
+
+#### `class _PaperBrowser(QTextBrowser)` *(Z. 464)*
+
+QTextBrowser mit sicherer Link-Behandlung (externe URLs im Systembrowser) und Doppelklick-Rücksprung.
+
+- **`__init__(self, on_jump_back, parent = None)`**
+- **`mouseDoubleClickEvent(self, event) -> None`**
+
+#### `class PaperPreviewWidget(QWidget)` *(Z. 490)*
+
+Mittlere Papier-Leseansicht (registriert über ctx.register_view_mode).
+
+- **`__init__(self, ctx, parent = None)`**
+- **`_jump_back_to_editor(self) -> None`**
+  > Springt per Doppelklick ungefähr an die gelesene Textstelle im Editor zurück.
+- **`refresh(self, preserve_scroll: bool = True) -> None`**
+- **`apply_theme(self, theme: Any) -> None`**
+
+### Funktionen
+
+- **`extract_yaml_and_body(text: str) -> tuple[dict[str, Any], str]`** *(Z. 67)*
+  > Trennt optionales YAML-Frontmatter sauber vom Djot-Fließtext.
+- **`load_bib_short_map(bib_path: Path | None) -> dict[str, str]`** *(Z. 87)*
+  > Erzeugt eine leichte Map key -> 'Nachname, Jahr' aus literatur.bib.
+- **`_render_typst_table_to_html(body: str) -> str`** *(Z. 122)*
+  > Wandelt einen =typst-Tabellenblock offline über core/tables.py in ein lesbares HTML-<table> um.
+- **`prepare_djot_for_preview(djot_text: str, *, editorial_mode: str = 'clean', bib_map: dict[str, str] | None = None) -> tuple[dict[str, Any], str]`** *(Z. 160)*
+  > Bereitet Djot für die schnelle HTML-Lesevorschau auf (ohne das Manuskript zu verändern):
+  > - YAML-Frontmatter extrahieren
+  > - =typst-Blöcke (Tabellen -> HTML-Table, sonstige -> dezenter Hinweis)
+  > - Lektorats-Modus: 'clean' (Reinfassung) vs. 'tracked' (Änderungen & Notizen sichtbar)
+  > - Optionale BibTeX-Kurzbelege für [@key]
+- **`postprocess_preview_html(raw_html: str, *, theme: Any, max_img_width: int = 560) -> str`** *(Z. 220)*
+  > Passt jotdown-HTML an QTextBrowsers CSS-Subset an (Ausrichtungen, Feinsatz, Bildbreiten).
+- **`build_preview_html(djot_text: str, *, theme: Any, font_mode: str = 'serif', justify: bool = True, editorial_mode: str = 'clean', zoom_pct: int = 100, bib_map: dict[str, str] | None = None, editor_font_family: str = 'Courier Prime') -> str`** *(Z. 274)*
+  > Erzeugt das fertige, Theme-gestylte HTML-Dokument für die Papier-Lesevorschau.
+- **`register(ctx) -> None`** *(Z. 735)*
 
 ---
 
@@ -557,3 +769,93 @@ Dialog zum Abrufen von Buch-/Web-Metadaten per URL oder ISBN und Speichern in li
 - **`resolve_reference(raw_input: str) -> dict[str, str]`** *(Z. 568)*
   > Ermittelt Metadaten aus einer URL oder ISBN und gibt ein normalisiertes Dict zurück.
 - **`register(ctx) -> None`** *(Z. 953)*
+
+---
+
+## `plugins/word_zu_typst.py`
+
+Plugin: Word-Briefvorlagen-Extraktor (.dotx/.docx -> Typst).
+
+Eigenständiges, rückstandslos entfernbares Migrations-Plugin (Spec 015 / Issue #5):
+Extrahiert Seitenmaße, Ränder, Schriftart, Farben, eingebettete Logos,
+Kopf-/Fußzeilen (inkl. mehrspaltiger Tabellen) sowie schwebende Textfelder
+per Python-Standardbibliothek (zipfile + xml.etree.ElementTree) und erzeugt
+saubere, DIN-5008- oder freiformatige Typst-Briefvorlagen für SchreibmaschinePY.
+
+### Klassen
+
+#### `class WordExtractError(ValueError)` *(Z. 79)*
+
+Benutzerfreundlicher Fehler beim Lesen einer Word-Vorlage.
+
+
+#### `class ExtractedImage` *(dataclass)* *(Z. 84)*
+
+Ein aus word/media/ extrahiertes Bild.
+
+- **Felder:** `archive_path: str`, `filename: str`, `ext: str`, `size_bytes: int`, `data: bytes`, `typst_supported: bool`, `warning: str`
+
+#### `class WordTemplateData` *(dataclass)* *(Z. 97)*
+
+Strukturiertes Analyseergebnis einer .dotx/.docx-Datei.
+
+- **Felder:** `source_path: Path`, `page_width_mm: float`, `page_height_mm: float`, `paper_name: str`, `orientation: str`, `margin_top_mm: float`, `margin_right_mm: float`, `margin_bottom_mm: float`, `margin_left_mm: float`, `header_dist_mm: float`, `footer_dist_mm: float`, `font_family: str`, `font_size_pt: float`, `line_spacing: float`, `accent_color: str`, `detected_colors: list[str]`, `header_lines: list[str]`, `footer_columns: list[str]`, `textboxes: list[str]`, `images: list[ExtractedImage]`, `warnings: list[str]`
+
+#### `class TemplateBuildConfig` *(dataclass)* *(Z. 124)*
+
+Editierbare Konfiguration zur Erzeugung einer Typst-Briefvorlage.
+
+- **Felder:** `layout_mode: str`, `template_stem: str`, `paper_name: str`, `page_width_mm: float`, `page_height_mm: float`, `margin_top_mm: float`, `margin_right_mm: float`, `margin_bottom_mm: float`, `margin_left_mm: float`, `font_family: str`, `font_size_pt: float`, `line_spacing: float`, `accent_color: str`, `logo_image: ExtractedImage | None`, `logo_width_mm: float`, `logo_position: str`, `header_text: str`, `footer_cols: int`, `footer_1: str`, `footer_2: str`, `footer_3: str`, `sender_name: str`, `sender_address: str`, `sender_city: str`, `sender_contact: str`, `fold_marks: bool`
+
+#### `class WordTemplateExtractorDialog(QDialog)` *(Z. 1264)*
+
+3-Schritt-Dialog zum Extrahieren einer Word-Vorlage (.dotx/.docx) nach Typst.
+
+- **`__init__(self, ctx: AppContext, parent: QWidget | None = None)`**
+- **`load_word_file(self, path: Path) -> bool`**
+  > Lädt und analysiert eine .dotx/.docx-Datei und befüllt die Felder.
+- **`build_config(self) -> TemplateBuildConfig`**
+  > Liest die aktuelle UI-Konfiguration als TemplateBuildConfig aus.
+
+### Funktionen
+
+- **`twips_to_mm(twips: int | float) -> float`** *(Z. 160)*
+  > Wandelt OOXML-Twips (1/20 pt = 1/1440 Zoll) in Millimeter um.
+- **`normalize_hex_color(value: str | None) -> str | None`** *(Z. 165)*
+  > Bereinigt einen 6-stelligen Hex-Farbwert zu '#RRGGBB' oder None.
+- **`sanitize_template_stem(raw_name: str, *, ensure_brief_prefix: bool = True) -> str`** *(Z. 179)*
+  > Erzeugt einen sicheren Dateinamen-Stamm (ohne .typ).
+- **`sanitize_asset_filename(raw_name: str) -> str`** *(Z. 196)*
+  > Bereinigt einen Medien-Dateinamen auf einen sicheren Basisnamen.
+- **`_detect_paper_name(width_mm: float, height_mm: float) -> str`** *(Z. 205)*
+  > Ordnet erkannte Seitenmaße einem Typst-Standardformat zu.
+- **`_parse_theme(root: ET.Element | None) -> tuple[str | None, str | None, list[str]]`** *(Z. 252)*
+  > Liest Major-/Minor-Latin-Font und Akzentfarben aus word/theme/theme1.xml.
+- **`_extract_paragraph_text(p_elem: ET.Element, *, skip_textboxes: bool = True) -> str`** *(Z. 315)*
+  > Liest den reinen Text eines w:p-Elements ohne schwebende Textfelder und mc:Fallback.
+- **`_extract_textboxes_from_root(root: ET.Element | None) -> list[str]`** *(Z. 345)*
+  > Sammelt alle <w:txbxContent>-Textblöcke ohne mc:Fallback-Duplikate.
+- **`_extract_footer_columns(root: ET.Element) -> list[str]`** *(Z. 372)*
+  > Extrahiert 1–3 Spalten aus einer Word-Fußzeile (Tabellen bevorzugt).
+- **`_extract_header_lines(root: ET.Element) -> list[str]`** *(Z. 419)*
+  > Liest sichtbare Kopfzeilen-Absätze (auch aus Kopfzeilen-Tabellen).
+- **`_is_unsafe_archive_member(name: str) -> bool`** *(Z. 444)*
+  > Prüft auf Zip-Slip (.., führende Slashes, Windows-Laufwerke).
+- **`extract_word_template(path: str | Path) -> WordTemplateData`** *(Z. 453)*
+  > Analysiert eine .dotx- oder .docx-Datei vollständig per Python-Stdlib.
+- **`config_from_word_data(data: WordTemplateData) -> TemplateBuildConfig`** *(Z. 715)*
+  > Erstellt eine sinnvolle Start-Konfiguration aus den extrahierten Word-Daten.
+- **`_typst_str(text: str) -> str`** *(Z. 756)*
+  > Escaped einen Python-String sicher als Typst-String-Literal.
+- **`_font_tuple_literal(primary_font: str) -> str`** *(Z. 768)*
+  > Erzeugt eine sichere Typst-Font-Fallback-Liste.
+- **`generate_typst_template(cfg: TemplateBuildConfig) -> str`** *(Z. 787)*
+  > Erzeugt eine saubere, kommentierte Typst-Briefvorlage für SchreibmaschinePY.
+- **`generate_abteilung_yaml(cfg: TemplateBuildConfig) -> str`** *(Z. 1120)*
+  > Erzeugt ein kommentiertes abteilung.yaml-Grundgerüst passend zur Vorlage.
+- **`save_extracted_template(cfg: TemplateBuildConfig, output_dir: str | Path, *, write_abteilung_yaml: bool = False) -> tuple[Path, Path | None, Path | None]`** *(Z. 1163)*
+  > Speichert .typ-Vorlage, optionales Logo (<stem>_assets/) und optional abteilung.yaml.
+- **`render_blindtext_preview_pdf(cfg: TemplateBuildConfig, output_pdf: str | Path, *, render_fn: Callable[..., object] | None = None) -> Path`** *(Z. 1216)*
+  > Kompiliert die konfigurierte Vorlage mit deutschem Blindtext als Sichtprobe.
+- **`register(ctx: AppContext) -> None`** *(Z. 1945)*
+  > Registriert den Word-Briefvorlagen-Extraktor im Menü 'Extras'.

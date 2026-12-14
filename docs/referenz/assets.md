@@ -1,6 +1,6 @@
 # Code-Referenz: Assets & Typst-Vorlagen (`assets/`)
 
-> **Version:** `v5.1.0.0` | **Typst-Vorlagen:** 9 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.2.0.0` | **Typst-Vorlagen:** 9 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstruktur unter `assets/` generiert.
 
@@ -8,9 +8,9 @@ Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstrukt
 
 - [`assets/templates/brief_din5008.typ`](#assetstemplatesbrief-din5008typ) (111 Z.) — SchreibmaschinePY — Geschäftsbrief & Privatbrief nach DIN 5008 (Form B)
 - [`assets/templates/brief_geschaeftlich.typ`](#assetstemplatesbrief-geschaeftlichtyp) (151 Z.) — SchreibmaschinePY — Geschäftsbrief (DIN 5008 Form B) mit durchgehender rechter Info-Spalte
-- [`assets/templates/buch_artikel_a4.typ`](#assetstemplatesbuch-artikel-a4typ) (399 Z.) — SchreibmaschinePY — Schlichte DIN-A4-Artikel-Vorlage (KOMA scrartcl-Stil)
-- [`assets/templates/buch_druck.typ`](#assetstemplatesbuch-drucktyp) (273 Z.) — SchreibmaschinePY — Parametrisierbare Buchdruck-Vorlage (Typst)
-- [`assets/templates/buch_jahrbuch.typ`](#assetstemplatesbuch-jahrbuchtyp) (391 Z.) — SchreibmaschinePY — Universelle Jahrbuch- & Sammelband-Vorlage (Typst)
+- [`assets/templates/buch_artikel_a4.typ`](#assetstemplatesbuch-artikel-a4typ) (411 Z.) — SchreibmaschinePY — Schlichte DIN-A4-Artikel-Vorlage (KOMA scrartcl-Stil)
+- [`assets/templates/buch_druck.typ`](#assetstemplatesbuch-drucktyp) (286 Z.) — SchreibmaschinePY — Parametrisierbare Buchdruck-Vorlage (Typst)
+- [`assets/templates/buch_jahrbuch.typ`](#assetstemplatesbuch-jahrbuchtyp) (403 Z.) — SchreibmaschinePY — Universelle Jahrbuch- & Sammelband-Vorlage (Typst)
 - [`assets/templates/feinsatz.typ`](#assetstemplatesfeinsatztyp) (130 Z.) — SchreibmaschinePY — Modulare Feinsatz- & Typografie-Bausteine
 - [`assets/templates/image_style.typ`](#assetstemplatesimage-styletyp) (334 Z.) — SchreibmaschinePY — Zentrales Abbildungs-Styling (Rahmen & Ausnahmen)
 - [`assets/templates/jahrbuch_bausteine.typ`](#assetstemplatesjahrbuch-bausteinetyp) (260 Z.) — SchreibmaschinePY — Modulare Jahrbuch- & Sammelband-Bausteine
@@ -115,6 +115,7 @@ oder bequem hier im Kopfbereich anpassen.
 | :--- | :--- |
 | `paper` | `"a4"` |
 | `lang` | `"de"` |
+| `cmyk_black` | `"false"` |
 | `title` | `""` |
 | `subtitle` | `""` |
 | `author` | `""` |
@@ -138,7 +139,7 @@ oder bequem hier im Kopfbereich anpassen.
 
 ### Öffentliche Funktionen & Makros
 
-- **`#render_endnotes(as_chapter_end: false)`** *(Z. 208)*
+- **`#render_endnotes(as_chapter_end: false)`** *(Z. 220)*
   > --- 5. Fußnoten (umbrechbar mit hängendem Einzug) & Endnoten ---
 
 ---
@@ -162,6 +163,8 @@ Alle Werte lassen sich über den Export-Dialog (--input) oder direkt hier anpass
 | `margin_outside` | `"16"` |
 | `margin_top` | `"18"` |
 | `margin_bottom` | `"20"` |
+| `bleed_mm` | `"0"` |
+| `cmyk_black` | `"false"` |
 | `lang` | `"de"` |
 | `title` | `""` |
 | `subtitle` | `""` |
@@ -176,7 +179,7 @@ Alle Werte lassen sich über den Export-Dialog (--input) oder direkt hier anpass
 
 ### Öffentliche Funktionen & Makros
 
-- **`#render_endnotes(as_chapter_end: false)`** *(Z. 29)*
+- **`#render_endnotes(as_chapter_end: false)`** *(Z. 31)*
 
 ---
 
@@ -213,6 +216,7 @@ Vollständig parametrisiert über Export-Dialog & plugins/jahrbuch.py (projekt.y
 | `frontmatter` | `"false"` |
 | `toc` | `"false"` |
 | `footnote_relax` | `"true"` |
+| `bleed_mm` | `"0"` |
 | `margin_mode` | `"auto"` |
 | `div` | `"10"` |
 | `bcor` | `"4"` |

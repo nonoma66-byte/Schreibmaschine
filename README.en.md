@@ -2,7 +2,7 @@
 
 > 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English**
 
-![Version](https://img.shields.io/badge/Version-5.1.0.0-blue)
+![Version](https://img.shields.io/badge/Version-5.2.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,14 +33,15 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 
 ---
 
-## ✨ Highlights & Features (v5.1.0.0)
+## ✨ Highlights & Features (v5.2.0.0)
 
-### 🆕 What’s New in v5.1.0.0 (2026-12-14)
-* **Interactive Theme Ruler (Spec 007):** 5 material-specific ruler styles (`acryl`, `wood_brass`, photorealistic antique `brass`, `hud`, `steel`), subtle margin warning (cols 72–80), bottom-docking when typewriter mode (`F9`) is off, 3+3 configurable end-cap buttons (right-click slot picker & `ctx.register_ruler_action`), paper-aligned selection sliders, and the new `.unterstrichen` underline span in `feinsatz.py`.
-* **Desk Atmosphere, Textures & Deco Plugin (Spec 008):** Seamless paper & desk textures (`generate_textures.py`), full-screen desk backdrops (`desk_image`), 4 page-break styles (`simple`, `classic`, `tech`, `dossier`), 60 FPS keystroke micro-effects (`ribbon_shadow`, `brass_sparks`, `laser_glow`), optional 1-px chassis recoil, global *Atmosphere Effects* toggle, new `register_desk_renderer` / `register_paper_renderer` hooks, and the new **`schreibtisch_deko.py`** plugin (Creative Chaos levels 0–3, 4-corner frames, theme-specific PNG props, lamp cone, scanlines, vignette, punch holes, microdots).
-* **Paper Layout Preview & Line Comfort (Spec 009):** Live alignment for `::: zentriert` and `::: rechts` blocks with zero undo/modified pollution, optional justified-text preview in the View panel (with live `\u00AD` soft-hyphenation and automatic protection for YAML, code, tables & headings), and smart line joining with de-hyphenation via `Ctrl+J` (`core/text_layout_utils.py`).
-* **Theme Studio (`plugins/theme_editor.py`, Spec 010):** Visual 4-tab live theme editor with WCAG 2.1 contrast indicators, instant live font & acrylic ruler tint preview, portable asset import, integrated chassis & typebar picker (replacing `chassis_picker.py`), sound auditioning, JSON import/export, and direct per-project theme assignment.
-* **Steampunk & Genre Visual Upgrade:** New genre splash screens for *The Historian* and *Crime / Noir*, 4-corner frame sets for all genre themes, photorealistic Steampunk workbench with warm cream parchment paper, antique brass ruler, compass/magnifier/pocket watch props, photorealistic brass typebar PNG, and automatic high-contrast UI surfaces (`Theme.button_bg`, `Theme.input_bg`/`input_fg`) for mixed light-paper/dark-chrome themes.
+### 🆕 What’s New in v5.2.0.0 (2026-12-14)
+* **Prepress & PDF/X Export (`plugins/druckvorstufe.py`, Spec 011):** Dedicated Ghostscript sidecar plugin for print-ready books (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001, PDF/X-4) with CMYK ICC profiles, automatic RGB/RGBA→CMYK image conversion, bleed support (`bleed_mm`), `TrimBox`/`BleedBox`/crop marks, 100%-K text black (`cmyk_black`) in book templates, PDF preflight report, generic `ctx.register_export_dialog_hook`, and optional Ghostscript setup in `Zusatzprogramme_installieren.cmd`.
+* **Central Resource Downloader (`core/downloader.py`, `ui/resource_downloader_dialog.py`, Spec 012 / Issue #1):** One-click downloads for Hunspell dictionaries (`de_DE`, `en_GB`, `fr_FR`), OpenThesaurus, CSL citation styles (`%APPDATA%\SchreibmaschinePY\csl\`), and ECI ICC color profiles with SHA-256 checksum verification, HTML error-page detection, Zip-Slip protection, customizable URLs/hashes in settings, and live dictionary reload (`SpellChecker.reload_dictionaries()`).
+* **Toggleable Paper Reading Preview (`plugins/papier_vorschau.py`, Spec 013 / Issue #2):** Native Rust `djot_core.render_html()` (`jotdown` + Python fallback) powering an instant `F5` reading view on the paper canvas — Book Serif vs. Typewriter font, Clean Copy vs. Visible Editorial Marks, justified text, zoom, YAML banner, BibTeX short cites, offline `=typst` tables, and local images.
+* **Import Format Audit & Footnote Cleanup (`plugins/format_pruefung.py`, Spec 014):** Two-tab post-import assistant — Tab 1 with 5 safe structural fixes + 2 warnings protected by length-preserving Djot masking; Tab 2 with sequential footnote renumbering (`1, 2, 3…`) and an offline German literature-footnote parser that transfers entries directly into `literatur.bib` (single undo step).
+* **Word Letter-Template Extractor (`plugins/word_zu_typst.py`, Spec 015 / Issue #5):** Standalone, removable migration plugin (pure Python stdlib) extracting page dimensions/margins (Twips→mm), theme/style fonts & accent colors, 1–3 column footer tables, deduplicated `<w:txbxContent>` textboxes, and Zip-Slip-safe logos from `.dotx`/`.docx` into DIN 5008 Form B or free Typst templates, complete with optional `abteilung.yaml`, blind-text PDF visual test, and user template discovery (`%APPDATA%\SchreibmaschinePY\templates\`).
+* **Smart Chapter Export Filenames (`ui/export_dialog.py`):** Exporting a single chapter inside a project now suggests `<Project>_<ChapterTitle>.<ext>` automatically, live-switches to `<Project>.<ext>` when toggling to the full book project, and preserves manually edited output paths.
 
 ### 🖋️ Typewriter Feel & Atmosphere
 * **60 FPS Mechanics Overlay:** Scrolling paper sheet, **interactive theme ruler** (5 material styles incl. photorealistic antique brass, cols 72–80 margin warning, selection sliders & 3+3 configurable end-cap buttons), pixmap caching for chassis & textures, and animated typebars (vector, brass PNG, laser, SVG, or daisywheel via plugin) with optional 1-px chassis recoil and keystroke micro-effects.
@@ -78,11 +79,12 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 * **Live Reload & Nuitka-Ready:** Plugins (`.py`/`.pyc`) are loaded dynamically from `plugins/` or `%APPDATA%\SchreibmaschinePY\plugins\`, isolated on errors, and reloaded without restarting.
 * **Bundled Plugins:**
 <!-- AUTO:PLUGINS:START -->
-  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
-  * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
+  * **Büro & Post:** `word_zu_typst.py` (v1.0.0) — Word-Briefvorlagen-Extraktor
+  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `format_pruefung.py` (v1.0) — Import-Formatprüfung & Fußnoten, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
+  * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `papier_vorschau.py` (v1.0) — Papier-Lesevorschau, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
   * **Quellen & Medien:** `bilder.py` (v2.0) — Bilder & Bildlayouts
   * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
-  * **Werkzeuge:** `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
+  * **Werkzeuge:** `druckvorstufe.py` (v1.0) — Druckvorstufe (PDF/X), `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
 
 ---

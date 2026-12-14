@@ -9,6 +9,8 @@
 #let margin_outside = float(sys.inputs.at("margin_outside", default: "16")) * 1mm
 #let margin_top = float(sys.inputs.at("margin_top", default: "18")) * 1mm
 #let margin_bottom = float(sys.inputs.at("margin_bottom", default: "20")) * 1mm
+#let bleed_mm = float(sys.inputs.at("bleed_mm", default: "0")) * 1mm
+#let use_cmyk_black = sys.inputs.at("cmyk_black", default: "false") == "true"
 #let doc_lang = sys.inputs.at("lang", default: "de")
 #let book_title = sys.inputs.at("title", default: "")
 #let book_subtitle = sys.inputs.at("subtitle", default: "")
@@ -75,12 +77,22 @@
 #import "image_style.typ": apply-image-style
 #show: doc => apply-image-style(doc, default_frame: true)
 
-#let page_setup = if paper_key == "taschenbuch" {
-  (width: 135mm, height: 215mm)
+#let page_dims = if paper_key == "taschenbuch" {
+  (135mm, 215mm)
 } else if paper_key == "jahrbuch" {
-  (width: 170mm, height: 240mm)
+  (170mm, 240mm)
+} else if paper_key == "a4" {
+  (210mm, 297mm)
+} else {
+  (148mm, 210mm)
+}
+
+#let page_setup = if bleed_mm > 0mm {
+  (width: page_dims.at(0) + 2 * bleed_mm, height: page_dims.at(1) + 2 * bleed_mm)
 } else if paper_key == "a4" {
   (paper: "a4")
+} else if paper_key == "taschenbuch" or paper_key == "jahrbuch" {
+  (width: page_dims.at(0), height: page_dims.at(1))
 } else {
   (paper: "a5")
 }
@@ -88,10 +100,10 @@
 #set page(
   ..page_setup,
   margin: (
-    inside: margin_inside,
-    outside: margin_outside,
-    top: margin_top,
-    bottom: margin_bottom,
+    inside: margin_inside + bleed_mm,
+    outside: margin_outside + bleed_mm,
+    top: margin_top + bleed_mm,
+    bottom: margin_bottom + bleed_mm,
   ),
   numbering: "1",
   number-align: bottom + center,
@@ -100,6 +112,7 @@
 #set text(
   font: ("Libertinus Serif", "Georgia", "Times New Roman", "Segoe UI Symbol"),
   size: font_size,
+  fill: if use_cmyk_black { cmyk(0%, 0%, 0%, 100%) } else { black },
   lang: doc_lang,
   hyphenate: true,
   costs: (

@@ -95,7 +95,7 @@ if (-not $SkipNuitka) {
     )
 
     # Optional: natives TaxoLang-PyO3-Modul mit in den Standalone-Build aufnehmen, falls installiert
-    uv run python -c "import taxolang" 2>$null
+    uv run --no-sync python -c "import taxolang" 2>$null
     if ($LASTEXITCODE -eq 0) {
         $nuitkaArgs += "--include-package=taxolang"
         Write-Host "Natives Modul erkannt und eingebunden: taxolang" -ForegroundColor Green
@@ -109,7 +109,7 @@ if (-not $SkipNuitka) {
 
     $nuitkaArgs += "main.py"
 
-    uv run python @nuitkaArgs
+    uv run --no-sync python @nuitkaArgs
 
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Nuitka-Build fehlgeschlagen (Exitcode $LASTEXITCODE)."
@@ -172,6 +172,14 @@ if (Test-Path $DistDicts) {
         $removedCount++
     }
     Write-Host "Wörterbuchdateien aus Build entfernt ($removedCount Dateien): $DistDicts" -ForegroundColor Yellow
+}
+
+# Fremdlizenzierte ICC-Farbprofile (z. B. ECI) aus der Build-Ausgabe entfernen (Datenschutz & Lizenz)
+$DistIcc = Join-Path $ProjectRoot "build_nuitka\main.dist\assets\icc"
+if (Test-Path $DistIcc) {
+    Get-ChildItem -Path $DistIcc -File -ErrorAction SilentlyContinue | Where-Object {
+        $_.Extension -in @(".icc", ".icm")
+    } | Remove-Item -Force
 }
 
 # Ausgeschlossene CSL-Dateien aus dem Build entfernen (stadtarchiv.csl bleibt erhalten)

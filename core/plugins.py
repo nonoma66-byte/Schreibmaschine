@@ -346,6 +346,25 @@ class AppContext:
         """Wandelt Plugin-Blöcke (z. B. ::: rezept) vor Pandoc in Djot oder Raw-Typst um."""
         self._manager.register_export_preprocessor(fn, priority=priority)
 
+    def register_export_dialog_hook(
+        self,
+        hook_id: str,
+        factory: Callable[[Any], dict[str, Any] | None],
+        formats: tuple[str, ...] | list[str] | None = None,
+    ) -> None:
+        """
+        Klinkt eine kompakte optionale Nachbearbeitungs-Zeile in den Schnellstart-Tab des Export-Dialogs ein.
+        `factory(dialog)` liefert ein Dict mit `widget` sowie optionalen Callbacks:
+        `on_format_changed(fmt_key)`, `apply_to_options(options)`,
+        `post_export(result_path, fmt_key, options) -> tuple[Path | None, str] | None`.
+        """
+        self._manager.register_export_dialog_hook(
+            hook_id=hook_id,
+            factory=factory,
+            formats=formats,
+            plugin_id=self.plugin_id,
+        )
+
     def register_import_postprocessor(
         self,
         fn: Callable[[str, str], str],
@@ -622,6 +641,7 @@ class PluginManager:
         self.ruler_actions: dict[str, dict[str, Any]] = {}
         self._export_preprocessors: list[tuple[int, Callable[[str, Any], str]]] = []
         self._import_postprocessors: list[tuple[int, Callable[[str, str], str]]] = []
+        self.export_dialog_hooks: dict[str, dict[str, Any]] = {}
         self.metadata_schemas: dict[str, dict[str, Any]] = {}
         self._services: dict[str, Any] = {}
 
@@ -692,6 +712,7 @@ class PluginManager:
             self.window.editor.capsule_manager.set_plugin_providers({})
         self._export_preprocessors.clear()
         self._import_postprocessors.clear()
+        self.export_dialog_hooks.clear()
         self.metadata_schemas.clear()
         self._services.clear()
 
@@ -814,6 +835,24 @@ class PluginManager:
         if callable(fn):
             self._export_preprocessors.append((int(priority), fn))
             self._export_preprocessors.sort(key=lambda item: item[0])
+
+    def register_export_dialog_hook(
+        self,
+        hook_id: str,
+        factory: Callable[[Any], dict[str, Any] | None],
+        formats: tuple[str, ...] | list[str] | None = None,
+        plugin_id: str = "",
+    ) -> None:
+        hid = str(hook_id or "").strip()
+        if not hid or not callable(factory):
+            return
+        fmt_tuple = tuple(str(f).strip() for f in (formats or ()) if str(f).strip())
+        self.export_dialog_hooks[hid] = {
+            "hook_id": hid,
+            "factory": factory,
+            "formats": fmt_tuple,
+            "plugin_id": str(plugin_id or "").strip(),
+        }
 
     def register_import_postprocessor(self, fn: Callable[[str, str], str], priority: int = 50) -> None:
         if callable(fn):

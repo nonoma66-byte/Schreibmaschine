@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-5.1.0.0-blue)
+![Version](https://img.shields.io/badge/Version-5.2.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,15 +33,16 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v5.1.0.0)
+## ✨ Highlights & Funktionen (Stand v5.2.0.0)
 
 <!-- AUTO:RECENT:START -->
-### 🆕 Neu in v5.1.0.0 (2026-12-14)
-* **Interaktives Theme-Lineal (Spec 007):** 5 materialspezifische Lineal-Stile (`acryl`, `wood_brass`, `brass` mit fotorealistischer Antik-Messing-Textur, `hud`, `steel`), subtiler Randwarner (Spalte 72–80), unteres Andocken ohne Schreibmaschinen-Modus (`F9`), je 3 frei belegbare End-Knöpfe links/rechts in bündigen End-Kapseln (inkl. Rechtsklick-Konfiguration & `ctx.register_ruler_action`), blattbezogene Auswahl-Schieber sowie neuer Feinsatz-Span `.unterstrichen`.
-* **Schreibtisch-Atmosphäre, Texturen & Deko-Plugin (Spec 008):** Nahtlose Papier- & Schreibtisch-Texturen (`generate_textures.py`), Vollbild-Schreibtischbilder (`desk_image`), 4 Seitenumbruch-Stile (`simple`, `classic`, `tech`, `dossier`), 60-FPS-Tastenanschlag-Mikroeffekte (`ribbon_shadow`, `brass_sparks`, `laser_glow`), optionaler 1-px-Chassis-Rückstoß, zentraler Ruhe-Schalter *Atmosphäre-Effekte*, neue Plugin-Hooks (`register_desk_renderer`, `register_paper_renderer`) sowie neues Plugin **`schreibtisch_deko.py`** (Kreatives Chaos Stufe 0–3, 4-Ecken-Rahmen, themenspezifische PNG-Requisiten, Lampenkegel, Scanlines, Vignette, Akten-Lochung, Mikrodots).
-* **Papier-Satzansicht & Zeilenkomfort (Spec 009):** Live-Ausrichtung für `::: zentriert` und `::: rechts` im Editor ohne Undo-/Modified-Verschmutzung, optionale Blocksatz-Vorschau im Ansicht-Panel (inkl. Live-Silbentrennung `\u00AD` und automatischem Schutz für YAML, Code, Tabellen & Überschriften) sowie intelligentes Zeilenverbinden mit De-Hyphenation per `Strg+J` (`core/text_layout_utils.py`).
-* **Theme-Studio (`plugins/theme_editor.py`, Spec 010):** Grafischer 4-Reiter-Live-Editor für eigene Themes mit WCAG-2.1-Kontrast-Ampel, sofortiger Live-Schriftart- & Acryl-Lineal-Vorschau, portabler Asset-Übernahme, integrierter Chassis- & Typenhebel-Auswahl (löst `chassis_picker.py` ab), Sound-Probehören, JSON-Import/-Export und direkter Projekt-Theme-Zuweisung.
-* **Steampunk- & Genre-Optik-Ausbau:** Neue Startbilder für *Der Historiker* und *Krimi / Noir*, 4-Ecken-Sets für alle Genre-Themes, fotorealistische Steampunk-Werkbank mit cremefarbenem Pergamentpapier, Messing-Lineal, Kompass/Lupe/Taschenuhr, Messing-Typenhebel-PNG sowie automatische kontrastreiche UI-Flächen (`Theme.button_bg`, `Theme.input_bg`/`input_fg`) für gemischte Hell-/Dunkel-Themes.
+### 🆕 Neu in v5.2.0.0 (2026-12-14)
+* **Druckvorstufe & PDF/X-Export (`plugins/druckvorstufe.py`, Spec 011):** Eigenständiges Ghostscript-Sidecar-Plugin für druckreife Bücher (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 und PDF/X-4) mit CMYK-ICC-Farbprofilen, automatischer RGB/RGBA→CMYK-Bildkonvertierung, Beschnittzugabe (`bleed_mm`), `TrimBox`/`BleedBox`/Schnittmarken, 100-%-K-Textschwarz (`cmyk_black`) in den Buchvorlagen, PDF-Preflight-Prüfung, neuem generischem Export-Dialog-Hook (`ctx.register_export_dialog_hook`) sowie optionalem Ghostscript-Installationsschritt in `Zusatzprogramme_installieren.cmd`.
+* **Zentraler Ressourcen-Downloader (`core/downloader.py`, `ui/resource_downloader_dialog.py`, Spec 012 / Issue #1):** Ein-Klick-Nachladen von Hunspell-Wörterbüchern (`de_DE`, `en_GB`, `fr_FR`), OpenThesaurus, CSL-Zitierstilen (`%APPDATA%\SchreibmaschinePY\csl\`) und ECI-ICC-Farbprofilen mit SHA-256-Prüfsummen-Verifizierung, HTML-Fehlerseiten-Erkennung, Zip-Slip-Schutz, editierbaren Quellen-URLs/Hashes in den Einstellungen und sofortigem Live-Neuladen (`SpellChecker.reload_dictionaries()`).
+* **Umschaltbare Papier-Lesevorschau (`plugins/papier_vorschau.py`, Spec 013 / Issue #2):** Natives `djot_core.render_html()` in Rust (`jotdown`, inkl. Python-Fallback) mit `F5`-Vollansicht auf der Papierfläche — Buch-Serif vs. Schreibmaschine, Reinfassung vs. sichtbare Lektorats-Markierungen, Blocksatz, Zoom, YAML-Metadaten-Banner, BibTeX-Kurzzitaten, Offline-`=typst`-Tabellen und lokalen Bildern.
+* **Import-Formatprüfung & Fußnoten-Bereinigung (`plugins/format_pruefung.py`, Spec 014):** Zweireitriger Nachbearbeitungs-Assistent für importierte Manuskripte — Tab 1 mit 5 sicheren Struktur-Korrekturen + 2 Warnungen (geschützt per längenerhaltender Djot-Maskierung), Tab 2 mit sequenzieller Fußnoten-Neunummerierung (`1, 2, 3…`) sowie Offline-Parser für deutschsprachige Literatur-Fußnoten inkl. direkter Übernahme nach `literatur.bib` (alles in einem Undo-Schritt).
+* **Word-Briefvorlagen-Extraktor (`plugins/word_zu_typst.py`, Spec 015 / Issue #5):** Rückstandslos entfernbares Migrations-Plugin (reine Python-Stdlib) zum Auslesen von `.dotx`/`.docx`-Vorlagen (Seitenmaße/Ränder in Twips→mm, Theme-/Style-Schrift & Farben, 1–3-spaltige Fußzeilentabellen, deduplizierte `<w:txbxContent>`-Textfelder, Logos mit Zip-Slip-Schutz), 3-Schritt-Assistent für DIN-5008-Form-B- oder freies Typst-Layout, optionale `abteilung.yaml`, Blindtext-PDF-Sichtprobe sowie automatische Erkennung eigener Benutzer-Vorlagen (`%APPDATA%\SchreibmaschinePY\templates\`) im Export-Dialog.
+* **Smarter Kapitel-Exportdateiname (`ui/export_dialog.py`):** Beim Export eines einzelnen Kapitels innerhalb eines Projekts schlägt der Export-Dialog automatisch `<Projekt>_<Kapiteltitel>.<ext>` (z. B. `MVAL35_Kapitel_1.pdf`) vor, schaltet beim Wechsel auf *Gesamtes Buchprojekt* live auf `<Projekt>.<ext>` um und respektiert manuell geänderte Zielpfade.
 <!-- AUTO:RECENT:END -->
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
@@ -64,12 +65,14 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Lektorats-Panel:** Verwaltung von unsichtbaren Notizen (`{% Kommentar %}`), Einfügungen (`{+neu+}`) und Streichungen (`{-alt-}`) mit direktem Annehmen/Verwerfen sowie Web-Nachschlagen (Duden, Wiktionary, Wikipedia).
 
 ### 🖨️ Professioneller Export & Import (Pandoc, Typst & Fach-Import)
-* **Buch- & Dokument-Export mit zweistufigen Vorgaben:** Buch-PDF (Typst), **DOCX (Microsoft Word)**, ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown — mit getrennten globalen Export-Standardwerten (`settings.json`) und Projekt-Überschreibungen (`projekt.yaml`), Typst-zu-HTML-Brücke für weiterbearbeitbare Tabellen sowie automatischem Offline-Caching von Online-Bildern (`http`/`https`).
+* **Buch- & Dokument-Export mit Druckvorstufe & klugen Dateinamen:** Buch-PDF (Typst), **PDF/X-3 / PDF/X-1a / PDF/X-4 Druckvorstufe** (über Ghostscript-Sidecar mit CMYK-ICC-Profilen, RGB→CMYK-Bildwandlung, Beschnittzugabe & Preflight), **DOCX (Microsoft Word)**, ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown — mit zweistufigen Vorgaben (`settings.json`/`projekt.yaml`), automatischem Kapitel-Dateinamen (`<Projekt>_<Kapitel>.pdf`), Typst-zu-HTML-Brücke sowie Offline-Caching von Online-Bildern.
+* **Zentraler Ressourcen-Downloader (SHA-256-geprüft):** Nachladen von Hunspell-Wörterbüchern (`de_DE`/`en_GB`/`fr_FR`), OpenThesaurus, CSL-Zitierstilen und ECI-ICC-Farbprofilen direkt aus dem Programm heraus (mit Prüfsummen-Verifizierung und sofortigem Live-Neuladen).
+* **Umschaltbare Papier-Lesevorschau (`F5`):** Sofortige gerenderte Buch- & Schreibmaschinen-Leseansicht (natives Rust `djot_core.render_html`), wahlweise als Reinfassung oder mit sichtbarem Lektorat, inkl. Blocksatz, Zoom, BibTeX-Kurzzitaten und Offline-Tabellen.
+* **DIN-5008-Geschäftsbrief & Word-Extraktor:** Editierbare Typst-Briefvorlagen (inkl. Benutzer-Vorlagen in `%APPDATA%\SchreibmaschinePY\templates\`), Brief-Metadaten, Absender-/Fußzeilen-Profile sowie **Word-Briefvorlagen-Extraktor** (`.dotx`/`.docx` → DIN-5008-/freies Typst-Layout inkl. Blindtext-PDF-Sichtprobe).
 * **Dynamischer Typst-`@param`-Rückkanal:** `.typ`-Vorlagen können eigene `sys.inputs`-Stellschrauben deklarativ im Kopfbereich beschreiben (z. B. `buch_artikel_a4.typ`), die der Export-Dialog automatisch als passende Bedienelemente einblendet.
-* **DIN-5008-Geschäftsbrief:** Editierbare Typst-Briefvorlagen inkl. rechter Info-Spalte, Brief-Metadaten im Projektbaum sowie speicherbaren Absender- und 1–3-spaltigen Fußzeilen-Profilen.
 * **Quellen & Literaturverzeichnis:** Projektbezogene `.bib`-Verwaltung und automatisches Zitieren über Pandoc `--citeproc` inkl. Lua-Filter für Djot-Zitate.
 * **Fachdaten-Import (TaxoLang v0.2.0 & Cooklang):** Einheitliche JSON- & Jinja2-Pipeline für **TaxoLang** (`.taxo`, `.taxo.list`, `.taxo.inv` sowie ganze Sammlungsordner inkl. Stammbaum-Sortierung, Djot-/Mermaid-Übersicht und Sammlungs-Prüfung über natives PyO3-Modul `taxolang` mit CLI-Fallback) und **Cooklang** (`.cook`, inkl. Portionsskalierung, Einheiten-Normalisierung und Warenkunde-Synonym-Abgleich direkt gegen JSON oder TaxoLang-Ordner).
-* **Import & Bereinigung:** Import von `.docx`, `.odt`, `.html` und `.md` nach Djot sowie *„Bereinigt als Djot einfügen“* aus der Zwischenablage (`Strg+Umschalt+V`).
+* **Import, Formatprüfung & Fußnoten-Werkzeuge:** Import von `.docx`, `.odt`, `.html` und `.md` nach Djot, *„Bereinigt als Djot einfügen“* (`Strg+Umschalt+V`) sowie der 2-Tab-Assistent **Import-Formatprüfung & Fußnoten-Bereinigung** (sichere Struktur-Fixes, sequenzielle Fußnoten-Neunummerierung & Offline-Übernahme von Literatur-Fußnoten nach `literatur.bib`).
 
 | Export-Dialog (Pandoc & Typst) | Fachdaten-Import (TaxoLang & Cooklang) |
 | :---: | :---: |
@@ -80,11 +83,12 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Live-Neuladen & Nuitka-Tauglichkeit:** Plugins (`.py`/`.pyc`) werden dynamisch aus `plugins/` bzw. `%APPDATA%\SchreibmaschinePY\plugins\` geladen, bei Fehlern isoliert abgefangen und ohne Neustart neu geladen.
 * **Bereits enthaltene Plugins:**
 <!-- AUTO:PLUGINS:START -->
-  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
-  * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
+  * **Büro & Post:** `word_zu_typst.py` (v1.0.0) — Word-Briefvorlagen-Extraktor
+  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `format_pruefung.py` (v1.0) — Import-Formatprüfung & Fußnoten, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
+  * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `papier_vorschau.py` (v1.0) — Papier-Lesevorschau, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
   * **Quellen & Medien:** `bilder.py` (v2.0) — Bilder & Bildlayouts
   * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
-  * **Werkzeuge:** `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
+  * **Werkzeuge:** `druckvorstufe.py` (v1.0) — Druckvorstufe (PDF/X), `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
 
 ---

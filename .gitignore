@@ -66,6 +66,9 @@ assets/csl/deutsches-archaologisches-institut-romisch-germanische-kommission-aut
 assets/dicts/*.dic
 assets/dicts/*.aff
 assets/dicts/openthesaurus.txt
+icc/
+*.icc
+*.icm
 
 # --- Rust / PyO3 (djot_core & cook2json) ---
 djot_core/target/

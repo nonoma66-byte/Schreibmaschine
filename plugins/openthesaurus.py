@@ -264,9 +264,15 @@ class ThesaurusDialog(QDialog):
         layout.addLayout(top_row)
 
         # Status- / Trefferzeile
+        info_row = QHBoxLayout()
         self.info_label = QLabel("Bereit — Doppelklick ersetzt im Editor.")
         self.info_label.setStyleSheet("font-size: 11px; color: #5C5850;")
-        layout.addWidget(self.info_label)
+        self.btn_download_ot = QPushButton("OpenThesaurus herunterladen…")
+        self.btn_download_ot.clicked.connect(self._download_openthesaurus)
+        self.btn_download_ot.setVisible(False)
+        info_row.addWidget(self.info_label, stretch=1)
+        info_row.addWidget(self.btn_download_ot)
+        layout.addLayout(info_row)
 
         # Trefferliste (nach Bedeutungsgruppen gegliedert)
         self.list_widget = QListWidget()
@@ -396,8 +402,10 @@ class ThesaurusDialog(QDialog):
         self._update_action_buttons()
 
         if not _THESAURUS.ensure_loaded():
-            self.info_label.setText("Fehler: assets/dicts/openthesaurus.txt nicht gefunden.")
+            self.info_label.setText("openthesaurus.txt nicht gefunden — bitte herunterladen oder in dicts/ ablegen.")
+            self.btn_download_ot.setVisible(True)
             return
+        self.btn_download_ot.setVisible(False)
 
         groups, total_groups = _THESAURUS.lookup(word, max_groups=None, max_per_group=None)
         if not groups:
@@ -425,6 +433,29 @@ class ThesaurusDialog(QDialog):
                 item = QListWidgetItem(f"  {display}")
                 item.setData(Qt.ItemDataRole.UserRole, clean)
                 self.list_widget.addItem(item)
+
+    def _download_openthesaurus(self) -> None:
+        from ui.resource_downloader_dialog import ResourceDownloaderDialog
+
+        win = getattr(self.ctx, "window", None)
+        settings = getattr(win, "settings", None)
+        theme = getattr(self.ctx, "theme", None)
+        dlg = ResourceDownloaderDialog(
+            settings,
+            initial_category="openthesaurus",
+            theme=theme,
+            parent=self,
+        )
+        dlg.exec()
+        if dlg.downloaded_files:
+            _THESAURUS._loaded = False
+            _THESAURUS._entries.clear()
+            if _THESAURUS.ensure_loaded():
+                self.btn_download_ot.setVisible(False)
+                if self._current_query:
+                    self._lookup_word(self._current_query, record_history=False)
+                else:
+                    self.info_label.setText("✓ OpenThesaurus geladen — gib ein Wort ein oder klicke „Am Cursor“.")
 
     def _selected_clean_synonym(self) -> str:
         item = self.list_widget.currentItem()

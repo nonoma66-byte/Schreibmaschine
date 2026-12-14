@@ -24,9 +24,10 @@ echo  * Bereits installierte Programme werden automatisch erkannt.
 echo  * Du kannst dieses Fenster jederzeit einfach schliessen.
 echo.
 echo UEBERSICHT DER PROGRAMME:
-echo  1. Pandoc  [EMPFOHLEN] : Fuer Word (.docx), ePub, HTML und Import
-echo  2. Typst   [EMPFOHLEN] : Fuer schoene Buch-PDFs und DIN-5008-Briefe
-echo  3. MiKTeX  [OPTIONAL]  : Nur fuer LaTeX-PDF (sehr gross, meist nicht noetig)
+echo  1. Pandoc      [EMPFOHLEN] : Fuer Word (.docx), ePub, HTML und Import
+echo  2. Typst       [EMPFOHLEN] : Fuer schoene Buch-PDFs und DIN-5008-Briefe
+echo  3. MiKTeX      [OPTIONAL]  : Nur fuer LaTeX-PDF (sehr gross, meist nicht noetig)
+echo  4. Ghostscript [OPTIONAL]  : Fuer Druckerei-PDF/X-3 / X-4 (CMYK & Beschnitt)
 echo.
 echo ================================================================
 echo Bitte zum Starten eine beliebige Taste druecken...
@@ -52,7 +53,7 @@ if errorlevel 1 (
 :: 1. PANDOC (EMPFOHLEN)
 :: ================================================================
 echo ================================================================
-echo [1/3] Pandoc   *** EMPFOHLEN ***
+echo [1/4] Pandoc   *** EMPFOHLEN ***
 echo       Wofuer: Export nach Word (.docx), ePub, HTML sowie Datei-Import
 echo ================================================================
 set "PANDOC_OK=0"
@@ -85,7 +86,7 @@ echo.
 :: 2. TYPST (EMPFOHLEN)
 :: ================================================================
 echo ================================================================
-echo [2/3] Typst    *** EMPFOHLEN ***
+echo [2/4] Typst    *** EMPFOHLEN ***
 echo       Wofuer: Schneller Buch-PDF-Export und DIN-5008-Briefe
 echo ================================================================
 set "TYPST_OK=0"
@@ -114,7 +115,7 @@ echo.
 :: 3. LATEX / MIKTEX (OPTIONAL)
 :: ================================================================
 echo ================================================================
-echo [3/3] LaTeX / MiKTeX   [ OPTIONAL - NUR FUER PROFIS ]
+echo [3/4] LaTeX / MiKTeX   [ OPTIONAL - NUR FUER PROFIS ]
 echo       Wofuer: Alternativer PDF-Export ueber LaTeX.
 echo       ACHTUNG: Grosses Paket (~250 MB+) und fuer normale Nutzer
 echo                NICHT erforderlich (Typst reicht fuer fast alle PDFs).
@@ -142,6 +143,41 @@ if errorlevel 2 (
     echo -- LaTeX / MiKTeX uebersprungen.
 ) else (
     call :install_pkg "MiKTeX" "MiKTeX.MiKTeX"
+)
+echo.
+
+:: ================================================================
+:: 4. GHOSTSCRIPT (OPTIONAL — DRUCKVORSTUFE PDF/X)
+:: ================================================================
+echo ================================================================
+echo [4/4] Ghostscript   [ OPTIONAL - FUER DRUCKEREI-PDF/X ]
+echo       Wofuer: Umwandlung von Buch-PDFs nach PDF/X-3 / X-1a / X-4
+echo               inkl. CMYK-ICC-Profil, TrimBox und Beschnittzugabe
+echo               (fuer das Plugin "Druckvorstufe (PDF/X)").
+echo ================================================================
+set "GS_OK=0"
+gswin64c --version >nul 2>&1
+if not errorlevel 1 set "GS_OK=1"
+if "%GS_OK%"=="0" (
+    gswin32c --version >nul 2>&1
+    if not errorlevel 1 set "GS_OK=1"
+)
+
+if "%GS_OK%"=="1" (
+    echo [HINWEIS] Ghostscript ist auf diesem PC BEREITS INSTALLIERT!
+    echo           Normalerweise kannst du hier einfach "N" druecken.
+    echo.
+    choice /C JN /N /M "Ghostscript trotzdem pruefen/aktualisieren? (J = Ja / N = Ueberspringen): "
+) else (
+    echo [STATUS]  Nicht installiert - optional (nur fuer Druckvorstufe).
+    echo.
+    choice /C JN /N /M "Optionales Ghostscript jetzt installieren? (J = Ja / N = Nein): "
+)
+
+if errorlevel 2 (
+    echo -- Ghostscript uebersprungen.
+) else (
+    call :install_pkg "Ghostscript" "ArtifexSoftware.Ghostscript"
 )
 echo.
 

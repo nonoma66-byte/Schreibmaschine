@@ -400,6 +400,8 @@ class AppSettings:
     recent_projects: list[str] = field(default_factory=list)
     disabled_plugins: list[str] = field(default_factory=list)
     pinned_plugins: list[str] = field(default_factory=list)
+    resource_urls: dict[str, str] = field(default_factory=dict)
+    resource_sha256: dict[str, str] = field(default_factory=dict)
 
     def add_recent_file(self, path: Path | str, limit: int = 5) -> None:
         """Merkt eine zuletzt geöffnete Datei (neueste zuerst, max. `limit` Einträge)."""
@@ -477,6 +479,8 @@ class AppSettings:
             "recent_projects": list(self.recent_projects),
             "disabled_plugins": list(self.disabled_plugins),
             "pinned_plugins": list(self.pinned_plugins),
+            "resource_urls": dict(self.resource_urls),
+            "resource_sha256": dict(self.resource_sha256),
         }
 
     @classmethod
@@ -540,6 +544,18 @@ class AppSettings:
                         settings.disabled_plugins = [str(p) for p in raw["disabled_plugins"] if str(p)]
                     if isinstance(raw.get("pinned_plugins"), list):
                         settings.pinned_plugins = [str(p) for p in raw["pinned_plugins"] if str(p)][:4]
+                    if isinstance(raw.get("resource_urls"), dict):
+                        settings.resource_urls = {
+                            str(k).strip(): str(v).strip()
+                            for k, v in raw["resource_urls"].items()
+                            if str(k).strip() and str(v).strip()
+                        }
+                    if isinstance(raw.get("resource_sha256"), dict):
+                        settings.resource_sha256 = {
+                            str(k).strip(): str(v).strip().lower()
+                            for k, v in raw["resource_sha256"].items()
+                            if str(k).strip() and str(v).strip()
+                        }
             except (OSError, ValueError, TypeError):
                 pass
 
