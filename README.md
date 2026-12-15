@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-5.2.0.0-blue)
+![Version](https://img.shields.io/badge/Version-5.3.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,16 +33,14 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v5.2.0.0)
+## ✨ Highlights & Funktionen (Stand v5.3.0.0)
 
 <!-- AUTO:RECENT:START -->
-### 🆕 Neu in v5.2.0.0 (2026-12-14)
-* **Druckvorstufe & PDF/X-Export (`plugins/druckvorstufe.py`, Spec 011):** Eigenständiges Ghostscript-Sidecar-Plugin für druckreife Bücher (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 und PDF/X-4) mit CMYK-ICC-Farbprofilen, automatischer RGB/RGBA→CMYK-Bildkonvertierung, Beschnittzugabe (`bleed_mm`), `TrimBox`/`BleedBox`/Schnittmarken, 100-%-K-Textschwarz (`cmyk_black`) in den Buchvorlagen, PDF-Preflight-Prüfung, neuem generischem Export-Dialog-Hook (`ctx.register_export_dialog_hook`) sowie optionalem Ghostscript-Installationsschritt in `Zusatzprogramme_installieren.cmd`.
-* **Zentraler Ressourcen-Downloader (`core/downloader.py`, `ui/resource_downloader_dialog.py`, Spec 012 / Issue #1):** Ein-Klick-Nachladen von Hunspell-Wörterbüchern (`de_DE`, `en_GB`, `fr_FR`), OpenThesaurus, CSL-Zitierstilen (`%APPDATA%\SchreibmaschinePY\csl\`) und ECI-ICC-Farbprofilen mit SHA-256-Prüfsummen-Verifizierung, HTML-Fehlerseiten-Erkennung, Zip-Slip-Schutz, editierbaren Quellen-URLs/Hashes in den Einstellungen und sofortigem Live-Neuladen (`SpellChecker.reload_dictionaries()`).
-* **Umschaltbare Papier-Lesevorschau (`plugins/papier_vorschau.py`, Spec 013 / Issue #2):** Natives `djot_core.render_html()` in Rust (`jotdown`, inkl. Python-Fallback) mit `F5`-Vollansicht auf der Papierfläche — Buch-Serif vs. Schreibmaschine, Reinfassung vs. sichtbare Lektorats-Markierungen, Blocksatz, Zoom, YAML-Metadaten-Banner, BibTeX-Kurzzitaten, Offline-`=typst`-Tabellen und lokalen Bildern.
-* **Import-Formatprüfung & Fußnoten-Bereinigung (`plugins/format_pruefung.py`, Spec 014):** Zweireitriger Nachbearbeitungs-Assistent für importierte Manuskripte — Tab 1 mit 5 sicheren Struktur-Korrekturen + 2 Warnungen (geschützt per längenerhaltender Djot-Maskierung), Tab 2 mit sequenzieller Fußnoten-Neunummerierung (`1, 2, 3…`) sowie Offline-Parser für deutschsprachige Literatur-Fußnoten inkl. direkter Übernahme nach `literatur.bib` (alles in einem Undo-Schritt).
-* **Word-Briefvorlagen-Extraktor (`plugins/word_zu_typst.py`, Spec 015 / Issue #5):** Rückstandslos entfernbares Migrations-Plugin (reine Python-Stdlib) zum Auslesen von `.dotx`/`.docx`-Vorlagen (Seitenmaße/Ränder in Twips→mm, Theme-/Style-Schrift & Farben, 1–3-spaltige Fußzeilentabellen, deduplizierte `<w:txbxContent>`-Textfelder, Logos mit Zip-Slip-Schutz), 3-Schritt-Assistent für DIN-5008-Form-B- oder freies Typst-Layout, optionale `abteilung.yaml`, Blindtext-PDF-Sichtprobe sowie automatische Erkennung eigener Benutzer-Vorlagen (`%APPDATA%\SchreibmaschinePY\templates\`) im Export-Dialog.
-* **Smarter Kapitel-Exportdateiname (`ui/export_dialog.py`):** Beim Export eines einzelnen Kapitels innerhalb eines Projekts schlägt der Export-Dialog automatisch `<Projekt>_<Kapiteltitel>.<ext>` (z. B. `MVAL35_Kapitel_1.pdf`) vor, schaltet beim Wechsel auf *Gesamtes Buchprojekt* live auf `<Projekt>.<ext>` um und respektiert manuell geänderte Zielpfade.
+### 🆕 Neu in v5.3.0.0 (2026-12-15)
+* **Formel-Werkstatt (`plugins/formel_werkstatt.py`, `assets/templates/formel_style.typ`, Spec 017):** Eigenständiger Formel-Editor (`Strg+Alt+F`) mit 5-Reiter-Baukasten (*Basis*, *Analysis & Matrix*, *Griechisch & Logik*, *Physik & Chemie*, *Eigene Vorlagen*), 100 % offline Live-Vorschau über Typst → SVG (`QSvgRenderer`, Nuitka-sicher), spezifikationskonformem Djot-Math (`` $`…` `` / `` $$`…` ``), nummerierten Gleichungen (`::: formel {#eq-...}` mit `@eq-...`-Querverweisen als `Gl. 1` und optionaler Legende), optionalem Typst-Math-Modus (inkl. automatischer LaTeX-Übersetzung beim Umschalten) sowie Kapsel-Folding und Doppelklick-Bearbeitung.
+* **Diagramm- & Mermaid-Werkstatt (`plugins/diagramme.py`, `core/mermaid_svg.py`, Spec 018):** Eingebauter **100-%-Offline-Python→SVG-Renderer** (reine Standardbibliothek, ohne `<foreignObject>` für perfekte Typst-, Qt-, HTML/ePub- und Word-Kompatibilität) für `flowchart`/`graph` (`TD`/`TB`/`BT`/`LR`/`RL` inkl. Subgraphs, Zyklen und TaxoLang-Stammbäumen), `sequenceDiagram`, `mindmap` und `timeline` in 3 Buchsatz-Stilen (*Druck/Klassisch*, *Dezent Farbig*, *Technik*), Split-Editor (`Strg+Alt+D`) mit 7 Vorlagen, sofortiger Live-SVG-Vorschau, SVG-Export nach `bilder/`, optionalem `mmdc`-Sidecar (`htmlLabels: false`), Kapsel-Folding sowie automatischem Rendering von `::: diagramm` und alleinstehenden ```` ```mermaid ````-Blöcken.
+* **Bildreihen-Layoutmodi & Djot-Bildbreiten (`plugins/bilder.py` v2.1, `assets/templates/jahrbuch_bausteine.typ`, `core/exporter.py`, Spec 016):** Vier wählbare Modi für `::: bildreihe` (*Proportional — gleiche Höhe*, *Einpassen — gleiche Spalten* mit vertikaler Ausrichtung `unten`/`mitte`/`oben`, *Zuschneiden — Kacheln* und *Feste Höhe — klassisch* als abwärtskompatibler Standard), Spaltenabstand (`abstand`), mehrzeiliges Raster (`spalten=2|3|4`), Round-Trip-Vorbefüllung beim Doppelklick, Fix für doppelte `\`-Zeilenumbrüche in Bildreihen-Unterschriften sowie automatische Normalisierung & Quotierung von Dezimal- und Prozentbreiten (`5,5cm`/`5.5cm`/`80%` → `width="5.5cm"` / `width="80%"`) in Plugins, Lua-Filter und Exporter.
+* **Jahrbuch-Inhaltsverzeichnis & Stabilität (`assets/templates/buch_jahrbuch.typ`, `build.ps1`):** Automatischer Umbruchschutz (`block(sticky: true)`) für Inhaltsverzeichnis-, Rubrik- und Autorenverzeichnis-Überschriften gegen einsame Überschriften am Seitenende, Fix für `word_zu_typst.py` (`add_command`-Signatur) und `build.ps1` (`-SkipNuitka`-Plugin-Sync & `--include-module=core.mermaid_svg`) sowie Absicherung der Hostname-Prüfung in `url_to_bib.py`.
 <!-- AUTO:RECENT:END -->
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
@@ -86,9 +84,9 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
   * **Büro & Post:** `word_zu_typst.py` (v1.0.0) — Word-Briefvorlagen-Extraktor
   * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `format_pruefung.py` (v1.0) — Import-Formatprüfung & Fußnoten, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
   * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `papier_vorschau.py` (v1.0) — Papier-Lesevorschau, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
-  * **Quellen & Medien:** `bilder.py` (v2.0) — Bilder & Bildlayouts
+  * **Quellen & Medien:** `bilder.py` (v2.1) — Bilder & Bildlayouts, `diagramme.py` (v1.0) — Diagramm- & Mermaid-Werkstatt
   * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
-  * **Werkzeuge:** `druckvorstufe.py` (v1.0) — Druckvorstufe (PDF/X), `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
+  * **Werkzeuge:** `druckvorstufe.py` (v1.0) — Druckvorstufe (PDF/X), `formel_werkstatt.py` (v1.0) — Formel-Werkstatt, `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
 
 ---

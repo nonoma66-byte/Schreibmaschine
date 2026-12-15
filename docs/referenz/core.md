@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v5.2.0.0` | **Module:** 27 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.3.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
@@ -13,10 +13,11 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/document.py`](#coredocumentpy) (100 Z.)
 - [`core/document_analyzer.py`](#coredocument-analyzerpy) (324 Z.) — Zentrale Editor-Analyse-Schicht (`DocumentAnalyzer`) für SchreibmaschinePY.
 - [`core/downloader.py`](#coredownloaderpy) (728 Z.) — Zentraler, lizenzsauberer Ressourcen-Downloader für SchreibmaschinePY (Spec 012 / Issue #1).
-- [`core/exporter.py`](#coreexporterpy) (1522 Z.)
+- [`core/exporter.py`](#coreexporterpy) (1582 Z.)
 - [`core/i18n.py`](#corei18npy) (93 Z.)
 - [`core/import_pipeline.py`](#coreimport-pipelinepy) (1319 Z.) — Einheitliche JSON-Import-Pipeline (`core/import_pipeline.py`) für TaxoLang (.taxo) & Cooklang (.cook).
 - [`core/lexicon.py`](#corelexiconpy) (261 Z.)
+- [`core/mermaid_svg.py`](#coremermaid-svgpy) (1360 Z.) — Offline-Mermaid-zu-SVG-Renderer (`core/mermaid_svg.py`, reine Python-Standardbibliothek).
 - [`core/pagination.py`](#corepaginationpy) (83 Z.)
 - [`core/plugins.py`](#corepluginspy) (1143 Z.)
 - [`core/project.py`](#coreprojectpy) (506 Z.)
@@ -319,7 +320,7 @@ Ergebnis eines Dokument-Imports inkl. extrahierter Medien (noch nicht auf Platte
 
 - **Felder:** `djot_text: str`, `media_files: dict[str, bytes]`
 
-#### `class Exporter` *(Z. 788)*
+#### `class Exporter` *(Z. 840)*
 
 Zentrale Export- und Import-Engine für Pandoc & Typst.
 
@@ -386,7 +387,15 @@ Zentrale Export- und Import-Engine für Pandoc & Typst.
   > Schreibt angeforderte Typst-Modul-Imports (#import "<modul>.typ": *) an den Kopf von content.typ.
 - **`_register_icml_custom_styles(icml_path: Path) -> None`** *(Z. 754)*
   > Trägt eigene Div-Absatzformate (ParagraphStyle/...) sauber in <RootParagraphStyleGroup> der ICML ein.
-- **`_prefix_chapter_footnotes(body: str, prefix: str) -> str`** *(Z. 780)*
+- **`_normalize_djot_dim_attrs(text: str) -> str`** *(Z. 791)*
+  > Normalisiert Bild-Maßangaben in Djot-Attributblöcken ({...}) für Pandoc & Typst.
+  >
+  > * Wandelt deutsche Dezimalkommas in Punkte um (z. B. ``5,5cm`` -> ``5.5cm``).
+  > * Setzt Werte mit Punkt oder Prozent in Anführungszeichen (``width="5.5cm"``,
+  >   ``width="80%"``), da Djot in unquotierten Attributwerten nur ``[A-Za-z0-9_:-]``
+  >   erlaubt (sonst wird z. B. ``width=5.5cm`` als ``width="5"`` + Klasse ``.5cm`` gelesen).
+  > * Lässt Codeblöcke, Inline-Code und ``{% ... %}``-Kommentare unangetastet.
+- **`_prefix_chapter_footnotes(body: str, prefix: str) -> str`** *(Z. 832)*
   > Macht Fußnoten-Labels ([^1], [^1]:) pro Kapitel eindeutig, damit sie beim Projekt-Export nicht kollidieren.
 
 ---
@@ -538,6 +547,63 @@ Lädt und speichert lexikon.yaml (inkl. eigener Projekt-Kategorien) und generier
   > Liefert alle Begriffe, Namen, Einzelwörter und Aliase für Ghostwriter & Rechtschreibung.
 - **`render_glossary_djot(self, heading: str = 'Glossar', category_filter: str = '', group_by_category: bool = False) -> str`**
   > Erzeugt eine Djot-Definitionsliste (wahlweise A–Z oder nach Kategorien gruppiert).
+
+---
+
+## `core/mermaid_svg.py`
+
+Offline-Mermaid-zu-SVG-Renderer (`core/mermaid_svg.py`, reine Python-Standardbibliothek).
+
+Erzeugt reines SVG 1.1 ohne `<foreignObject>` — dadurch 100 % kompatibel mit:
+- Typst (`usvg`-SVG-Renderer im PDF-Export),
+- QtSvg (`QSvgWidget` für die Live-Vorschau im Dialog),
+- HTML5 / ePub / DOCX / ODT.
+
+Unterstützte Mermaid-Diagrammtypen (100 % offline, ohne Node.js/Browser):
+- `flowchart` / `graph` (`TD`, `TB`, `BT`, `LR`, `RL`) inkl. Subgraphs, Knotenformen,
+  Kantenlabels und TaxoLang-Stammbäumen
+- `sequenceDiagram` (Akteure, Lebenslinien, Nachrichtenpfeile, Notizen)
+- `mindmap` (eingerückte Baumstruktur)
+- `timeline` (Abschnitte, Zeitpunkte & Ereignisse)
+
+### Klassen
+
+#### `class _FlowNode` *(dataclass)* *(Z. 232)*
+
+- **Felder:** `node_id: str`, `label: str`, `shape: str`, `subgraph: str`, `order: int`, `x: float`, `y: float`, `w: float`, `h: float`
+
+#### `class _FlowEdge` *(dataclass)* *(Z. 245)*
+
+- **Felder:** `src: str`, `dst: str`, `label: str`, `style: str`, `arrow: bool`, `bidir: bool`
+
+#### `class _Subgraph` *(dataclass)* *(Z. 255)*
+
+- **Felder:** `sg_id: str`, `title: str`, `nodes: list[str]`
+
+#### `class _SeqParticipant` *(dataclass)* *(Z. 839)*
+
+- **Felder:** `pid: str`, `label: str`, `is_actor: bool`
+
+#### `class _SeqEvent` *(dataclass)* *(Z. 846)*
+
+- **Felder:** `kind: str`, `src: str`, `dst: str`, `text: str`, `dashed: bool`, `open_arrow: bool`, `note_pos: str`
+
+#### `class _MindNode` *(dataclass)* *(Z. 1060)*
+
+- **Felder:** `label: str`, `depth: int`, `children: list[_MindNode]`, `x: float`, `y: float`, `w: float`, `h: float`
+
+### Funktionen
+
+- **`detect_diagram_type(source: str) -> str`** *(Z. 190)*
+- **`inspect_mermaid(source: str) -> tuple[str, int, str]`** *(Z. 207)*
+  > Liefert (Typ-Bezeichnung, Elementanzahl, Kurzbeschreibung) für Kapseln & Tooltips.
+- **`render_mermaid_to_svg(source: str, *, theme_preset: str = 'print') -> tuple[str | None, str | None]`** *(Z. 1332)*
+  > Rendert Mermaid-Quelltext 100 % offline in reines SVG 1.1 (ohne <foreignObject>).
+  >
+  > Returns:
+  >     ``(svg_xml, warning)`` — bei nicht eingebautem Diagrammtyp wird ``(None, hinweis)``
+  >     zurückgegeben, damit das Plugin optional auf einen Sidecar (z. B. ``mmdc``)
+  >     ausweichen oder einen sauberen Fallback anzeigen kann.
 
 ---
 

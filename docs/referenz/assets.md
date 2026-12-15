@@ -1,6 +1,6 @@
 # Code-Referenz: Assets & Typst-Vorlagen (`assets/`)
 
-> **Version:** `v5.2.0.0` | **Typst-Vorlagen:** 9 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.3.0.0` | **Typst-Vorlagen:** 10 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstruktur unter `assets/` generiert.
 
@@ -12,8 +12,9 @@ Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstrukt
 - [`assets/templates/buch_druck.typ`](#assetstemplatesbuch-drucktyp) (286 Z.) — SchreibmaschinePY — Parametrisierbare Buchdruck-Vorlage (Typst)
 - [`assets/templates/buch_jahrbuch.typ`](#assetstemplatesbuch-jahrbuchtyp) (403 Z.) — SchreibmaschinePY — Universelle Jahrbuch- & Sammelband-Vorlage (Typst)
 - [`assets/templates/feinsatz.typ`](#assetstemplatesfeinsatztyp) (130 Z.) — SchreibmaschinePY — Modulare Feinsatz- & Typografie-Bausteine
+- [`assets/templates/formel_style.typ`](#assetstemplatesformel-styletyp) (62 Z.) — SchreibmaschinePY — Formel-Bausteine (Nummerierte Gleichungen & Legenden)
 - [`assets/templates/image_style.typ`](#assetstemplatesimage-styletyp) (334 Z.) — SchreibmaschinePY — Zentrales Abbildungs-Styling (Rahmen & Ausnahmen)
-- [`assets/templates/jahrbuch_bausteine.typ`](#assetstemplatesjahrbuch-bausteinetyp) (260 Z.) — SchreibmaschinePY — Modulare Jahrbuch- & Sammelband-Bausteine
+- [`assets/templates/jahrbuch_bausteine.typ`](#assetstemplatesjahrbuch-bausteinetyp) (450 Z.) — SchreibmaschinePY — Modulare Jahrbuch- & Sammelband-Bausteine
 - [`assets/templates/table_style.typ`](#assetstemplatestable-styletyp) (278 Z.) — SchreibmaschinePY — Zentrales Tabellen-Styling für Buchdruck & Geschäftsbriefe
 
 ---
@@ -278,6 +279,18 @@ eingebunden und funktioniert mit jeder Typst-Vorlage (Buch, Jahrbuch, Brief).
 
 ---
 
+## `assets/templates/formel_style.typ`
+
+SchreibmaschinePY — Formel-Bausteine (Nummerierte Gleichungen & Legenden)
+Ablage: assets/templates/formel_style.typ
+Wird über ExportOptions.typst_imports automatisch in content.typ eingebunden.
+
+### Öffentliche Funktionen & Makros
+
+- **`#sm_formel(body, nummeriert: true, beschriftung: none, label_name: none, supplement: [Gl.])`** *(Z. 27)*
+
+---
+
 ## `assets/templates/image_style.typ`
 
 SchreibmaschinePY — Zentrales Abbildungs-Styling (Rahmen & Ausnahmen)
@@ -336,11 +349,10 @@ und bietet auch in Standard-Buchvorlagen einen sauberen neutralen Fallback.
   > 3. Beitragskopf (ersetzt manuelle Kapitelköpfe & Zähler-Resets)
 - **`#bild(pfad, beschreibung, quelle: none, width: 100%, rahmen: true, placement: auto)`** *(Z. 155)*
   > Einzelbild: #bild("bilder/x.jpg", [Beschreibung], quelle: [Quelle: ...], width: 80%, rahmen: true)
-- **`#bildreihe(eintraege, beschreibung, quelle: none, hoehe: 4.5cm, abstand: 3.5mm, buchstaben: true, rahmen: true, placement: auto)`** *(Z. 178)*
-  > Mehrere Bilder nebeneinander auf gleicher Höhe mit optionalen (a)/(b)/(c)-Untertiteln
-- **`#umfluss(pfad, body, breite: 3.8cm, seite: left, abstand: 4.5mm, rahmen: true, versatz: 0.22em, oben: 0.62em, unten: 0pt)`** *(Z. 222)*
+- **`#bildreihe(eintraege, beschreibung, quelle: none, hoehe: 4.5cm, abstand: 3.5mm, zeilenabstand: 4.5mm, buchstaben: true, rahmen: true, modus: "klassisch", ausrichtung: bottom, spalten: auto, placement: auto)`** *(Z. 189)*
+- **`#umfluss(pfad, body, breite: 3.8cm, seite: left, abstand: 4.5mm, rahmen: true, versatz: 0.22em, oben: 0.62em, unten: 0pt)`** *(Z. 412)*
   > Textumflossenes Bild (z. B. Buchcover bei Rezensionen, bündig zur Textoberkante)
-- **`#korrespondenz(..zeilen, label: "Korrespondenzanschrift:")`** *(Z. 253)*
+- **`#korrespondenz(..zeilen, label: "Korrespondenzanschrift:")`** *(Z. 443)*
   > 5. Korrespondenzanschrift am Beitragsende
 
 ---
@@ -386,6 +398,6 @@ Unterstützt ein- und mehrzeilige Tabellenköpfe (table.header), verbundene Zell
 | `assets/lua/` | 5 | `clean_import.lua`, `djot_citations.lua`, `djot_endnotes_pos.lua`, `djot_figures.lua`, `djot_icml_divs.lua` |
 | `assets/sounds/` | 14 | `bell.wav`, `buero_bell.wav`, `buero_key.wav`, `daisywheel_bell.wav`, `daisywheel_key.wav`, … (+9) |
 | `assets/splash/` | 5 | `splash_buero.jpg`, `splash_buero80.jpg`, `splash_historiker.jpg`, `splash_krimi.jpg`, `splash_scifi.jpg` |
-| `assets/templates/` | 10 | `brief_din5008.typ`, `brief_geschaeftlich.typ`, `buch_artikel_a4.typ`, `buch_druck.typ`, `buch_jahrbuch.typ`, … (+5) |
+| `assets/templates/` | 11 | `brief_din5008.typ`, `brief_geschaeftlich.typ`, `buch_artikel_a4.typ`, `buch_druck.typ`, `buch_jahrbuch.typ`, … (+6) |
 | `assets/textures/` | 10 | `desk_carbon.png`, `desk_filz.png`, `desk_holz.png`, `desk_schiefer.png`, `desk_steampunk_full.jpg`, … (+5) |
 | `assets/typebars/` | 5 | `daisywheel_dark.png`, `daisywheel_light.png`, `typenhebel_messing.svg`, `typenhebel_stahl.svg`, `typenhebel_steampunk.png` |

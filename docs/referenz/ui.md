@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v5.2.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.3.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 

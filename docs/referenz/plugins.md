@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v5.2.0.0` | **Module:** 19 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.3.0.0` | **Module:** 21 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
@@ -9,12 +9,14 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 | Datei | Name | Version | Kategorie | Modi | Beschreibung |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `bib_editor.py` | BibTeX-Editor | `1.0` | Sonstiges | `alle` | Bearbeitet bestehende Einträge in literatur.bib verlustfrei (inkl. Kurztitel, Verlag, Ort und schnellem Entfernen von URLs). |
-| `bilder.py` | Bilder & Bildlayouts | `2.0` | Quellen & Medien | `alle` | Einzelbilder, 2er–6er-Bildreihen (::: bildreihe) und textumflossene Bilder (::: umfluss) mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff im Schreiben-Panel – nutzbar in allen Vorlagen (Buch, Artikel, Brief, Jahrbuch, HTML/ePub). |
+| `bilder.py` | Bilder & Bildlayouts | `2.1` | Quellen & Medien | `alle` | Einzelbilder, 2er–6er-Bildreihen & Bildraster (::: bildreihe mit Proportional-, Einpassen-, Kachel- und Klassik-Modus) sowie textumflossene Bilder (::: umfluss) mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff im Schreiben-Panel. |
 | `blindtext.py` | Blindtext-Generator | `1.0.0` | Sonstiges | `alle` | Erzeugt mehrsprachigen Blindtext (Deutsch, Englisch, Pseudo-Latein) inkl. Djot-Format-Mix, export-sicherem Platzhalterbild und BibTeX-Zitaten. |
 | `daisy_wheel.py` | Typenrad / Daisy Wheel | `2.0` | Optik & UI | `alle` | Realistisches rotierendes Typenrad (Hell-/Dunkel-Grafik mit Vektor-Fallback) inkl. 80er-Büro-Theme & Ansicht-Schalter. |
+| `diagramme.py` | Diagramm- & Mermaid-Werkstatt | `1.0` | Quellen & Medien | `alle` | 100 % offline Mermaid-Diagramme (Flussdiagramme, TaxoLang-Stammbäume, Sequenzdiagramme, Mindmaps, Zeitleisten) als gestochen scharfe SVG-Abbildungen für PDF (Typst), HTML, ePub & Word – mit Live-Vorschau und optionalem Sidecar (mmdc). |
 | `druckvorstufe.py` | Druckvorstufe (PDF/X) | `1.0` | Werkzeuge | `alle` | Bereitet Typst- und andere PDFs über externes Ghostscript druckreif für Buch- und Online-Druckereien auf: PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 & PDF/X-4, CMYK-Konvertierung mit ECI-ICC-Profilen, 100-%-K-Textschwarz, TrimBox/BleedBox, Beschnittzugabe, optionale Schnittmarken, Preflight-Kurzbericht und Export-Dialog-Haken. |
 | `feinsatz.py` | Feinsatz & Typografie | `1.2` | Lektorat | `alle` | Feintypografie direkt im Schreiben-Panel & per Djot-Syntax: Sperrsatz, Versalien, Kapitälchen, Umbruchschutz, kein Einzug, Ausrichtung (links/zentriert/rechts), Vers-/Gedichtblöcke, Leerzeilen, Seitenumbruch, geschützte Leerzeichen, weiches Trennzeichen und Umschalter für den ruhigen Highlighter. |
 | `format_pruefung.py` | Import-Formatprüfung & Fußnoten | `1.0` | Lektorat | `alle` | Prüft Manuskripte nach .docx/.odt-Import auf Format-Altlasten, nummeriert Fußnoten lückenlos neu (1, 2, 3, …) und überführt Literatur-Fußnoten halbautomatisch nach literatur.bib + [@key]. |
+| `formel_werkstatt.py` | Formel-Werkstatt | `1.0` | Werkzeuge | `alle` | Formel-Editor mit Baukasten (Mathematik, Analysis, Matrizen, Griechisch, Physik & Chemie), 100 % offline Live-Vorschau über Typst und nummerierten Gleichungen (::: formel) mit Querverweis-Labels. |
 | `fuellwoerter.py` | Stilprüfung (Füllwörter & Wiederholungen) | `1.0` | Sonstiges | `alle` | Findet Füllwörter, nahe Wortwiederholungen und doppelte Satzanfänge. |
 | `handbuch.py` | Programm-Handbuch | `1.0` | Werkzeuge | `alle` | Erzeugt ein immer aktuelles Benutzerhandbuch als Djot-Datei (.dj) oder direkt als druckfertiges DIN-A4-PDF – inklusive Live-Übersicht aller Befehle, Tastenkürzel, aktiven Plugins, Themes, Vorlagen und Wörterbücher. |
 | `jahrbuch.py` | Jahrbuch & Sammelband | `1.3` | Werkzeuge | `publication` | Beitragsköpfe (::: beitrag), Korrespondenzanschrift, Impressum-/Infoblöcke, Reihen-Einstellungen (projekt.yaml) und LaTeX-Import (.tex -> .dj) für Jahrbücher und Sammelbände. (Bildreihen & Umfluss liegen jetzt in Bilder & Bildlayouts.) |
@@ -31,15 +33,17 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 ## Inhaltsverzeichnis
 
 - [`plugins/bib_editor.py`](#pluginsbib-editorpy) (858 Z.) — BibTeX-Editor
-- [`plugins/bilder.py`](#pluginsbilderpy) (1230 Z.) — Bilder & Bildlayouts
+- [`plugins/bilder.py`](#pluginsbilderpy) (1516 Z.) — Bilder & Bildlayouts
 - [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
 - [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (291 Z.) — Typenrad / Daisy Wheel
+- [`plugins/diagramme.py`](#pluginsdiagrammepy) (916 Z.) — Diagramm- & Mermaid-Werkstatt
 - [`plugins/druckvorstufe.py`](#pluginsdruckvorstufepy) (2005 Z.) — Druckvorstufen-Plugin (PDF/X-3, PDF/X-1a & PDF/X-4) via externem Ghostscript.
 - [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1236 Z.) — Feinsatz & Typografie
 - [`plugins/format_pruefung.py`](#pluginsformat-pruefungpy) (1199 Z.) — Import-Formatprüfung & Fußnoten-Bereinigung mit BibTeX-Überführung (Spec 014).
+- [`plugins/formel_werkstatt.py`](#pluginsformel-werkstattpy) (1198 Z.) — Formel-Werkstatt
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
 - [`plugins/handbuch.py`](#pluginshandbuchpy) (968 Z.) — Programm-Handbuch
-- [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (771 Z.) — Jahrbuch & Sammelband
+- [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (772 Z.) — Jahrbuch & Sammelband
 - [`plugins/komma_lektorat.py`](#pluginskomma-lektoratpy) (593 Z.) — Komma- & Satzanfang-Hinweise (80/20)
 - [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy) (730 Z.) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)
 - [`plugins/openthesaurus.py`](#pluginsopenthesauruspy) (663 Z.) — OpenThesaurus (Synonyme)
@@ -47,7 +51,7 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 - [`plugins/schreibtisch_deko.py`](#pluginsschreibtisch-dekopy) (1146 Z.) — Schreibtisch- & Papier-Deko
 - [`plugins/shortcut_drawer.py`](#pluginsshortcut-drawerpy) (1023 Z.) — Shortcut-Spickzettel (Overlay-Plugin) für SchreibmaschinePY (Plugin-API v2.1).
 - [`plugins/theme_editor.py`](#pluginstheme-editorpy) (1334 Z.) — Theme-Studio
-- [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy) (960 Z.) — URL to Bib
+- [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy) (980 Z.) — URL to Bib
 - [`plugins/word_zu_typst.py`](#pluginsword-zu-typstpy) (1973 Z.) — Plugin: Word-Briefvorlagen-Extraktor (.dotx/.docx -> Typst).
 
 ---
@@ -85,29 +89,35 @@ Vollständiger Editor zum Durchsuchen, Bearbeiten, Bereinigen und Löschen von l
 
 ### Klassen
 
-#### `class ImageInsertDialog(QDialog)` *(Z. 354)*
+#### `class ImageInsertDialog(QDialog)` *(Z. 505)*
 
 Komfortabler Dialog für Einzelbilder, Bildreihen (::: bildreihe) und Textumfluss (::: umfluss).
 
 - **`__init__(self, ctx, initial_text: str = '', initial_tab: int = 0, parent = None)`**
+- **`_prefill_from_row_match(self, match: re.Match) -> None`**
+  > Lädt eine bestehende ::: bildreihe vollständig zum Bearbeiten in den Dialog.
 
 ### Funktionen
 
-- **`_typst_str(val: str) -> str`** *(Z. 121)*
+- **`_typst_str(val: str) -> str`** *(Z. 170)*
   > Escaped einen Python-String sicher für Typst-Anführungszeichen.
-- **`_typst_markup(val: str) -> str`** *(Z. 131)*
+- **`_typst_markup(val: str) -> str`** *(Z. 180)*
   > Bereitet Text (inkl. '\'-Zeilenumbrüchen) für Typst-Markup-Blöcke [...] vor.
-- **`preprocess_bilder_djot(djot_text: str, options: Any = None) -> str`** *(Z. 284)*
+- **`_normalize_dim_value(val: str) -> str`** *(Z. 201)*
+  > Normalisiert deutsche Dezimalkommas und Leerzeichen in Maßangaben (z. B. '5,5 cm' -> '5.5cm').
+- **`_format_djot_attr(key: str, val: str) -> str`** *(Z. 212)*
+  > Formatiert ein Djot-Attribut spezifikationskonform (quotiert bei '.', '%', Leerzeichen usw.).
+- **`preprocess_bilder_djot(djot_text: str, options: Any = None) -> str`** *(Z. 435)*
   > Wandelt ::: bildreihe und ::: umfluss vor Pandoc in Typst (PDF) oder HTML/ePub-Djot um.
-- **`_slugify_filename(name: str) -> str`** *(Z. 298)*
+- **`_slugify_filename(name: str) -> str`** *(Z. 449)*
   > Bereinigt Dateinamen für problemlose Djot-/Pandoc-/Typst-Pfade.
-- **`_resolve_base_dir(ctx) -> tuple[Path | None, str]`** *(Z. 321)*
+- **`_resolve_base_dir(ctx) -> tuple[Path | None, str]`** *(Z. 472)*
   > Ermittelt das Projektverzeichnis (oder den Ordner der aktuellen Datei).
-- **`_list_project_images(images_dir: Path | None) -> list[tuple[str, Path]]`** *(Z. 336)*
+- **`_list_project_images(images_dir: Path | None) -> list[tuple[str, Path]]`** *(Z. 487)*
   > Listet alle Bilder in bilder/ inkl. Unterordnern als (Anzeigepfad, Path).
-- **`_mount_tools_panel_section(ctx, open_cb) -> QWidget | None`** *(Z. 1045)*
+- **`_mount_tools_panel_section(ctx, open_cb) -> QWidget | None`** *(Z. 1331)*
   > Hängt einen sauberen 'Bilder'-Abschnitt (3 Buttons) direkt unter 'Tabelle…' im Schreiben-Panel ein.
-- **`register(ctx)`** *(Z. 1117)*
+- **`register(ctx)`** *(Z. 1403)*
   > Einstiegspunkt des erweiterten Bild-Plugins.
 
 ---
@@ -149,6 +159,38 @@ Komfortabler Dialog für Einzelbilder, Bildreihen (::: bildreihe) und Textumflus
   > 60-FPS-Zeichenroutine für das rotierende Typenrad unter der Schreiblinie.
 - **`register(ctx) -> None`** *(Z. 184)*
   > Registriert den Daisy-Wheel-Renderer, das 80er-Theme, den Befehl und den Panel-Button.
+
+---
+
+## `plugins/diagramme.py`
+
+### Klassen
+
+#### `class _SvgPreviewWidget(QLabel)` *(Z. 423)*
+
+Nuitka-sichere SVG-Vorschau auf Basis von PySide6.QtSvg.QSvgRenderer.
+
+- **`__init__(self, parent = None)`**
+- **`set_svg_xml(self, svg_xml: str | None, *, max_w: int = 480) -> None`**
+
+#### `class DiagramEditorDialog(QDialog)` *(Z. 457)*
+
+Split-Editor für Mermaid-Diagramme mit sofortiger 100 %-Offline-SVG-Vorschau.
+
+- **`__init__(self, ctx: Any, initial_text: str = '', parent = None)`**
+- **`build_djot(self) -> str`**
+
+### Funktionen
+
+- **`_render_via_mmdc(source: str, mmdc_exe: str) -> tuple[str | None, str | None]`** *(Z. 174)*
+  > Rendert Mermaid optional über lokales mmdc mit htmlLabels=false für Typst-Kompatibilität.
+- **`render_diagram_svg(mermaid_src: str, *, preset: str = 'print', mmdc_path: str = '', prefer_sidecar: bool = False) -> tuple[str | None, str | None]`** *(Z. 205)*
+  > Rendert Mermaid zu SVG (100 % offline eingebaut, optionaler mmdc-Sidecar).
+- **`parse_diagramm_div(match: re.Match) -> dict[str, Any]`** *(Z. 242)*
+- **`preprocess_diagramme_djot(djot_text: str, options: Any = None, *, default_preset: str = 'print', mmdc_path: str = '', prefer_sidecar: bool = False) -> str`** *(Z. 341)*
+  > Rendert ::: diagramm und ```mermaid vor Pandoc zu lokalen SVG-Abbildungen.
+- **`register(ctx) -> None`** *(Z. 816)*
+  > Einstiegspunkt der Diagramm- & Mermaid-Werkstatt.
 
 ---
 
@@ -326,6 +368,45 @@ Lektorats-Plugin (Kategorie: Lektorat, Plugin-API v2.1):
 
 ---
 
+## `plugins/formel_werkstatt.py`
+
+### Klassen
+
+#### `class _SvgPreviewWidget(QLabel)` *(Z. 578)*
+
+Nuitka-sichere SVG-Vorschau auf Basis von PySide6.QtSvg.QSvgRenderer.
+
+- **`__init__(self, parent = None)`**
+- **`set_svg_bytes(self, svg_bytes: bytes | None, *, max_w: int = 640, max_h: int = 124, max_scale: float = 1.6) -> None`**
+
+#### `class FormulaEditorDialog(QDialog)` *(Z. 610)*
+
+Komfortabler Formel-Editor mit Baustein-Palette und Offline-Typst-Live-Vorschau.
+
+- **`__init__(self, ctx: Any, initial_text: str = '', parent = None)`**
+- **`closeEvent(self, event) -> None`**
+- **`build_djot(self) -> str`**
+
+### Funktionen
+
+- **`parse_formel_block(match: re.Match) -> dict[str, Any]`** *(Z. 110)*
+  > Parst einen ::: formel {...} Block in strukturierte Felder.
+- **`preprocess_formel_djot(djot_text: str, options: Any = None) -> str`** *(Z. 211)*
+  > Wandelt ::: formel-Blöcke vor Pandoc um (Codeblöcke bleiben geschützt).
+- **`latex_to_typst_fallback(expr: str) -> str`** *(Z. 350)*
+  > Leichtgewichtiger Offline-Übersetzer LaTeX -> Typst-Math für Live-Vorschau ohne Pandoc.
+- **`_ensure_typst_math(expr: str) -> str`** *(Z. 393)*
+  > Übersetzt versehentliche LaTeX-Befehle (z. B. '\sqrt{2}') in Typst-Math ('sqrt(2)').
+  >
+  > Reines Typst-Math enthält keine mehrbuchstabigen Backslash-Befehle (\[A-Za-z]{2,})
+  > und bleibt unverändert.
+- **`render_formula_preview_svg(ctx: Any, expr: str, *, syntax: str = 'latex', cache_dir: Path, pandoc_cache: dict[str, str] | None = None) -> tuple[bytes | None, str]`** *(Z. 439)*
+  > Rendert eine Formel 100 % offline über Typst als SVG-Bytes (für QSvgWidget).
+- **`register(ctx) -> None`** *(Z. 1097)*
+  > Einstiegspunkt der Formel-Werkstatt.
+
+---
+
 ## `plugins/fuellwoerter.py`
 
 ### Klassen
@@ -405,7 +486,7 @@ Schwebendes, nicht-modales Werkzeugfenster für die Stilprüfung.
   > Wandelt Jahrbuch-Container vor Pandoc in Typst (PDF) oder Standard-Djot (ePub/HTML/ODT) um.
 - **`_split_caption_quelle(raw: str) -> tuple[str, str]`** *(Z. 457)*
   > Trennt Bildunterschrift und {\scriptsize Quelle: ...} aus LaTeX-Captions.
-- **`register(ctx) -> None`** *(Z. 626)*
+- **`register(ctx) -> None`** *(Z. 627)*
 
 ---
 
@@ -733,7 +814,7 @@ Nicht-modaler 4-Reiter-Live-Editor für SchreibmaschinePY-Themes (Spec 010).
 
 ### Klassen
 
-#### `class _MetaHTMLParser(HTMLParser)` *(Z. 126)*
+#### `class _MetaHTMLParser(HTMLParser)` *(Z. 144)*
 
 Extrahiert Meta-Tags, JSON-LD, <title>, erstes <h1> und Textstücke aus HTML-Dokumenten.
 
@@ -744,12 +825,12 @@ Extrahiert Meta-Tags, JSON-LD, <title>, erstes <h1> und Textstücke aus HTML-Dok
 - **`page_title(self) -> str`**
 - **`first_h1(self) -> str`**
 
-#### `class _FetchWorker(QThread)` *(Z. 631)*
+#### `class _FetchWorker(QThread)` *(Z. 651)*
 
 - **`__init__(self, raw_input: str) -> None`**
 - **`run(self) -> None`**
 
-#### `class UrlToBibDialog(QDialog)` *(Z. 651)*
+#### `class UrlToBibDialog(QDialog)` *(Z. 671)*
 
 Dialog zum Abrufen von Buch-/Web-Metadaten per URL oder ISBN und Speichern in literatur.bib.
 
@@ -757,18 +838,20 @@ Dialog zum Abrufen von Buch-/Web-Metadaten per URL oder ISBN und Speichern in li
 
 ### Funktionen
 
-- **`make_citation_key(author: str, year: str, title: str, existing_keys: set[str]) -> str`** *(Z. 79)*
-- **`_extract_title_tag_regex(html_text: str) -> str`** *(Z. 204)*
+- **`_host_matches_domain(host: str, domain: str) -> bool`** *(Z. 68)*
+  > Prüft exakt auf die angegebene Domain oder eine ihrer Subdomains.
+- **`make_citation_key(author: str, year: str, title: str, existing_keys: set[str]) -> str`** *(Z. 97)*
+- **`_extract_title_tag_regex(html_text: str) -> str`** *(Z. 222)*
   > Fallback-Extraktion für <title>…</title> (bevorzugt aus <head>).
-- **`_resolve_redirect_url(url: str, timeout: float = 8.0) -> str`** *(Z. 237)*
+- **`_resolve_redirect_url(url: str, timeout: float = 8.0) -> str`** *(Z. 255)*
   > Löst Kurz-URLs (z. B. amzn.eu/d/...) auf ihre Ziel-URL auf.
-- **`_fetch_dnb_by_isbn(isbn: str, source_url: str) -> dict[str, str] | None`** *(Z. 261)*
+- **`_fetch_dnb_by_isbn(isbn: str, source_url: str) -> dict[str, str] | None`** *(Z. 279)*
   > Fragt die offene SRU-Schnittstelle der Deutschen Nationalbibliothek (oai_dc) ab.
-- **`_fetch_book_by_isbn(isbn: str, source_url: str) -> dict[str, str]`** *(Z. 393)*
+- **`_fetch_book_by_isbn(isbn: str, source_url: str) -> dict[str, str]`** *(Z. 411)*
   > Kombiniert DNB (deutsch, ohne Rate-Limit), OpenLibrary und Google Books.
-- **`resolve_reference(raw_input: str) -> dict[str, str]`** *(Z. 568)*
+- **`resolve_reference(raw_input: str) -> dict[str, str]`** *(Z. 586)*
   > Ermittelt Metadaten aus einer URL oder ISBN und gibt ein normalisiertes Dict zurück.
-- **`register(ctx) -> None`** *(Z. 953)*
+- **`register(ctx) -> None`** *(Z. 973)*
 
 ---
 
@@ -858,4 +941,4 @@ Editierbare Konfiguration zur Erzeugung einer Typst-Briefvorlage.
 - **`render_blindtext_preview_pdf(cfg: TemplateBuildConfig, output_pdf: str | Path, *, render_fn: Callable[..., object] | None = None) -> Path`** *(Z. 1216)*
   > Kompiliert die konfigurierte Vorlage mit deutschem Blindtext als Sichtprobe.
 - **`register(ctx: AppContext) -> None`** *(Z. 1945)*
-  > Registriert den Word-Briefvorlagen-Extraktor im Menü 'Extras'.
+  > Registriert den Word-Briefvorlagen-Extraktor im Plugins-Menü und der Befehlspalette.
