@@ -89,6 +89,13 @@ function Para(el)
     img.attributes["rahmen"] = nil
   end
 
+  for _, dim_key in ipairs({ "width", "height" }) do
+    local dv = img.attributes[dim_key]
+    if dv then
+      img.attributes[dim_key] = dv:gsub("(%d),(%d)", "%1.%2"):gsub("^%s+", ""):gsub("%s+$", "")
+    end
+  end
+
   local quelle_raw = img.attributes["quelle"]
   if quelle_raw then
     quelle_raw = quelle_raw:match("^%s*(.-)%s*$")

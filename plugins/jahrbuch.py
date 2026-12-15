@@ -552,7 +552,8 @@ def _import_jahrbuch_latex(ctx) -> None:
         elif w_raw.endswith(("cm", "mm")):
             width = w_raw
         cap_djot = cap.replace("\n", "\\")
-        attrs = [".zentriert", f"width={width}"]
+        w_attr = f'width="{width}"' if ("%" in width or "." in width) else f"width={width}"
+        attrs = [".zentriert", w_attr]
         if quelle:
             escaped_q = quelle.replace('"', '\\"')
             attrs.append(f'quelle="{escaped_q}"')

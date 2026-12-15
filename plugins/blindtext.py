@@ -461,7 +461,7 @@ def generate_blindtext(
             caption = "Placeholder figure for layout testing" if is_en else "Platzhalter-Abbildung für den Satztest"
             if cfg.get("opt_bib", False) and bib_key:
                 caption += f" [@{bib_key}]"
-            blocks.append(f"![{caption}]({image_rel_path}){{.zentriert width=70%}}")
+            blocks.append(f'![{caption}]({image_rel_path}){{.zentriert width="70%"}}')
 
         # 6. Listen (Aufzählung, nummeriert, Definitionsliste)
         if cfg.get("opt_lists", True):

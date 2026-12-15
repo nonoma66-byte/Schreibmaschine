@@ -194,6 +194,29 @@ def _is_typst_export(options: Any) -> bool:
     return fmt in ("", "pdf_book", "pdf_letter")
 
 
+_RE_DJOT_BARE_SAFE = re.compile(r"^[A-Za-z0-9_:-]+$")
+_RE_DIM_NORM = re.compile(r"^\s*(-?[0-9]+(?:[.,][0-9]+)?)\s*(%|cm|mm|pt|in|px|em|rem)?\s*$", re.IGNORECASE)
+
+
+def _normalize_dim_value(val: str) -> str:
+    """Normalisiert deutsche Dezimalkommas und Leerzeichen in Maßangaben (z. B. '5,5 cm' -> '5.5cm')."""
+    s = val.strip()
+    m = _RE_DIM_NORM.match(s)
+    if not m:
+        return s
+    num = m.group(1).replace(",", ".")
+    unit = (m.group(2) or "").lower()
+    return f"{num}{unit}"
+
+
+def _format_djot_attr(key: str, val: str) -> str:
+    """Formatiert ein Djot-Attribut spezifikationskonform (quotiert bei '.', '%', Leerzeichen usw.)."""
+    if _RE_DJOT_BARE_SAFE.match(val):
+        return f"{key}={val}"
+    escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+    return f'{key}="{escaped}"'
+
+
 def _normalize_row_mode(raw: str) -> str:
     val = raw.strip().lower()
     if val == "proportional":
@@ -226,12 +249,12 @@ def _parse_bildreihe(match: re.Match) -> dict[str, Any]:
     ausrichtung = "unten"
     spalten: int | None = None
 
-    m_h = re.search(r"hoehe\s*=\s*([0-9.]+(?:cm|mm|pt))", attrs_raw)
+    m_h = re.search(r'hoehe\s*=\s*"?([0-9]+(?:[.,][0-9]+)?(?:cm|mm|pt))"?', attrs_raw, re.IGNORECASE)
     if m_h:
-        hoehe = m_h.group(1)
-    m_gap = re.search(r"abstand\s*=\s*([0-9.]+(?:cm|mm|pt|em|%))", attrs_raw)
+        hoehe = _normalize_dim_value(m_h.group(1))
+    m_gap = re.search(r'abstand\s*=\s*"?([0-9]+(?:[.,][0-9]+)?(?:cm|mm|pt|em|%))"?', attrs_raw, re.IGNORECASE)
     if m_gap:
-        abstand = m_gap.group(1)
+        abstand = _normalize_dim_value(m_gap.group(1))
     m_mode = re.search(r"modus\s*=\s*([A-Za-z_-]+)", attrs_raw, re.IGNORECASE)
     if m_mode:
         modus = _normalize_row_mode(m_mode.group(1))
@@ -357,12 +380,12 @@ def _parse_umfluss(match: re.Match):
     rahmen = "true"
     versatz = "0.22em"
 
-    m_v = re.search(r"versatz\s*=\s*(-?[0-9.]+(?:em|pt|mm|cm))", attrs_raw)
+    m_v = re.search(r'versatz\s*=\s*"?(-?[0-9]+(?:[.,][0-9]+)?(?:em|pt|mm|cm))"?', attrs_raw, re.IGNORECASE)
     if m_v:
-        versatz = m_v.group(1)
-    m_b = re.search(r"breite\s*=\s*([0-9.]+(?:cm|mm|pt|%))", attrs_raw)
+        versatz = _normalize_dim_value(m_v.group(1))
+    m_b = re.search(r'breite\s*=\s*"?([0-9]+(?:[.,][0-9]+)?(?:cm|mm|pt|%))"?', attrs_raw, re.IGNORECASE)
     if m_b:
-        breite = m_b.group(1)
+        breite = _normalize_dim_value(m_b.group(1))
     if re.search(r"seite\s*=\s*(?:rechts|right)", attrs_raw, re.IGNORECASE):
         seite = "right"
     if re.search(r"rahmen\s*=\s*false", attrs_raw, re.IGNORECASE):
@@ -405,7 +428,8 @@ def _convert_umfluss_fallback(match: re.Match) -> str:
         return match.group(0)
     div_cls = "umfluss-rechts" if seite == "right" else "umfluss-links"
     img_cls = ".rechts" if seite == "right" else ".links"
-    return f"::: {div_cls}\n![{img_alt}]({img_path}){{{img_cls} width={breite}}}\n\n{text_body}\n:::"
+    w_attr = _format_djot_attr("width", _normalize_dim_value(breite))
+    return f"::: {div_cls}\n![{img_alt}]({img_path}){{{img_cls} {w_attr}}}\n\n{text_body}\n:::"
 
 
 def preprocess_bilder_djot(djot_text: str, options: Any = None) -> str:
@@ -1153,7 +1177,7 @@ class ImageInsertDialog(QDialog):
             if ".ohne-rahmen" not in attrs and ".no-frame" not in attrs:
                 attrs.append(".ohne-rahmen")
         if width and width.lower() != "originalgröße":
-            attrs.append(f"width={width}")
+            attrs.append(_format_djot_attr("width", _normalize_dim_value(width)))
 
         source = self.single_source_edit.text().strip()
         if source:
@@ -1165,10 +1189,10 @@ class ImageInsertDialog(QDialog):
         return f"![{alt}]({img_path}){attr_str}"
 
     def _build_row_djot(self, entries: list[tuple[str, str]]) -> str:
-        hoehe = self.row_height_combo.currentText().strip() or "4.5cm"
+        hoehe = _normalize_dim_value(self.row_height_combo.currentText()) or "4.5cm"
         mode = str(self.row_mode_combo.currentData() or "klassisch").strip()
         valign = str(self.row_valign_combo.currentData() or "unten").strip()
-        gap = self.row_gap_combo.currentText().strip() or "3.5mm"
+        gap = _normalize_dim_value(self.row_gap_combo.currentText()) or "3.5mm"
         cols = str(self.row_cols_combo.currentData() or "").strip()
 
         attrs = [f"hoehe={hoehe}"]
@@ -1207,9 +1231,9 @@ class ImageInsertDialog(QDialog):
         return "\n".join(lines)
 
     def _build_wrap_djot(self, img_path: str) -> str:
-        breite = self.wrap_width_combo.currentText().strip() or "3.8cm"
+        breite = _normalize_dim_value(self.wrap_width_combo.currentText()) or "3.8cm"
         seite = str(self.wrap_side_combo.currentData() or "links")
-        versatz = self.wrap_offset_combo.currentText().strip()
+        versatz = _normalize_dim_value(self.wrap_offset_combo.currentText())
         rahmen = self.wrap_frame_check.isChecked()
 
         attrs = [f"breite={breite}"]

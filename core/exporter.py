@@ -774,7 +774,59 @@ def _register_icml_custom_styles(icml_path: Path) -> None:
 
 
 _RE_FENCED_CODE = re.compile(r"(^`{3,}.*?^`{3,}\s*$)", re.MULTILINE | re.DOTALL)
+_RE_INLINE_CODE = re.compile(r"(`+[^`\n]*?`+)")
 _RE_FOOTNOTE_LABEL = re.compile(r"(?<!\\)\[\^([^\]\n]+)\]")
+_RE_DJOT_ATTR_BLOCK = re.compile(r"\{(?![%+\-=~^])([^{}\n]+)\}")
+_RE_DJOT_DIM_ATTR = re.compile(
+    r'\b(width|height)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s}]+))',
+    re.IGNORECASE,
+)
+_RE_DIM_VALUE = re.compile(
+    r"^\s*([0-9]+(?:[.,][0-9]+)?)\s*(%|cm|mm|pt|in|px|em|rem)?\s*$",
+    re.IGNORECASE,
+)
+_RE_DJOT_UNQUOTED_SAFE = re.compile(r"^[A-Za-z0-9_:-]+$")
+
+
+def _normalize_djot_dim_attrs(text: str) -> str:
+    """Normalisiert Bild-Maßangaben in Djot-Attributblöcken ({...}) für Pandoc & Typst.
+
+    * Wandelt deutsche Dezimalkommas in Punkte um (z. B. ``5,5cm`` -> ``5.5cm``).
+    * Setzt Werte mit Punkt oder Prozent in Anführungszeichen (``width="5.5cm"``,
+      ``width="80%"``), da Djot in unquotierten Attributwerten nur ``[A-Za-z0-9_:-]``
+      erlaubt (sonst wird z. B. ``width=5.5cm`` als ``width="5"`` + Klasse ``.5cm`` gelesen).
+    * Lässt Codeblöcke, Inline-Code und ``{% ... %}``-Kommentare unangetastet.
+    """
+    if "{" not in text:
+        return text
+
+    def _fix_attr(m_attr: re.Match) -> str:
+        key = m_attr.group(1)
+        raw_val = next(g for g in (m_attr.group(2), m_attr.group(3), m_attr.group(4)) if g is not None)
+        m_dim = _RE_DIM_VALUE.match(raw_val)
+        if not m_dim:
+            return m_attr.group(0)
+        num = m_dim.group(1).replace(",", ".")
+        unit = (m_dim.group(2) or "").lower()
+        norm = f"{num}{unit}"
+        if _RE_DJOT_UNQUOTED_SAFE.match(norm):
+            return f"{key}={norm}"
+        return f'{key}="{norm}"'
+
+    def _fix_block(m_blk: re.Match) -> str:
+        inner = m_blk.group(1)
+        if "width" not in inner.lower() and "height" not in inner.lower():
+            return m_blk.group(0)
+        return "{" + _RE_DJOT_DIM_ATTR.sub(_fix_attr, inner) + "}"
+
+    parts = _RE_FENCED_CODE.split(text)
+    for i in range(0, len(parts), 2):
+        subparts = _RE_INLINE_CODE.split(parts[i])
+        for j in range(0, len(subparts), 2):
+            if "{" in subparts[j]:
+                subparts[j] = _RE_DJOT_ATTR_BLOCK.sub(_fix_block, subparts[j])
+        parts[i] = "".join(subparts)
+    return "".join(parts)
 
 
 def _prefix_chapter_footnotes(body: str, prefix: str) -> str:
@@ -943,6 +995,14 @@ class Exporter:
                         (ch_title, pm.run_export_preprocessors(ch_body, options))
                         for ch_title, ch_body in chapters
                     ]
+
+        # Djot-spezifikationskonforme Maßangaben (5,5cm / 5.5cm / 80% -> sauber quotiert)
+        djot_text = _normalize_djot_dim_attrs(djot_text)
+        if chapters is not None:
+            chapters = [
+                (ch_title, _normalize_djot_dim_attrs(ch_body))
+                for ch_title, ch_body in chapters
+            ]
 
         if fmt not in ("pdf_book", "pdf_letter"):
             try:
