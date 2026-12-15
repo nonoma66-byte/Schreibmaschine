@@ -36,12 +36,12 @@ from PySide6.QtWidgets import (
 
 PLUGIN_META = {
     "name": "Bilder & Bildlayouts",
-    "version": "2.0",
+    "version": "2.1",
     "category": "Quellen & Medien",
     "description": (
-        "Einzelbilder, 2er–6er-Bildreihen (::: bildreihe) und textumflossene Bilder "
-        "(::: umfluss) mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff "
-        "im Schreiben-Panel – nutzbar in allen Vorlagen (Buch, Artikel, Brief, Jahrbuch, HTML/ePub)."
+        "Einzelbilder, 2er–6er-Bildreihen & Bildraster (::: bildreihe mit Proportional-, "
+        "Einpassen-, Kachel- und Klassik-Modus) sowie textumflossene Bilder (::: umfluss) "
+        "mit Vorschau, automatischer Kopie in bilder/ und Schnellzugriff im Schreiben-Panel."
     ),
 }
 
@@ -54,6 +54,26 @@ ALIGN_OPTIONS: list[tuple[str, str]] = [
     ("Linksbündig", ".links"),
     ("Rechtsbündig", ".rechts"),
     ("Standard (ohne Klasse)", ""),
+]
+
+ROW_MODE_OPTIONS: list[tuple[str, str]] = [
+    ("Proportional (gleiche Höhe)", "proportional"),
+    ("Einpassen (gleiche Spalten)", "einpassen"),
+    ("Zuschneiden (Kacheln)", "kacheln"),
+    ("Feste Höhe (klassisch)", "klassisch"),
+]
+
+ROW_VALIGN_OPTIONS: list[tuple[str, str]] = [
+    ("Unten bündig", "unten"),
+    ("Vertikal mittig", "mitte"),
+    ("Oben bündig", "oben"),
+]
+
+ROW_COLS_OPTIONS: list[tuple[str, str]] = [
+    ("Alle in 1 Zeile", ""),
+    ("2 Spalten", "2"),
+    ("3 Spalten", "3"),
+    ("4 Spalten", "4"),
 ]
 
 _HTML_BILDLAYOUT_CSS = """
@@ -76,6 +96,35 @@ _HTML_BILDLAYOUT_CSS = """
   max-width: 100%;
   height: auto;
 }
+.bildreihe-align-unten {
+  align-items: flex-end;
+}
+.bildreihe-align-mitte {
+  align-items: center;
+}
+.bildreihe-align-oben {
+  align-items: flex-start;
+}
+.bildreihe-kacheln img {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+}
+.bildreihe-cols-2,
+.bildreihe-cols-3,
+.bildreihe-cols-4 {
+  display: grid;
+  align-items: start;
+}
+.bildreihe-cols-2 { grid-template-columns: repeat(2, 1fr); }
+.bildreihe-cols-3 { grid-template-columns: repeat(3, 1fr); }
+.bildreihe-cols-4 { grid-template-columns: repeat(4, 1fr); }
+.bildreihe-cols-2.bildreihe-align-unten,
+.bildreihe-cols-3.bildreihe-align-unten,
+.bildreihe-cols-4.bildreihe-align-unten { align-items: end; }
+.bildreihe-cols-2.bildreihe-align-mitte,
+.bildreihe-cols-3.bildreihe-align-mitte,
+.bildreihe-cols-4.bildreihe-align-mitte { align-items: center; }
 .umfluss-links::after,
 .umfluss-rechts::after {
   content: "";
@@ -142,16 +191,55 @@ def _is_typst_export(options: Any) -> bool:
     return fmt in ("", "pdf_book", "pdf_letter")
 
 
-def _parse_bildreihe(match: re.Match):
+def _normalize_row_mode(raw: str) -> str:
+    val = raw.strip().lower()
+    if val == "proportional":
+        return "proportional"
+    if val in ("einpassen", "contain", "skalieren"):
+        return "einpassen"
+    if val in ("kacheln", "zuschneiden", "cover"):
+        return "kacheln"
+    return "klassisch"
+
+
+def _normalize_row_valign(raw: str) -> str:
+    val = raw.strip().lower()
+    if val in ("oben", "top"):
+        return "oben"
+    if val in ("mitte", "center", "horizon"):
+        return "mitte"
+    return "unten"
+
+
+def _parse_bildreihe(match: re.Match) -> dict[str, Any]:
     attrs_raw = match.group(1) or ""
     body = match.group(2)
 
     hoehe = "4.5cm"
+    abstand = "3.5mm"
     buchstaben = "true"
     rahmen = "true"
+    modus = "klassisch"
+    ausrichtung = "unten"
+    spalten: int | None = None
+
     m_h = re.search(r"hoehe\s*=\s*([0-9.]+(?:cm|mm|pt))", attrs_raw)
     if m_h:
         hoehe = m_h.group(1)
+    m_gap = re.search(r"abstand\s*=\s*([0-9.]+(?:cm|mm|pt|em|%))", attrs_raw)
+    if m_gap:
+        abstand = m_gap.group(1)
+    m_mode = re.search(r"modus\s*=\s*([A-Za-z_-]+)", attrs_raw, re.IGNORECASE)
+    if m_mode:
+        modus = _normalize_row_mode(m_mode.group(1))
+    m_valign = re.search(r"ausrichtung\s*=\s*([A-Za-z_-]+)", attrs_raw, re.IGNORECASE)
+    if m_valign:
+        ausrichtung = _normalize_row_valign(m_valign.group(1))
+    m_cols = re.search(r"spalten\s*=\s*(\d+)", attrs_raw, re.IGNORECASE)
+    if m_cols:
+        val_cols = int(m_cols.group(1))
+        if val_cols >= 1:
+            spalten = val_cols
     if re.search(r"buchstaben\s*=\s*false", attrs_raw, re.IGNORECASE):
         buchstaben = "false"
     if re.search(r"rahmen\s*=\s*false", attrs_raw, re.IGNORECASE) or re.search(
@@ -176,11 +264,23 @@ def _parse_bildreihe(match: re.Match):
         else:
             text_lines.append(line)
 
-    return images, text_lines, quelle_lines, hoehe, buchstaben, rahmen
+    return {
+        "images": images,
+        "text_lines": text_lines,
+        "quelle_lines": quelle_lines,
+        "hoehe": hoehe,
+        "abstand": abstand,
+        "buchstaben": buchstaben,
+        "rahmen": rahmen,
+        "modus": modus,
+        "ausrichtung": ausrichtung,
+        "spalten": spalten,
+    }
 
 
 def _convert_bildreihe_typst(match: re.Match) -> str:
-    images, text_lines, quelle_lines, hoehe, buchstaben, rahmen = _parse_bildreihe(match)
+    data = _parse_bildreihe(match)
+    images = data["images"]
     if not images:
         return match.group(0)
 
@@ -188,10 +288,26 @@ def _convert_bildreihe_typst(match: re.Match) -> str:
         f'    ("{_typst_str(p)}", "{_typst_str(s)}"),'
         for p, s in images
     )
-    cap_txt = _typst_markup("\n".join(text_lines))
-    quelle_txt = _typst_markup("\n".join(quelle_lines))
-    quelle_arg = f"  quelle: [{quelle_txt}],\n" if quelle_txt else ""
+    cap_txt = _typst_markup("\n".join(data["text_lines"]))
+    quelle_txt = _typst_markup("\n".join(data["quelle_lines"]))
 
+    extra_args: list[str] = []
+    if quelle_txt:
+        extra_args.append(f"  quelle: [{quelle_txt}],")
+    extra_args.append(f"  hoehe: {data['hoehe']},")
+    if data["abstand"] != "3.5mm":
+        extra_args.append(f"  abstand: {data['abstand']},")
+    extra_args.append(f"  buchstaben: {data['buchstaben']},")
+    extra_args.append(f"  rahmen: {data['rahmen']},")
+    if data["modus"] != "klassisch":
+        extra_args.append(f'  modus: "{data["modus"]}",')
+    if data["modus"] == "einpassen" and data["ausrichtung"] != "unten":
+        valign_map = {"oben": "top", "mitte": "horizon", "unten": "bottom"}
+        extra_args.append(f"  ausrichtung: {valign_map.get(data['ausrichtung'], 'bottom')},")
+    if data["spalten"] is not None:
+        extra_args.append(f"  spalten: {data['spalten']},")
+
+    args_block = "\n".join(extra_args)
     return (
         "```=typst\n"
         "#bildreihe(\n"
@@ -199,25 +315,33 @@ def _convert_bildreihe_typst(match: re.Match) -> str:
         f"{eintraege}\n"
         "  ),\n"
         f"  [{cap_txt}],\n"
-        f"{quelle_arg}"
-        f"  hoehe: {hoehe},\n"
-        f"  buchstaben: {buchstaben},\n"
-        f"  rahmen: {rahmen},\n"
+        f"{args_block}\n"
         ")\n"
         "```"
     )
 
 
 def _convert_bildreihe_fallback(match: re.Match) -> str:
-    images, text_lines, quelle_lines, _hoehe, _buchstaben, _rahmen = _parse_bildreihe(match)
+    data = _parse_bildreihe(match)
+    images = data["images"]
     if not images:
         return match.group(0)
+
+    classes = [".bildreihe"]
+    if data["modus"] == "kacheln":
+        classes.append(".bildreihe-kacheln")
+    elif data["modus"] == "einpassen":
+        classes.append(f".bildreihe-align-{data['ausrichtung']}")
+    if data["spalten"] in (2, 3, 4):
+        classes.append(f".bildreihe-cols-{data['spalten']}")
+
+    opener = "::: bildreihe" if len(classes) == 1 else f"::: {{{' '.join(classes)}}}"
     img_blocks = "\n\n".join(f"![{sub}]({path})" for path, sub in images)
-    out = [f"::: bildreihe\n{img_blocks}\n:::"]
-    if text_lines:
-        out.append("_" + " ".join(text_lines) + "_")
-    if quelle_lines:
-        out.append(" ".join(quelle_lines))
+    out = [f"{opener}\n{img_blocks}\n:::"]
+    if data["text_lines"]:
+        out.append("_" + " ".join(data["text_lines"]) + "_")
+    if data["quelle_lines"]:
+        out.append(" ".join(data["quelle_lines"]))
     return "\n\n".join(out)
 
 
@@ -365,6 +489,10 @@ class ImageInsertDialog(QDialog):
                 "copy_to_project": True,
                 "last_dir": "",
                 "row_height": "4.5cm",
+                "row_mode": "proportional",
+                "row_valign": "unten",
+                "row_gap": "3.5mm",
+                "row_cols": "",
                 "row_letters": True,
                 "row_frame": True,
                 "wrap_width": "3.8cm",
@@ -373,6 +501,7 @@ class ImageInsertDialog(QDialog):
                 "wrap_offset": "0.22em",
             }
         )
+        self._loading: bool = False
         self.base_dir, self.base_label = _resolve_base_dir(ctx)
         self.images_dir: Path | None = (self.base_dir / "bilder") if self.base_dir else None
         self.project_images: list[tuple[str, Path]] = _list_project_images(self.images_dir)
@@ -380,9 +509,14 @@ class ImageInsertDialog(QDialog):
         self.used_tab: int = initial_tab
 
         self.setWindowTitle("Bilder & Bildlayouts einfügen")
-        self.resize(690, 650)
+        self.resize(720, 690)
 
-        self._build_ui(initial_text)
+        row_match = _RE_BILDREIHE.match(initial_text.strip()) if initial_text else None
+        plain_initial = "" if row_match else initial_text
+
+        self._build_ui(plain_initial)
+        if row_match is not None:
+            self._prefill_from_row_match(row_match)
         self.tabs.setCurrentIndex(max(0, min(2, initial_tab)))
         self._update_preview_djot()
 
@@ -569,13 +703,71 @@ class ImageInsertDialog(QDialog):
         form = QFormLayout()
         form.setSpacing(7)
 
-        opt_row = QHBoxLayout()
+        mode_row = QHBoxLayout()
+        self.row_mode_combo = QComboBox()
+        for label, mode_key in ROW_MODE_OPTIONS:
+            self.row_mode_combo.addItem(label, userData=mode_key)
+        saved_mode = _normalize_row_mode(str(self.config.get("row_mode", "proportional")))
+        m_idx = self.row_mode_combo.findData(saved_mode)
+        self.row_mode_combo.setCurrentIndex(m_idx if m_idx >= 0 else 0)
+        self.row_mode_combo.setToolTip(
+            "Proportional: gleiche Bildhöhe, Spaltenbreite nach Seitenverhältnis (kein Abschneiden)\n"
+            "Einpassen: gleiche Spaltenbreite, Querformate werden ohne Beschnitt skaliert\n"
+            "Zuschneiden (Kacheln): gleiche Breite & Höhe, zentriert beschnitten\n"
+            "Feste Höhe (klassisch): bisheriges Standardverhalten (1fr + feste Höhe)"
+        )
+        self.row_mode_combo.currentIndexChanged.connect(self._on_row_mode_changed)
+
+        self.row_valign_label = QLabel("  Ausrichtung:")
+        self.row_valign_combo = QComboBox()
+        for label, valign_key in ROW_VALIGN_OPTIONS:
+            self.row_valign_combo.addItem(label, userData=valign_key)
+        saved_valign = _normalize_row_valign(str(self.config.get("row_valign", "unten")))
+        v_idx = self.row_valign_combo.findData(saved_valign)
+        self.row_valign_combo.setCurrentIndex(v_idx if v_idx >= 0 else 0)
+        self.row_valign_combo.setToolTip(
+            "Vertikale Ausrichtung kleinerer Querformate innerhalb der Zeile (aktiv bei 'Einpassen')"
+        )
+        self.row_valign_combo.currentIndexChanged.connect(self._update_preview_djot)
+
+        mode_row.addWidget(self.row_mode_combo, 1)
+        mode_row.addWidget(self.row_valign_label)
+        mode_row.addWidget(self.row_valign_combo)
+        form.addRow("Anpassung:", mode_row)
+
+        geom_row = QHBoxLayout()
         self.row_height_combo = QComboBox()
         self.row_height_combo.setEditable(True)
         self.row_height_combo.addItems(["3.5cm", "4.0cm", "4.5cm", "5.0cm", "5.5cm", "6.0cm"])
         self.row_height_combo.setCurrentText(str(self.config.get("row_height", "4.5cm")))
+        self.row_height_combo.setToolTip("Ziel- bzw. Maximalhöhe der Bildreihe")
         self.row_height_combo.currentTextChanged.connect(self._update_preview_djot)
 
+        self.row_gap_combo = QComboBox()
+        self.row_gap_combo.setEditable(True)
+        self.row_gap_combo.addItems(["2mm", "3.5mm", "5mm", "6mm", "8mm"])
+        self.row_gap_combo.setCurrentText(str(self.config.get("row_gap", "3.5mm")))
+        self.row_gap_combo.setToolTip("Horizontaler Spaltenabstand zwischen den Bildern (Standard: 3.5mm)")
+        self.row_gap_combo.currentTextChanged.connect(self._update_preview_djot)
+
+        self.row_cols_combo = QComboBox()
+        for label, cols_val in ROW_COLS_OPTIONS:
+            self.row_cols_combo.addItem(label, userData=cols_val)
+        saved_cols = str(self.config.get("row_cols", ""))
+        c_idx = self.row_cols_combo.findData(saved_cols)
+        self.row_cols_combo.setCurrentIndex(c_idx if c_idx >= 0 else 0)
+        self.row_cols_combo.setToolTip("Optionaler Umbruch in ein Raster (z. B. 2 Spalten für 2×2 bei 4 Bildern)")
+        self.row_cols_combo.currentIndexChanged.connect(self._update_preview_djot)
+
+        geom_row.addWidget(self.row_height_combo)
+        geom_row.addWidget(QLabel("  Abstand:"))
+        geom_row.addWidget(self.row_gap_combo)
+        geom_row.addWidget(QLabel("  Spalten:"))
+        geom_row.addWidget(self.row_cols_combo)
+        geom_row.addStretch()
+        form.addRow("Höhe & Raster:", geom_row)
+
+        opt_row = QHBoxLayout()
         self.row_letters_check = QCheckBox("Teilbuchstaben (a), (b), (c)…")
         self.row_letters_check.setChecked(bool(self.config.get("row_letters", True)))
         self.row_letters_check.toggled.connect(self._update_preview_djot)
@@ -585,13 +777,13 @@ class ImageInsertDialog(QDialog):
         self.row_frame_check.setToolTip("Deaktivieren setzt rahmen=false für diese Bildreihe")
         self.row_frame_check.toggled.connect(self._update_preview_djot)
 
-        opt_row.addWidget(self.row_height_combo)
-        opt_row.addSpacing(10)
         opt_row.addWidget(self.row_letters_check)
-        opt_row.addSpacing(10)
+        opt_row.addSpacing(12)
         opt_row.addWidget(self.row_frame_check)
         opt_row.addStretch()
-        form.addRow("Einheitliche Höhe:", opt_row)
+        form.addRow("Optionen:", opt_row)
+
+        self._sync_row_valign_enabled()
 
         self.row_caption_edit = QLineEdit(initial_text.strip() if "\n" not in initial_text else "")
         self.row_caption_edit.setPlaceholderText("Gemeinsame Abbildungsunterschrift über die volle Breite")
@@ -605,6 +797,54 @@ class ImageInsertDialog(QDialog):
 
         layout.addLayout(form)
         return page
+
+    def _sync_row_valign_enabled(self) -> None:
+        is_fit = str(self.row_mode_combo.currentData() or "") == "einpassen"
+        self.row_valign_label.setEnabled(is_fit)
+        self.row_valign_combo.setEnabled(is_fit)
+
+    def _on_row_mode_changed(self, _index: int = 0) -> None:
+        self._sync_row_valign_enabled()
+        self._update_preview_djot()
+
+    def _prefill_from_row_match(self, match: re.Match) -> None:
+        """Lädt eine bestehende ::: bildreihe vollständig zum Bearbeiten in den Dialog."""
+        data = _parse_bildreihe(match)
+        self._loading = True
+        try:
+            self.row_table.setRowCount(0)
+            for raw_path, sub in data["images"]:
+                resolved = Path(raw_path)
+                if self.base_dir and not resolved.is_absolute():
+                    cand = self.base_dir / raw_path
+                    if cand.is_file():
+                        resolved = cand
+                self._append_row_image(resolved, sub)
+
+            self.row_height_combo.setCurrentText(data["hoehe"])
+            self.row_gap_combo.setCurrentText(data["abstand"])
+
+            m_idx = self.row_mode_combo.findData(data["modus"])
+            self.row_mode_combo.setCurrentIndex(m_idx if m_idx >= 0 else 0)
+
+            v_idx = self.row_valign_combo.findData(data["ausrichtung"])
+            self.row_valign_combo.setCurrentIndex(v_idx if v_idx >= 0 else 0)
+
+            cols_key = str(data["spalten"]) if data["spalten"] is not None else ""
+            c_idx = self.row_cols_combo.findData(cols_key)
+            if c_idx >= 0:
+                self.row_cols_combo.setCurrentIndex(c_idx)
+            elif cols_key:
+                self.row_cols_combo.addItem(f"{cols_key} Spalten", userData=cols_key)
+                self.row_cols_combo.setCurrentIndex(self.row_cols_combo.count() - 1)
+
+            self.row_letters_check.setChecked(data["buchstaben"] != "false")
+            self.row_frame_check.setChecked(data["rahmen"] != "false")
+            self.row_caption_edit.setText(" ".join(data["text_lines"]))
+            self.row_source_edit.setText(" ".join(data["quelle_lines"]))
+            self._sync_row_valign_enabled()
+        finally:
+            self._loading = False
 
     # --- Reiter 3: Textumfluss (::: umfluss) ---
     def _build_wrap_tab(self, initial_text: str) -> QWidget:
@@ -923,7 +1163,20 @@ class ImageInsertDialog(QDialog):
 
     def _build_row_djot(self, entries: list[tuple[str, str]]) -> str:
         hoehe = self.row_height_combo.currentText().strip() or "4.5cm"
+        mode = str(self.row_mode_combo.currentData() or "klassisch").strip()
+        valign = str(self.row_valign_combo.currentData() or "unten").strip()
+        gap = self.row_gap_combo.currentText().strip() or "3.5mm"
+        cols = str(self.row_cols_combo.currentData() or "").strip()
+
         attrs = [f"hoehe={hoehe}"]
+        if mode and mode != "klassisch":
+            attrs.append(f"modus={mode}")
+        if mode == "einpassen" and valign and valign != "unten":
+            attrs.append(f"ausrichtung={valign}")
+        if gap and gap != "3.5mm":
+            attrs.append(f"abstand={gap}")
+        if cols:
+            attrs.append(f"spalten={cols}")
         if not self.row_letters_check.isChecked():
             attrs.append("buchstaben=false")
         if not self.row_frame_check.isChecked():
@@ -968,6 +1221,8 @@ class ImageInsertDialog(QDialog):
         return f"::: umfluss {{{' '.join(attrs)}}}\n![]({img_path})\n\n{body}\n:::"
 
     def _update_preview_djot(self) -> None:
+        if self._loading:
+            return
         tab = self.tabs.currentIndex()
         if tab == 0:
             snippet = self._build_single_djot(self._target_relative_path(self.single_path_edit.text()))
@@ -1028,6 +1283,10 @@ class ImageInsertDialog(QDialog):
         self.config["single_frame"] = self.single_frame_check.isChecked()
         self.config["copy_to_project"] = self.copy_check.isChecked()
         self.config["row_height"] = self.row_height_combo.currentText().strip() or "4.5cm"
+        self.config["row_mode"] = str(self.row_mode_combo.currentData() or "proportional")
+        self.config["row_valign"] = str(self.row_valign_combo.currentData() or "unten")
+        self.config["row_gap"] = self.row_gap_combo.currentText().strip() or "3.5mm"
+        self.config["row_cols"] = str(self.row_cols_combo.currentData() or "")
         self.config["row_letters"] = self.row_letters_check.isChecked()
         self.config["row_frame"] = self.row_frame_check.isChecked()
         self.config["wrap_width"] = self.wrap_width_combo.currentText().strip() or "3.8cm"
