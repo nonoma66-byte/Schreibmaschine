@@ -48,10 +48,28 @@ _GB_ID_PATH_RE = re.compile(r"/books/edition/[^/?#]+/([A-Za-z0-9_-]{6,})")
 _GB_ID_QUERY_RE = re.compile(r"[?&]id=([A-Za-z0-9_-]{6,})")
 _AMAZON_ASIN_RE = re.compile(r"/(?:dp|gp/product|exec/obidos/ASIN)/([A-Z0-9]{10})(?:[/?#]|$)", re.IGNORECASE)
 _AMAZON_SHORT_HOSTS = ("amzn.eu", "amzn.to", "a.co")
+_GOOGLE_HOST_RE = re.compile(r"^(?:[a-z0-9-]+\.)*google\.(?:[a-z]{2,}|(?:co|com)\.[a-z]{2})$")
+_AMAZON_HOST_RE = re.compile(r"^(?:[a-z0-9-]+\.)*amazon\.(?:[a-z]{2,}|(?:co|com)\.[a-z]{2})$")
 _ISBN_CLEAN_RE = re.compile(r"[^0-9Xx]")
 _ISBN_IN_TEXT_RE = re.compile(r"\b(97[89][-\s]?(?:\d[-\s]?){9}\d)\b")
 _HEAD_RE = re.compile(r"<head\b[^>]*>(.*?)</head>", re.IGNORECASE | re.DOTALL)
 _TITLE_TAG_RE = re.compile(r"<title\b[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+
+
+def _extract_hostname(url_or_parsed: str | urllib.parse.ParseResult) -> str:
+    parsed = (
+        url_or_parsed
+        if isinstance(url_or_parsed, urllib.parse.ParseResult)
+        else urllib.parse.urlparse(url_or_parsed)
+    )
+    return (parsed.hostname or "").rstrip(".").lower()
+
+
+def _host_matches_domain(host: str, domain: str) -> bool:
+    """Prüft exakt auf die angegebene Domain oder eine ihrer Subdomains."""
+    host = host.rstrip(".").lower()
+    domain = domain.rstrip(".").lower()
+    return host == domain or host.endswith(f".{domain}")
 
 
 def _normalize_key_part(raw: str) -> str:
@@ -530,8 +548,8 @@ def _fetch_generic_or_zeno(url: str, prefetched_html: str | None = None) -> dict
     entry_type = ld.get("entry_type") or ("article" if journal else "online")
 
     # Zeno.org-Spezialheilung: "<Titel> - <Autor> ... - Zeno.org"
-    host = urllib.parse.urlparse(url).netloc.lower()
-    if "zeno.org" in host:
+    host = _extract_hostname(url)
+    if _host_matches_domain(host, "zeno.org"):
         parts = [p.strip() for p in html_title.split(" - ") if p.strip() and p.strip().lower() != "zeno.org"]
         if len(parts) >= 2 and not author:
             author = parts[1]
@@ -579,25 +597,27 @@ def resolve_reference(raw_input: str) -> dict[str, str]:
     # URL normalisieren
     url = text if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", text) else f"https://{text}"
     parsed = urllib.parse.urlparse(url)
-    host = parsed.netloc.lower()
+    host = _extract_hostname(parsed)
 
-    if not parsed.scheme.startswith("http") or not host:
+    if parsed.scheme.lower() not in ("http", "https") or not host:
         raise ValueError(f"Ungültige URL oder ISBN: '{text}'")
 
     # Amazon-Kurzlinks (amzn.eu / amzn.to / a.co) erst auflösen
-    if any(short in host for short in _AMAZON_SHORT_HOSTS):
+    if any(_host_matches_domain(host, short) for short in _AMAZON_SHORT_HOSTS):
         url = _resolve_redirect_url(url)
         parsed = urllib.parse.urlparse(url)
-        host = parsed.netloc.lower()
+        host = _extract_hostname(parsed)
+        if parsed.scheme.lower() not in ("http", "https") or not host:
+            raise ValueError(f"Ungültige Ziel-URL nach Weiterleitung: '{url}'")
 
     # 1. Google Books
-    if "google." in host and "/books" in parsed.path:
+    if _GOOGLE_HOST_RE.match(host) and "/books" in parsed.path:
         vol_id = _extract_google_books_id(url)
         if vol_id:
             return _fetch_google_books_by_id(vol_id, original_url=url)
 
     # 2. Amazon -> ISBN/ASIN über DNB / OpenLibrary / Google Books auflösen
-    if "amazon." in host:
+    if _AMAZON_HOST_RE.match(host):
         asin = _extract_amazon_asin(url)
         asin_isbn = _clean_isbn(asin)
         if asin_isbn:
