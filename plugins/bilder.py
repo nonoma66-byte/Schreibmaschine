@@ -180,8 +180,11 @@ def _typst_str(val: str) -> str:
 def _typst_markup(val: str) -> str:
     """Bereitet Text (inkl. '\\'-Zeilenumbrüchen) für Typst-Markup-Blöcke [...] vor."""
     txt = val.strip().replace("\r\n", "\n")
-    txt = re.sub(r"(?<!\\)\\(?!\\)", " \\\n  ", txt)
-    return txt.replace("\n", " \\\n  ")
+    if not txt:
+        return ""
+    parts = re.split(r"[ \t]*(?:\\+[ \t]*\n?|\n)[ \t]*", txt)
+    cleaned = [p.strip() for p in parts if p.strip()]
+    return " \\\n  ".join(cleaned)
 
 
 def _is_typst_export(options: Any) -> bool:

@@ -8,7 +8,7 @@
 #import "image_style.typ": no-frame, frame-box, wrap-content
 
 // Wandelt "\" in echte Zeilenumbrüche (für Titelblatt & Beitragskopf) bzw. Leerzeichen (für Verzeichnisse)
-#let jb_zeilen(txt) = txt.split("\\").map(s => s.trim()).join(linebreak())
+#let jb_zeilen(txt) = txt.split("\\").map(s => s.trim()).filter(s => s != "").join(linebreak())
 #let jb_einzeilig(txt) = txt.split("\\").map(s => s.trim()).filter(s => s != "").join(" ")
 
 #let cmyk_black = cmyk(0%, 0%, 0%, 100%)
