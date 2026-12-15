@@ -116,21 +116,21 @@ if (-not $SkipNuitka) {
         exit $LASTEXITCODE
     }
 
-    # Plugins sauber in den dist-Ordner kopieren (ohne __pycache__)
-    $DistPlugins = Join-Path $ProjectRoot "build_nuitka\main.dist\plugins"
-    if (Test-Path "plugins") {
-        Write-Host "Kopiere Plugins nach $DistPlugins..." -ForegroundColor Cyan
-        New-Item -ItemType Directory -Force -Path $DistPlugins | Out-Null
-        Get-ChildItem -Path "plugins" -File | Where-Object {
-            $_.Extension -in @(".py", ".pyc") -and (-not $_.Name.StartsWith("_"))
-        } | ForEach-Object {
-            Copy-Item -Path $_.FullName -Destination $DistPlugins -Force
-        }
-    }
-
     Write-Host "Nuitka-Build erfolgreich abgeschlossen." -ForegroundColor Green
 } else {
     Write-Host "[2/4] Nuitka-Build übersprungen (-SkipNuitka)." -ForegroundColor Yellow
+}
+
+# Plugins sauber in den dist-Ordner kopieren (ohne __pycache__), auch bei -SkipNuitka
+$DistPlugins = Join-Path $ProjectRoot "build_nuitka\main.dist\plugins"
+if ((Test-Path "plugins") -and (Test-Path "build_nuitka\main.dist")) {
+    Write-Host "Kopiere Plugins nach $DistPlugins..." -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force -Path $DistPlugins | Out-Null
+    Get-ChildItem -Path "plugins" -File | Where-Object {
+        $_.Extension -in @(".py", ".pyc") -and (-not $_.Name.StartsWith("_"))
+    } | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination $DistPlugins -Force
+    }
 }
 
 # Externe MIT-CLI-Binaries (cook2json.exe, taxolang.exe) explizit in dist\assets\bin kopieren,

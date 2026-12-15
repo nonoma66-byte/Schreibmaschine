@@ -1943,7 +1943,7 @@ class WordTemplateExtractorDialog(QDialog):
 
 
 def register(ctx: AppContext) -> None:
-    """Registriert den Word-Briefvorlagen-Extraktor im Menü 'Extras'."""
+    """Registriert den Word-Briefvorlagen-Extraktor im Plugins-Menü und der Befehlspalette."""
     active_dialogs: list[WordTemplateExtractorDialog] = []
 
     def _open_dialog() -> None:
@@ -1956,10 +1956,10 @@ def register(ctx: AppContext) -> None:
                 active_dialogs.remove(dlg)
 
     ctx.add_command(
-        "word_zu_typst",
-        "Briefvorlage aus Word (.dotx/.docx) extrahieren…",
-        _open_dialog,
-        menu="Extras",
+        title="Briefvorlage aus Word (.dotx/.docx) extrahieren…",
+        callback=_open_dialog,
+        keywords="word dotx docx briefvorlage extraktor vorlage typst din 5008 migration",
+        category="Büro & Post",
     )
 
     def _cleanup() -> None:
