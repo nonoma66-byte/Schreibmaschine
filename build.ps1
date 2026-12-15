@@ -86,6 +86,7 @@ if (-not $SkipNuitka) {
         "--enable-plugin=pyside6",
         "--include-qt-plugins=sensible,multimedia",
         "--include-module=PySide6.QtSvg",
+        "--include-module=core.mermaid_svg",
         "--include-package=spylls",
         "--include-package=jinja2",
         "--include-package=djot_core",

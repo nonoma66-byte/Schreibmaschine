@@ -232,13 +232,15 @@
       if r not in rubriken { rubriken.push(r) }
     }
 
-    align(center, text(size: 14pt, weight: "bold")[Inhaltsverzeichnis])
-    v(0.6cm)
+    block(width: 100%, sticky: true, breakable: false, below: 0.6cm)[
+      #align(center, text(size: 14pt, weight: "bold")[Inhaltsverzeichnis])
+    ]
 
     for r in rubriken {
       if r != "" {
-        align(center, text(size: 11pt, weight: "bold", r))
-        v(0.3cm)
+        block(width: 100%, sticky: true, breakable: false, below: 0.3cm)[
+          #align(center, text(size: 11pt, weight: "bold", r))
+        ]
       }
       for el in items.filter(x => x.value.rubrik == r) {
         let m = el.value
@@ -250,7 +252,7 @@
           #jb_einzeilig(m.titel)#if m.untertitel != "" [#text(weight: "bold", size: 9.5pt)[ · ] #jb_einzeilig(m.untertitel)]#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#p
         ]
       }
-      v(0.4cm)
+      v(0.4cm, weak: true)
     }
 
     let autoren_roh = ()
@@ -281,21 +283,19 @@
     let autoren = autoren_roh.sorted(key: x => lower(x.name))
 
     if autoren.len() > 0 {
-      v(0.5cm)
-      align(center, text(size: 12pt, weight: "bold")[Autorenverzeichnis])
-      v(0.3cm)
-      align(center)[
-        #block(width: 80%)[
-          #set align(left)
-          #set text(size: 8.5pt)
-          #for a in autoren {
-            block(breakable: false, below: 0.35em)[
-              #set par(first-line-indent: 0pt, justify: false)
-              #a.name#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#a.ort
-            ]
-          }
-        ]
+      block(width: 100%, sticky: true, breakable: false, above: 0.5cm, below: 0.3cm)[
+        #align(center, text(size: 12pt, weight: "bold")[Autorenverzeichnis])
       ]
+      for a in autoren {
+        align(center)[
+          #block(width: 80%, breakable: false, below: 0.35em)[
+            #set align(left)
+            #set text(size: 8.5pt)
+            #set par(first-line-indent: 0pt, justify: false)
+            #a.name#h(4pt)#box(width: 1fr, repeat(gap: 2.5pt)[.])#h(4pt)#a.ort
+          ]
+        ]
+      }
     }
 	let info_blocks = query(<jb-nach-autoren>)
     for el in info_blocks {
