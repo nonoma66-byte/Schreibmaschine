@@ -11,18 +11,23 @@ Lizenz- & Architektur-Prinzipien (Verfassung Artikel 2, 3, 4, 5, 6, 8):
 """
 from __future__ import annotations
 
+import atexit
 import os
+import queue
 import re
 import shutil
 import struct
 import subprocess
 import tempfile
+import threading
+import time
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -327,14 +332,198 @@ class ConversionResult:
 
 
 # ---------------------------------------------------------------------------
-# Ghostscript-Erkennung & Hilfsfunktionen
+# Ghostscript-Erkennung, Prozess-Steuerung & Hilfsfunktionen
 # ---------------------------------------------------------------------------
+_ACTIVE_GS_LOCK = threading.Lock()
+_ACTIVE_GS_PROCS: set[subprocess.Popen[Any]] = set()
+_RE_GS_TOTAL_PAGES = re.compile(r"Processing pages\s+\d+\s+through\s+(\d+)", re.IGNORECASE)
+_RE_GS_CURRENT_PAGE = re.compile(r"^Page\s+(\d+)\s*$", re.IGNORECASE)
+
+
+def _terminate_proc(proc: subprocess.Popen[Any] | None) -> None:
+    if proc is None:
+        return
+    try:
+        if proc.poll() is not None:
+            return
+        proc.terminate()
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            try:
+                proc.wait(timeout=2.0)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def terminate_all_ghostscript() -> None:
+    """Beendet alle noch laufenden, von diesem Plugin gestarteten Ghostscript-Prozesse."""
+    with _ACTIVE_GS_LOCK:
+        procs = list(_ACTIVE_GS_PROCS)
+        _ACTIVE_GS_PROCS.clear()
+    for proc in procs:
+        _terminate_proc(proc)
+
+
+atexit.register(terminate_all_ghostscript)
+
+
 def _no_window_kwargs() -> dict[str, Any]:
     if os.name == "nt":
         si = subprocess.STARTUPINFO()
         si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         return {"startupinfo": si, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
     return {}
+
+
+def _is_safe_ps_ascii_path(path: Path) -> bool:
+    s = path.as_posix()
+    return all(32 <= ord(ch) < 127 for ch in s) and not any(ch in s for ch in ("(", ")", "\\", "%"))
+
+
+def _run_ghostscript_monitored(
+    cmd: list[str],
+    *,
+    total_timeout_s: float = 900.0,
+    stall_timeout_s: float = 300.0,
+    on_progress: Callable[[int, int, str], None] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> tuple[int | None, str, str, int, int]:
+    """
+    Führt Ghostscript über Popen aus, liest Seitenfortschritt live mit und stellt sicher,
+    dass der Prozess bei Abbruch, Timeout oder Programmende sauber beendet wird.
+    Liefert (returncode, log_text, abort_reason, last_page, total_pages).
+    """
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        **_no_window_kwargs(),
+    )
+    with _ACTIVE_GS_LOCK:
+        _ACTIVE_GS_PROCS.add(proc)
+
+    line_queue: queue.Queue[str | None] = queue.Queue()
+
+    def _reader() -> None:
+        stream = proc.stdout
+        if stream is None:
+            line_queue.put(None)
+            return
+        try:
+            for raw_line in stream:
+                line_queue.put(raw_line)
+        except Exception:
+            pass
+        finally:
+            line_queue.put(None)
+
+    reader_thread = threading.Thread(target=_reader, daemon=True)
+    reader_thread.start()
+
+    head_lines: list[str] = []
+    tail_lines: list[str] = []
+    total_pages = 0
+    current_page = 0
+    abort_reason = ""
+    start_ts = time.monotonic()
+    last_activity_ts = start_ts
+    eof_reached = False
+
+    def _emit_progress(cur: int, tot: int, msg: str) -> None:
+        if callable(on_progress):
+            try:
+                on_progress(cur, tot, msg)
+            except Exception:
+                pass
+
+    try:
+        while not eof_reached:
+            if cancel_event is not None and cancel_event.is_set():
+                abort_reason = "cancelled"
+                _terminate_proc(proc)
+                break
+
+            now = time.monotonic()
+            if (now - last_activity_ts) > stall_timeout_s:
+                abort_reason = "stall_timeout"
+                _terminate_proc(proc)
+                break
+            if (now - start_ts) > total_timeout_s:
+                abort_reason = "total_timeout"
+                _terminate_proc(proc)
+                break
+
+            try:
+                item = line_queue.get(timeout=0.2)
+            except queue.Empty:
+                if proc.poll() is not None and not reader_thread.is_alive():
+                    break
+                continue
+
+            if item is None:
+                eof_reached = True
+                break
+
+            last_activity_ts = time.monotonic()
+            stripped = item.strip()
+            if not stripped:
+                continue
+
+            m_tot = _RE_GS_TOTAL_PAGES.search(stripped)
+            if m_tot:
+                total_pages = int(m_tot.group(1))
+                _emit_progress(0, total_pages, f"Ghostscript verarbeitet {total_pages} Seiten…")
+            else:
+                m_page = _RE_GS_CURRENT_PAGE.match(stripped)
+                if m_page:
+                    current_page = int(m_page.group(1))
+                    msg = (
+                        f"Ghostscript: Seite {current_page} von {total_pages}…"
+                        if total_pages > 0
+                        else f"Ghostscript: Seite {current_page}…"
+                    )
+                    _emit_progress(current_page, total_pages, msg)
+                    continue
+
+            if len(head_lines) < 30:
+                head_lines.append(stripped)
+            else:
+                tail_lines.append(stripped)
+                if len(tail_lines) > 200:
+                    tail_lines.pop(0)
+
+        if not abort_reason:
+            try:
+                proc.wait(timeout=10.0)
+            except subprocess.TimeoutExpired:
+                abort_reason = "total_timeout"
+                _terminate_proc(proc)
+    finally:
+        with _ACTIVE_GS_LOCK:
+            _ACTIVE_GS_PROCS.discard(proc)
+        if proc.poll() is None:
+            _terminate_proc(proc)
+        if proc.stdout is not None:
+            try:
+                proc.stdout.close()
+            except Exception:
+                pass
+
+    if tail_lines:
+        log_text = "\n".join(head_lines + ["…"] + tail_lines)
+    else:
+        log_text = "\n".join(head_lines)
+    rc = proc.returncode if not abort_reason else None
+    return rc, log_text, abort_reason, current_page, total_pages
 
 
 def _version_sort_key(path: Path) -> tuple[int, ...]:
@@ -348,6 +537,13 @@ def find_ghostscript(custom_path: str = "") -> Path | None:
     if c_str:
         cp = Path(c_str).expanduser()
         if cp.is_file():
+            # Auf Windows stets Konsolen-Binary (gswin64c.exe / gswin32c.exe) bevorzugen
+            if os.name == "nt":
+                low = cp.name.lower()
+                if low in ("gswin64.exe", "gswin32.exe"):
+                    console_sibling = cp.with_name(f"{cp.stem}c{cp.suffix}")
+                    if console_sibling.is_file():
+                        return console_sibling
             return cp
 
     for exe_name in ("gswin64c", "gswin32c", "gs"):
@@ -386,6 +582,7 @@ def get_ghostscript_version(gs_exe: Path | None) -> str:
     try:
         res = subprocess.run(
             [str(gs_exe), "--version"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=6,
@@ -856,12 +1053,11 @@ def _parse_box_list(line: str) -> tuple[float, float, float, float] | None:
 
 def query_pdf_page_boxes(pdf_path: Path, gs_exe: Path) -> list[dict[str, tuple[float, float, float, float]]]:
     """Liest MediaBox, BleedBox und TrimBox pro Seite zuverlässig über Ghostscript -dNODISPLAY aus."""
-    with tempfile.TemporaryDirectory(prefix="smpy_qbox_") as td:
-        tmp_dir = Path(td)
-        tmp_pdf = tmp_dir / "q.pdf"
-        shutil.copy2(pdf_path, tmp_pdf)
+    src_p = Path(pdf_path).resolve()
+
+    def _run_query(target_pdf: Path, permit_dir: Path) -> list[dict[str, tuple[float, float, float, float]]]:
         ps_code = (
-            f"({tmp_pdf.as_posix()}) (r) file runpdfbegin "
+            f"({target_pdf.as_posix()}) (r) file runpdfbegin "
             "1 1 pdfpagecount { "
             "  pdfgetpage "
             "  dup /MediaBox pget { (MB:) print == } if "
@@ -877,13 +1073,14 @@ def query_pdf_page_boxes(pdf_path: Path, gs_exe: Path) -> list[dict[str, tuple[f
                 "-dNODISPLAY",
                 "-dBATCH",
                 "-dNOPAUSE",
-                f"--permit-file-read={tmp_dir.as_posix()}/",
+                f"--permit-file-read={permit_dir.as_posix()}/",
                 "-c",
                 ps_code,
             ],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=60,
             **_no_window_kwargs(),
         )
         pages: list[dict[str, tuple[float, float, float, float]]] = []
@@ -907,6 +1104,16 @@ def query_pdf_page_boxes(pdf_path: Path, gs_exe: Path) -> list[dict[str, tuple[f
                 if b:
                     current["TrimBox"] = b
         return pages
+
+    # Bei reinem ASCII-Pfad direkt lesen (spart bei großen 200+ MB PDFs eine komplette Temp-Kopie)
+    if _is_safe_ps_ascii_path(src_p):
+        return _run_query(src_p, src_p.parent)
+
+    with tempfile.TemporaryDirectory(prefix="smpy_qbox_") as td:
+        tmp_dir = Path(td)
+        tmp_pdf = tmp_dir / "q.pdf"
+        shutil.copy2(src_p, tmp_pdf)
+        return _run_query(tmp_pdf, tmp_dir)
 
 
 def inspect_pdf_preflight(
@@ -1003,6 +1210,19 @@ def default_pdfx_output_path(src_pdf: Path, standard_key: str) -> Path:
     return src_pdf.with_name(f"{stem}{suffix}.pdf")
 
 
+def _format_abort_error(abort_reason: str, last_page: int, total_pages: int) -> str:
+    page_hint = (
+        f" (zuletzt bei Seite {last_page} von {total_pages})"
+        if last_page > 0 and total_pages > 0
+        else (f" (zuletzt bei Seite {last_page})" if last_page > 0 else "")
+    )
+    if abort_reason == "cancelled":
+        return f"Ghostscript-Verarbeitung wurde abgebrochen{page_hint}."
+    if abort_reason == "stall_timeout":
+        return f"Ghostscript hat 5 Min. lang keinen Fortschritt mehr gemeldet{page_hint}."
+    return f"Ghostscript hat das Gesamt-Zeitlimit (15 Min.) überschritten{page_hint}."
+
+
 def convert_pdf_to_pdfx(
     src_pdf: Path,
     dst_pdf: Path,
@@ -1010,11 +1230,13 @@ def convert_pdf_to_pdfx(
     gs_exe: Path,
     *,
     title: str = "",
+    on_progress: Callable[[int, int, str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> ConversionResult:
     """
     Konvertiert eine beliebige Quell-PDF über externes Ghostscript in eine druckfertige
-    PDF/X-Datei (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 oder PDF/X-4).
-    Arbeitet strikt in einem ASCII-Temporärverzeichnis mit --permit-file-read.
+    PDF/X-Datei (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 oder PDF/X-4) oder kompakte E-Book-PDF.
+    Arbeitet strikt in einem ASCII-Temporärverzeichnis mit --permit-file-read und Live-Fortschritt.
     """
     src = Path(src_pdf)
     dst = Path(dst_pdf)
@@ -1029,10 +1251,18 @@ def convert_pdf_to_pdfx(
     std_meta = PDFX_STANDARDS[standard_key]
     is_ebook = standard_key == "ebook_email"
 
+    def _report(cur: int, tot: int, msg: str) -> None:
+        if callable(on_progress):
+            try:
+                on_progress(cur, tot, msg)
+            except Exception:
+                pass
+
     if is_ebook:
         image_dpi = max(72, min(600, int(cfg.get("image_dpi", 150) or 150)))
         mono_dpi = max(150, min(1200, int(cfg.get("mono_dpi", 300) or 300)))
         source_size_kb = src.stat().st_size / 1024.0
+        _report(0, 0, "Bereite Quell-PDF für Ghostscript (E-Book / E-Mail) vor…")
         with tempfile.TemporaryDirectory(prefix="smpy_ebook_") as td:
             tmp_dir = Path(td)
             tmp_in = tmp_dir / "input.pdf"
@@ -1041,7 +1271,6 @@ def convert_pdf_to_pdfx(
 
             cmd = [
                 str(gs_exe),
-                "-q",
                 "-dBATCH",
                 "-dNOPAUSE",
                 "-sDEVICE=pdfwrite",
@@ -1050,14 +1279,18 @@ def convert_pdf_to_pdfx(
                 "-dEmbedAllFonts=true",
                 "-dSubsetFonts=true",
                 "-dCompressFonts=true",
-                "-dDetectDuplicateImages=true",
+                "-dDetectDuplicateImages=false",
                 "-dAutoRotatePages=/None",
+                "-dAutoFilterColorImages=false",
+                "-dColorImageFilter=/DCTEncode",
+                "-dAutoFilterGrayImages=false",
+                "-dGrayImageFilter=/DCTEncode",
                 "-dDownsampleColorImages=true",
                 f"-dColorImageResolution={image_dpi}",
-                "-dColorImageDownsampleType=/Bicubic",
+                "-dColorImageDownsampleType=/Average",
                 "-dDownsampleGrayImages=true",
                 f"-dGrayImageResolution={image_dpi}",
-                "-dGrayImageDownsampleType=/Bicubic",
+                "-dGrayImageDownsampleType=/Average",
                 "-dDownsampleMonoImages=true",
                 f"-dMonoImageResolution={mono_dpi}",
                 "-dMonoImageDownsampleType=/Subsample",
@@ -1066,29 +1299,32 @@ def convert_pdf_to_pdfx(
             ]
 
             try:
-                res = subprocess.run(
+                rc, log_text, abort_reason, last_page, total_pages = _run_ghostscript_monitored(
                     cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=300,
-                    **_no_window_kwargs(),
+                    on_progress=on_progress,
+                    cancel_event=cancel_event,
                 )
-            except subprocess.TimeoutExpired:
-                return ConversionResult(ok=False, error_message="Ghostscript hat das Zeitlimit (5 Min.) überschritten.")
             except Exception as exc:
                 return ConversionResult(ok=False, error_message=f"Ghostscript konnte nicht gestartet werden:\n{exc}")
 
-            log_text = "\n".join(part for part in ((res.stdout or "").strip(), (res.stderr or "").strip()) if part)
-            if res.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size < 100:
+            if abort_reason:
+                return ConversionResult(
+                    ok=False,
+                    log_text=log_text,
+                    error_message=_format_abort_error(abort_reason, last_page, total_pages),
+                )
+
+            if rc != 0 or not tmp_out.is_file() or tmp_out.stat().st_size < 100:
                 return ConversionResult(
                     ok=False,
                     log_text=log_text,
                     error_message=(
-                        f"Ghostscript-Komprimierung fehlgeschlagen (Exit-Code {res.returncode}).\n"
+                        f"Ghostscript-Komprimierung fehlgeschlagen (Exit-Code {rc}).\n"
                         f"{log_text[:600]}"
                     ).strip(),
                 )
 
+            _report(total_pages, total_pages, "Speichere fertige E-Book-PDF…")
             dst.parent.mkdir(parents=True, exist_ok=True)
             tmp_stage = dst.with_name(f".{dst.name}.tmp")
             try:
@@ -1101,6 +1337,7 @@ def convert_pdf_to_pdfx(
                     except OSError:
                         pass
 
+        _report(0, 0, "Prüfe Ergebnis-PDF (Preflight)…")
         report = inspect_pdf_preflight(
             dst,
             gs_exe=gs_exe,
@@ -1126,25 +1363,7 @@ def convert_pdf_to_pdfx(
     cond_id = str(cfg.get("output_condition_id") or "FOGRA39").strip() or "FOGRA39"
     cond_desc = str(cfg.get("output_condition_desc") or "ISO Coated v2 300% (ECI)").strip()
 
-    try:
-        src_pages = query_pdf_page_boxes(src, gs_exe)
-    except Exception as exc:
-        return ConversionResult(ok=False, error_message=f"Seitenformat der Quell-PDF konnte nicht gelesen werden:\n{exc}")
-
-    if not src_pages or "MediaBox" not in src_pages[0]:
-        return ConversionResult(ok=False, error_message="Die Quell-PDF enthält keine lesbaren Seiten.")
-
-    mb0 = src_pages[0]["MediaBox"]
-    page_w_pt = abs(mb0[2] - mb0[0])
-    page_h_pt = abs(mb0[3] - mb0[1])
-    box_spec = compute_pdfx_boxes(
-        page_w_pt=page_w_pt,
-        page_h_pt=page_h_pt,
-        bleed_mm=bleed_mm,
-        bleed_mode=bleed_mode,
-        crop_marks=crop_marks,
-    )
-
+    _report(0, 0, f"Bereite Quell-PDF für {std_meta['gts_version']} vor…")
     with tempfile.TemporaryDirectory(prefix="smpy_pdfx_") as td:
         tmp_dir = Path(td)
         tmp_in = tmp_dir / "input.pdf"
@@ -1152,6 +1371,29 @@ def convert_pdf_to_pdfx(
         tmp_icc = tmp_dir / "profile.icc"
         shutil.copy2(src, tmp_in)
         shutil.copy2(icc_path, tmp_icc)
+
+        if cancel_event is not None and cancel_event.is_set():
+            return ConversionResult(ok=False, error_message="Ghostscript-Verarbeitung wurde abgebrochen.")
+
+        _report(0, 0, "Lese Seitenformat der Quell-PDF…")
+        try:
+            src_pages = query_pdf_page_boxes(tmp_in, gs_exe)
+        except Exception as exc:
+            return ConversionResult(ok=False, error_message=f"Seitenformat der Quell-PDF konnte nicht gelesen werden:\n{exc}")
+
+        if not src_pages or "MediaBox" not in src_pages[0]:
+            return ConversionResult(ok=False, error_message="Die Quell-PDF enthält keine lesbaren Seiten.")
+
+        mb0 = src_pages[0]["MediaBox"]
+        page_w_pt = abs(mb0[2] - mb0[0])
+        page_h_pt = abs(mb0[3] - mb0[1])
+        box_spec = compute_pdfx_boxes(
+            page_w_pt=page_w_pt,
+            page_h_pt=page_h_pt,
+            bleed_mm=bleed_mm,
+            bleed_mode=bleed_mode,
+            crop_marks=crop_marks,
+        )
 
         def_ps = tmp_dir / "pdfx_def.ps"
         def_ps.write_text(
@@ -1170,7 +1412,6 @@ def convert_pdf_to_pdfx(
 
         cmd = [
             str(gs_exe),
-            "-q",
             "-dBATCH",
             "-dNOPAUSE",
             "-sDEVICE=pdfwrite",
@@ -1208,6 +1449,7 @@ def convert_pdf_to_pdfx(
                 "-dEmbedAllFonts=true",
                 "-dSubsetFonts=true",
                 "-dCompressFonts=true",
+                "-dDetectDuplicateImages=false",
                 "-dAutoRotatePages=/None",
                 "-dBlackPtComp=1",
                 "-dPreserveOverprintSettings=true",
@@ -1233,29 +1475,32 @@ def convert_pdf_to_pdfx(
         )
 
         try:
-            res = subprocess.run(
+            rc, log_text, abort_reason, last_page, total_pages = _run_ghostscript_monitored(
                 cmd,
-                capture_output=True,
-                text=True,
-                timeout=300,
-                **_no_window_kwargs(),
+                on_progress=on_progress,
+                cancel_event=cancel_event,
             )
-        except subprocess.TimeoutExpired:
-            return ConversionResult(ok=False, error_message="Ghostscript hat das Zeitlimit (5 Min.) überschritten.")
         except Exception as exc:
             return ConversionResult(ok=False, error_message=f"Ghostscript konnte nicht gestartet werden:\n{exc}")
 
-        log_text = "\n".join(part for part in ((res.stdout or "").strip(), (res.stderr or "").strip()) if part)
-        if res.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size < 100:
+        if abort_reason:
+            return ConversionResult(
+                ok=False,
+                log_text=log_text,
+                error_message=_format_abort_error(abort_reason, last_page, total_pages),
+            )
+
+        if rc != 0 or not tmp_out.is_file() or tmp_out.stat().st_size < 100:
             return ConversionResult(
                 ok=False,
                 log_text=log_text,
                 error_message=(
-                    f"Ghostscript-Konvertierung fehlgeschlagen (Exit-Code {res.returncode}).\n"
+                    f"Ghostscript-Konvertierung fehlgeschlagen (Exit-Code {rc}).\n"
                     f"{log_text[:600]}"
                 ).strip(),
             )
 
+        _report(total_pages, total_pages, "Speichere fertige Druck-PDF…")
         dst.parent.mkdir(parents=True, exist_ok=True)
         # Atomares Schreiben ans Ziel (auch wenn src == dst)
         tmp_stage = dst.with_name(f".{dst.name}.tmp")
@@ -1269,6 +1514,7 @@ def convert_pdf_to_pdfx(
                 except OSError:
                     pass
 
+    _report(0, 0, "Prüfe Ergebnis-PDF (Preflight)…")
     report = inspect_pdf_preflight(dst, gs_exe=gs_exe)
     if icc_path.name.lower() == "default_cmyk.icc":
         report.warnings.append(
@@ -1286,6 +1532,7 @@ def convert_pdf_to_pdfx(
 # ---------------------------------------------------------------------------
 class _PrepressWorker(QThread):
     finishedResult = Signal(object)
+    progressChanged = Signal(int, int, str)
 
     def __init__(self, src_pdf: Path, dst_pdf: Path, cfg: dict[str, Any], gs_exe: Path, title: str = ""):
         super().__init__()
@@ -1294,9 +1541,22 @@ class _PrepressWorker(QThread):
         self._cfg = dict(cfg)
         self._gs = gs_exe
         self._title = title
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
+        terminate_all_ghostscript()
 
     def run(self) -> None:
-        res = convert_pdf_to_pdfx(self._src, self._dst, self._cfg, self._gs, title=self._title)
+        res = convert_pdf_to_pdfx(
+            self._src,
+            self._dst,
+            self._cfg,
+            self._gs,
+            title=self._title,
+            on_progress=lambda cur, tot, msg: self.progressChanged.emit(cur, tot, msg),
+            cancel_event=self._cancel_event,
+        )
         self.finishedResult.emit(res)
 
 
@@ -1548,9 +1808,13 @@ class PrepressDialog(QDialog):
         self.btn_convert = QPushButton("Jetzt nach PDF/X konvertieren")
         self.btn_convert.setDefault(True)
         self.btn_convert.clicked.connect(self._start_conversion)
+        self.btn_cancel = QPushButton("Abbrechen")
+        self.btn_cancel.hide()
+        self.btn_cancel.clicked.connect(self._cancel_conversion)
         btn_close = QPushButton("Schließen")
         btn_close.clicked.connect(self.close)
         btn_row.addWidget(self.btn_convert)
+        btn_row.addWidget(self.btn_cancel)
         btn_row.addWidget(btn_close)
         outer.addLayout(btn_row)
 
@@ -1871,8 +2135,11 @@ class PrepressDialog(QDialog):
             return
         self.ctx.save_config(cfg)
 
+        self.progress_bar.setRange(0, 0)
         self.progress_bar.show()
         self.btn_convert.setEnabled(False)
+        self.btn_cancel.show()
+        self.btn_cancel.setEnabled(True)
         self.preflight_edit.setPlainText(
             "Ghostscript erzeugt kompakte E-Book-PDF… bitte kurz warten."
             if is_ebook
@@ -1881,11 +2148,28 @@ class PrepressDialog(QDialog):
 
         title = getattr(self.ctx.project, "title", "") if self.ctx.project else Path(src_str).stem
         self._worker = _PrepressWorker(Path(src_str), Path(dst_str), cfg, self._gs_exe, title=title)
+        self._worker.progressChanged.connect(self._on_conversion_progress)
         self._worker.finishedResult.connect(self._on_conversion_done)
         self._worker.start()
 
+    def _cancel_conversion(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self.btn_cancel.setEnabled(False)
+            self.preflight_edit.setPlainText("Breche Ghostscript ab…")
+            self._worker.cancel()
+
+    def _on_conversion_progress(self, cur: int, tot: int, msg: str) -> None:
+        if tot > 0:
+            self.progress_bar.setRange(0, tot)
+            self.progress_bar.setValue(min(cur, tot))
+        else:
+            self.progress_bar.setRange(0, 0)
+        if msg:
+            self.preflight_edit.setPlainText(msg)
+
     def _on_conversion_done(self, result: ConversionResult) -> None:
         self.progress_bar.hide()
+        self.btn_cancel.hide()
         self._update_mode_controls()
         self._last_log = result.log_text or ""
         self.btn_show_log.setEnabled(bool(self._last_log))
@@ -1966,7 +2250,8 @@ class PrepressDialog(QDialog):
 
     def closeEvent(self, event) -> None:
         if self._worker is not None and self._worker.isRunning():
-            self._worker.wait(500)
+            self._worker.cancel()
+            self._worker.wait(2500)
         super().closeEvent(event)
 
 
@@ -2023,6 +2308,7 @@ def register(ctx) -> None:
                 state["dialog"] = None
 
     def _on_unload() -> None:
+        terminate_all_ghostscript()
         dlg = state.get("dialog")
         if dlg is not None:
             try:
@@ -2086,19 +2372,28 @@ def register(ctx) -> None:
                     f"über Ghostscript ({icc_name})."
                 )
 
+        enabled_state: list[bool] = [bool(cfg.get("export_hook_enabled", False))]
+
         def _on_toggled(checked: bool) -> None:
+            enabled_state[0] = bool(checked)
             c = _load_effective_cfg()
             c["export_hook_enabled"] = bool(checked)
             ctx.save_config(c)
 
+        config_conn: list[Any] = [None]
+
+        def _disconnect_config_signal(*_args: Any) -> None:
+            conn = config_conn[0]
+            if conn is not None:
+                QObject.disconnect(conn)
+                config_conn[0] = None
+
         def _open_from_export() -> None:
             dlg = _open_dialog(export_dlg if isinstance(export_dlg, QWidget) else None)
-            try:
-                dlg.configSaved.disconnect(_refresh_row_status)
-            except Exception:
-                pass
-            dlg.configSaved.connect(_refresh_row_status)
+            _disconnect_config_signal()
+            config_conn[0] = dlg.configSaved.connect(_refresh_row_status)
 
+        row_w.destroyed.connect(_disconnect_config_signal)
         chk.toggled.connect(_on_toggled)
         btn_cfg.clicked.connect(_open_from_export)
         _refresh_row_status()
@@ -2118,8 +2413,15 @@ def register(ctx) -> None:
             if bleed_v > 0.0 and bool(c.get("typst_bleed", True)):
                 extra["bleed_mm"] = f"{bleed_v:g}"
 
-        def _post_export(result_path: Path, fmt_key: str, options: Any) -> tuple[Path | None, str] | None:
-            if not chk.isChecked():
+        def _post_export(
+            result_path: Path,
+            fmt_key: str,
+            options: Any,
+            *,
+            on_progress: Callable[[int, int, str], None] | None = None,
+            cancel_event: threading.Event | None = None,
+        ) -> tuple[Path | None, str] | None:
+            if not enabled_state[0]:
                 return None
             if fmt_key not in ("pdf_book", "pdf_letter"):
                 return None
@@ -2155,6 +2457,8 @@ def register(ctx) -> None:
                 eff_cfg,
                 gs,
                 title=str(getattr(options, "title", "") or result_path.stem),
+                on_progress=on_progress,
+                cancel_event=cancel_event,
             )
             if not res.ok:
                 raise RuntimeError(res.error_message or "Ghostscript-Konvertierung fehlgeschlagen.")
@@ -2173,6 +2477,7 @@ def register(ctx) -> None:
         return {
             "label": "Druckvorstufe:",
             "widget": row_w,
+            "is_active": lambda: bool(enabled_state[0]),
             "on_format_changed": lambda _fmt: _refresh_row_status(),
             "apply_to_options": _apply_to_options,
             "post_export": _post_export,

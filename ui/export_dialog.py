@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import inspect
 import json
+import threading
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -22,6 +24,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
+    QProgressDialog,
     QPushButton,
     QRadioButton,
     QScrollArea,
@@ -327,6 +330,7 @@ class ExportDialog(QDialog):
                         "formats": tuple(meta.get("formats") or ()),
                         "label_widget": lbl_widget,
                         "widget": widget,
+                        "is_active": built.get("is_active"),
                         "on_format_changed": built.get("on_format_changed"),
                         "apply_to_options": built.get("apply_to_options"),
                         "post_export": built.get("post_export"),
@@ -1851,28 +1855,22 @@ class ExportDialog(QDialog):
             self._handle_export_error(exc)
             return
 
-        # Optionale Plugin-Nachbearbeitung (z. B. Druckvorstufe PDF/X)
+        # Optionale Plugin-Nachbearbeitung (z. B. Druckvorstufe PDF/X / E-Book) im Hintergrund
         final_open_path = result_path
         extra_notes: list[str] = []
         post_warnings: list[str] = []
-        for hook in active_hooks:
-            post_fn = hook.get("post_export")
-            if not callable(post_fn):
-                continue
-            try:
-                post_res = post_fn(result_path, fmt_key, options)
-                if isinstance(post_res, tuple) and len(post_res) >= 2:
-                    new_path, note = post_res[0], post_res[1]
-                    if isinstance(new_path, Path) and new_path.exists():
-                        final_open_path = new_path
-                    if note:
-                        extra_notes.append(str(note))
-                elif isinstance(post_res, Path) and post_res.exists():
-                    final_open_path = post_res
-            except Exception as exc:
-                post_warnings.append(str(exc))
-
-        self.unsetCursor()
+        post_hooks = [
+            h for h in active_hooks
+            if callable(h.get("post_export"))
+            and (not callable(h.get("is_active")) or bool(h["is_active"]()))
+        ]
+        if post_hooks:
+            self.unsetCursor()
+            final_open_path, extra_notes, post_warnings = self._run_post_export_hooks(
+                post_hooks, result_path, fmt_key, options
+            )
+        else:
+            self.unsetCursor()
 
         if self.chk_open_after.isChecked():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(final_open_path.resolve())))
@@ -1887,6 +1885,111 @@ class ExportDialog(QDialog):
             )
         QMessageBox.information(self, "Export erfolgreich", "\n\n".join(msg_lines))
         self.accept()
+
+    def _run_post_export_hooks(
+        self,
+        post_hooks: list[dict[str, Any]],
+        result_path: Path,
+        fmt_key: str,
+        options: ExportOptions,
+    ) -> tuple[Path, list[str], list[str]]:
+        """Führt Export-Nachbearbeitungen im Hintergrund mit Fortschrittsdialog und Abbrechen aus."""
+        cancel_event = threading.Event()
+        outcome: dict[str, Any] = {
+            "final_path": result_path,
+            "notes": [],
+            "warnings": [],
+        }
+
+        class _PostExportWorker(QThread):
+            progressChanged = Signal(int, int, str)
+            finishedAll = Signal(object, list, list)
+
+            def run(self) -> None:
+                final_p = result_path
+                notes: list[str] = []
+                warnings_list: list[str] = []
+
+                def _emit_prog(cur: int, tot: int, msg: str) -> None:
+                    self.progressChanged.emit(int(cur), int(tot), str(msg or ""))
+
+                for hook in post_hooks:
+                    if cancel_event.is_set():
+                        warnings_list.append("Nachbearbeitung abgebrochen.")
+                        break
+                    post_fn = hook.get("post_export")
+                    if not callable(post_fn):
+                        continue
+                    try:
+                        kwargs: dict[str, Any] = {}
+                        try:
+                            sig = inspect.signature(post_fn)
+                            has_varkw = any(
+                                p.kind == inspect.Parameter.VAR_KEYWORD
+                                for p in sig.parameters.values()
+                            )
+                            if has_varkw or "on_progress" in sig.parameters:
+                                kwargs["on_progress"] = _emit_prog
+                            if has_varkw or "cancel_event" in sig.parameters:
+                                kwargs["cancel_event"] = cancel_event
+                        except (TypeError, ValueError):
+                            pass
+
+                        post_res = post_fn(result_path, fmt_key, options, **kwargs)
+                        if isinstance(post_res, tuple) and len(post_res) >= 2:
+                            new_path, note = post_res[0], post_res[1]
+                            if isinstance(new_path, Path) and new_path.exists():
+                                final_p = new_path
+                            if note:
+                                notes.append(str(note))
+                        elif isinstance(post_res, Path) and post_res.exists():
+                            final_p = post_res
+                    except Exception as exc:
+                        warnings_list.append(str(exc))
+
+                self.finishedAll.emit(final_p, notes, warnings_list)
+
+        prog = QProgressDialog("Nachbearbeitung läuft…", "Abbrechen", 0, 0, self)
+        prog.setWindowTitle("Export-Nachbearbeitung")
+        prog.setWindowModality(Qt.WindowModality.WindowModal)
+        prog.setMinimumDuration(0)
+        prog.setAutoClose(False)
+        prog.setAutoReset(False)
+        prog.setMinimumWidth(420)
+
+        worker = _PostExportWorker(self)
+
+        def _on_progress(cur: int, tot: int, msg: str) -> None:
+            if tot > 0:
+                prog.setMaximum(tot)
+                prog.setValue(min(cur, tot))
+            else:
+                prog.setMaximum(0)
+            if msg:
+                prog.setLabelText(msg)
+
+        def _on_cancel() -> None:
+            cancel_event.set()
+            prog.setLabelText("Breche Nachbearbeitung ab…")
+
+        def _on_done(final_p: Path, notes: list[str], warnings_list: list[str]) -> None:
+            outcome["final_path"] = final_p
+            outcome["notes"] = notes
+            outcome["warnings"] = warnings_list
+            prog.accept()
+
+        worker.progressChanged.connect(_on_progress)
+        worker.finishedAll.connect(_on_done)
+        prog.canceled.connect(_on_cancel)
+
+        QTimer.singleShot(0, worker.start)
+        prog.exec()
+
+        if worker.isRunning():
+            cancel_event.set()
+            worker.wait(5000)
+
+        return outcome["final_path"], outcome["notes"], outcome["warnings"]
 
     def _handle_export_error(self, exc: ExportError) -> None:
         """Zeigt Exportfehler verständlich an und bietet bei Typst-Fehlern einen Sprung ins Dokument."""
