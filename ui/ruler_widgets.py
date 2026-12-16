@@ -138,6 +138,34 @@ def _style_palette(style: str, theme: Any) -> dict[str, QColor | bool]:
             "btn_fg_active": QColor("#1D1206"),
         }
 
+    if st == "christmas":
+        return {
+            "bar_top": QColor("#244E36"),
+            "bar_bot": QColor("#122B1D"),
+            "bar_alpha": 240,
+            "flash_top": QColor("#8F1F27"),
+            "flash_bot": QColor("#581218"),
+            "border_top": QColor("#E6C36B"),   # polierte Goldkante
+            "border_bot": QColor("#6E521C"),
+            "tick": QColor("#F3DBA0"),
+            "fork_fill": QColor("#8E1C24"),
+            "fork_border": QColor("#E6C36B"),
+            "fork_accent": QColor("#FFF0B8"),
+            "warn_color": QColor("#E5443C"),
+            "warn_enabled": True,
+            "slider_fill": QColor("#D9B25A"),
+            "slider_border": QColor("#5A161B"),
+            "slider_glow": QColor("#F5D37E"),
+            # End-Knöpfe (glänzende rubinrote Christbaumkugel- / Siegelwachs-Bubbeln mit Goldfassung)
+            "btn_bg": QColor("#961A24"),
+            "btn_bg_hover": QColor("#B82530"),
+            "btn_bg_active": QColor("#F0CD78"),
+            "btn_border": QColor("#E4BE66"),
+            "btn_border_active": QColor("#FFF5CF"),
+            "btn_fg": QColor("#FFF7E2"),
+            "btn_fg_active": QColor("#291308"),
+        }
+
     if st == "hud":
         return {
             "bar_top": QColor("#0F2A3E"),
@@ -352,6 +380,20 @@ def draw_themed_ruler(
             painter.setPen(QPen(rivet_col, 0.9))
             painter.setBrush(QBrush(rivet_hi))
             painter.drawEllipse(QPointF(rx, y_top + ruler_h * 0.5), 2.1, 2.1)
+    elif style == "christmas":
+        # Festliche Goldleiste oben & unten + winzige rote Beeren-Nieten in Goldfassung links/rechts
+        gold_edge = QColor(pal["border_top"])  # type: ignore[arg-type]
+        gold_edge.setAlpha(int(235 * alpha))
+        painter.fillRect(QRectF(bar_left + 1.5, y_top + 0.5, bar_w - 3.0, 2.0), gold_edge)
+        gold_low = QColor(pal["border_top"])  # type: ignore[arg-type]
+        gold_low.setAlpha(int(110 * alpha))
+        painter.fillRect(QRectF(bar_left + 3.0, y_top + ruler_h - 2.0, bar_w - 6.0, 1.0), gold_low)
+        berry_pen = QPen(QColor(236, 202, 114, int(230 * alpha)), 0.9)
+        berry_fill = QColor(178, 30, 42, int(240 * alpha))
+        for rx in (bar_left + 7.5, bar_left + bar_w - 7.5):
+            painter.setPen(berry_pen)
+            painter.setBrush(QBrush(berry_fill))
+            painter.drawEllipse(QPointF(rx, y_top + ruler_h * 0.5), 2.2, 2.2)
     elif style == "hud":
         # Feine HUD-Eckklammern
         hud_c = QColor(pal["border_top"])  # type: ignore[arg-type]
@@ -801,7 +843,7 @@ class RulerEndCapWidget(QWidget):
             painter.drawPath(hp)
         else:
             painter.setBrush(QBrush(grad))
-            painter.setPen(QPen(b_top if style in ("hud", "wood_brass") else b_bot, 1.15))
+            painter.setPen(QPen(b_top if style in ("hud", "wood_brass", "christmas") else b_bot, 1.15))
             painter.drawPath(hp)
 
         # 4. Stilspezifischer Oberflächen-Glanz
@@ -813,6 +855,16 @@ class RulerEndCapWidget(QWidget):
             brass_hi = QColor(pal["border_top"])  # type: ignore[arg-type]
             brass_hi.setAlpha(190)
             painter.fillRect(QRectF(box.left(), box.top(), box.width(), 2.0), brass_hi)
+        elif style == "christmas":
+            # Edle goldene Doppel-Zierlinie & festlicher Samt-Glanz
+            gold_hi = QColor(pal["border_top"])  # type: ignore[arg-type]
+            gold_hi.setAlpha(210)
+            painter.fillRect(QRectF(box.left(), box.top(), box.width(), 2.0), gold_hi)
+            painter.fillRect(QRectF(box.left(), box.bottom() - 1.6, box.width(), 1.6), QColor(230, 195, 107, 115))
+            pin_x = box.left() + 3.8 if self.side == "left" else box.right() - 3.8
+            painter.setPen(QPen(QColor(238, 206, 122, 220), 0.8))
+            painter.setBrush(QColor(180, 32, 42, 235))
+            painter.drawEllipse(QPointF(pin_x, box.center().y()), 1.6, 1.6)
         elif style == "brass":
             painter.fillRect(QRectF(box.left(), box.top() + 1.0, box.width(), 2.0), QColor(255, 240, 195, 78))
             rivet_x = box.left() + 3.5 if self.side == "left" else box.right() - 3.5
@@ -887,6 +939,48 @@ class RulerEndCapWidget(QWidget):
             painter.setBrush(QBrush(inlay_grad))
             painter.setPen(QPen(ring_col, 0.9))
             painter.drawEllipse(inlay_rect)
+        elif style == "christmas":
+            # Festliche Christbaumkugel- / Siegelwachs-Bubbel mit Goldfassung & Glasglanz
+            # 1. Äußere Goldfassung
+            gold_grad = QLinearGradient(inner_rect.topLeft(), inner_rect.bottomRight())
+            gold_grad.setColorAt(0.0, QColor("#F8DF98"))
+            gold_grad.setColorAt(0.5, QColor("#CFA348"))
+            gold_grad.setColorAt(1.0, QColor("#7D5B1C"))
+            painter.setBrush(QBrush(gold_grad))
+            painter.setPen(QPen(QColor("#5C4112") if not is_active else QColor("#FFF4C8"), 1.0))
+            painter.drawEllipse(inner_rect)
+
+            # 2. Innerer rubinroter / goldener Glaskugel-Körper
+            bauble_rect = inner_rect.adjusted(2.0, 2.0, -2.0, -2.0)
+            bauble_grad = QRadialGradient(
+                bauble_rect.center() - QPointF(2.8, 3.2),
+                bauble_rect.width() * 0.78,
+            )
+            bauble_grad.setColorAt(0.0, bg.lighter(145))
+            bauble_grad.setColorAt(0.45, bg)
+            bauble_grad.setColorAt(1.0, bg.darker(145))
+            painter.setBrush(QBrush(bauble_grad))
+            painter.setPen(QPen(QColor("#F4D88A") if not is_active else QColor("#8A1B24"), 0.85))
+            painter.drawEllipse(bauble_rect)
+
+            # 3. Glanzlicht oben links (typischer Glaskugel-Reflex)
+            spec_rect = QRectF(
+                bauble_rect.left() + bauble_rect.width() * 0.18,
+                bauble_rect.top() + bauble_rect.height() * 0.12,
+                bauble_rect.width() * 0.36,
+                bauble_rect.height() * 0.22,
+            )
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(255, 252, 240, 125 if not is_active else 155))
+            painter.drawEllipse(spec_rect)
+
+            # 4. Warmes Gold-Leuchten bei Hover oder Aktiv-Status
+            if is_hover or is_active:
+                glow = QColor("#FFE394" if is_active else "#F0C86E")
+                glow.setAlpha(115 if is_active else 75)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(glow, 2.4))
+                painter.drawEllipse(rect.adjusted(0.4, 0.4, -0.4, -0.4))
         else:
             painter.setBrush(QBrush(grad))
             painter.setPen(QPen(border, pen_w))
@@ -900,17 +994,17 @@ class RulerEndCapWidget(QWidget):
             painter.setPen(QPen(glow, 3.0))
             painter.drawEllipse(rect.adjusted(0.5, 0.5, -0.5, -0.5))
 
-        # Beschriftung (bei Steampunk-Messing mit feinem Gravur-Schatten für maximale Schärfe)
+        # Beschriftung (bei Steampunk-Messing & Weihnachten mit feinem Gravur-Schatten für maximale Schärfe)
         fg = QColor(pal["btn_fg_active"] if is_active else pal["btn_fg"])  # type: ignore[arg-type]
         font_size = 8 if len(action.label) >= 2 else 9
-        font = QFont("Segoe UI", font_size, QFont.Weight.Bold if style == "brass" else QFont.Weight.DemiBold)
+        font = QFont("Segoe UI", font_size, QFont.Weight.Bold if style in ("brass", "christmas") else QFont.Weight.DemiBold)
         if action.action_id == "italic":
             font.setItalic(True)
         elif action.action_id == "bold":
             font.setWeight(QFont.Weight.Bold)
         painter.setFont(font)
-        if style == "brass" and not is_active:
-            painter.setPen(QColor(0, 0, 0, 170))
+        if style in ("brass", "christmas") and not is_active:
+            painter.setPen(QColor(0, 0, 0, 165))
             painter.drawText(rect.translated(0.0, 0.8), Qt.AlignmentFlag.AlignCenter, action.label)
         painter.setPen(fg)
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, action.label)

@@ -184,6 +184,50 @@ def make_daisywheel() -> None:
     save_wav("daisywheel_bell.wav", bell)
 
 
+def make_christmas() -> None:
+    """Sound für das Weihnachts-Theme: Warmes Holz-/Messing-Klacken + helles, festliches Weihnachtsglöckchen."""
+    # Warmes, angenehmes mechanisches Klacken (Holzgehäuse + Messinghebel)
+    rng = random.Random(2412)
+    n = int(RATE * 0.038)
+    raw = []
+    for i in range(n):
+        t = i / RATE
+        wood = math.sin(2 * math.pi * 210 * t) * math.exp(-t * 115)
+        brass = math.sin(2 * math.pi * 1280 * t) * math.exp(-t * 170)
+        click = rng.uniform(-1, 1) * math.exp(-t * 165)
+        raw.append(0.48 * wood + 0.28 * brass + 0.44 * click)
+    save_wav("christmas_key.wav", lowpass(raw, 0.52))
+
+    # Festliches, silberhelles Weihnachtsglöckchen (sanfter Doppel-Bim-Klang mit feinen Glocken-Obertönen)
+    n = int(RATE * 0.72)
+    bell = []
+    for i in range(n):
+        t = i / RATE
+        # Erster heller Silberglocken-Anschlag (E7 + G7 + feiner Oberton)
+        env1 = min(1.0, t / 0.004) * math.exp(-t * 6.5)
+        chime1 = (
+            0.52 * math.sin(2 * math.pi * 2637.0 * t)
+            + 0.30 * math.sin(2 * math.pi * 3136.0 * t)
+            + 0.14 * math.sin(2 * math.pi * 3951.0 * t)
+            + 0.10 * math.sin(2 * math.pi * 5274.0 * t)
+        ) * env1
+
+        # Zweiter zarter Glöckchen-Nachklang (nach 95 ms, eine kleine Terz höher schimmernd)
+        t2 = t - 0.095
+        if t2 >= 0.0:
+            env2 = min(1.0, t2 / 0.004) * math.exp(-t2 * 5.8)
+            chime2 = (
+                0.48 * math.sin(2 * math.pi * 3136.0 * t2)
+                + 0.28 * math.sin(2 * math.pi * 3951.0 * t2)
+                + 0.16 * math.sin(2 * math.pi * 4698.6 * t2)
+            ) * env2
+        else:
+            chime2 = 0.0
+
+        bell.append(0.55 * chime1 + 0.45 * chime2)
+    save_wav("christmas_bell.wav", lowpass(bell, 0.78))
+
+
 if __name__ == "__main__":
     make_buero()
     make_historiker()
@@ -191,4 +235,5 @@ if __name__ == "__main__":
     make_scifi()
     make_krimi()
     make_daisywheel()
-    print(f"Alle 12 Theme-Sounds erfolgreich erzeugt in: {OUT_DIR}")
+    make_christmas()
+    print(f"Alle 14 Theme-Sounds erfolgreich erzeugt in: {OUT_DIR}")

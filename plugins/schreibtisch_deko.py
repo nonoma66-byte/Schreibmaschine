@@ -315,28 +315,105 @@ class _DeskDecoEngine:
         rng = random.Random(int(cfg["seed"]))
         custom_pngs = _collect_custom_deco_pngs(tkey) if cfg["use_custom_pngs"] else []
 
-        # Verfügbare Seiten mit genügend Rand (>= 60 px)
+        # Verfügbare Seiten mit genügend Rand (>= 60 px) sowie freier Schreibtisch oberhalb des Blattes
         sides: list[str] = []
         if left_margin >= MIN_DECO_MARGIN_PX:
             sides.append("left")
         if right_margin >= MIN_DECO_MARGIN_PX:
             sides.append("right")
-        if not sides:
+        has_top_desk = paper_top_y >= 160.0 and vw >= 480
+        if not sides and not has_top_desk:
             return
 
         # Anzahl Requisiten nach Chaos-Stufe
         count_map = {1: 3, 2: 6, 3: 10}
         total_items = count_map.get(chaos, 3)
 
-        # Requisiten-Pool: im Steampunk-Theme haben echte fotorealistische PNG-Requisiten Vorrang
+        # Requisiten-Pool: in Steampunk & Weihnachten haben echte fotorealistische PNG-Requisiten Vorrang
+        photoreal_prop_theme = tkey in ("steampunk", "christmas")
+        if photoreal_prop_theme and custom_pngs:
+            total_items = max(total_items, len(custom_pngs))
         prop_types = (
             ["under_sheet", "coffee_ring", "under_sheet"]
-            if tkey == "steampunk"
+            if photoreal_prop_theme
             else ["under_sheet", "postit", "coffee_ring", "paperclip", "pencil_marks"]
         )
         used_y: dict[str, list[float]] = {"left": [], "right": []}
         png_deck = list(custom_pngs)
         rng.shuffle(png_deck)
+
+        # 1) Freier oberer Schreibtisch (z. B. im Schreibmaschinen-Modus oder bei schmalen Seitenrändern):
+        #    Fotorealistische Theme-Requisiten liegen organisch & natürlich verteilt auf dem Holz oberhalb des Blattes.
+        if has_top_desk and png_deck and (not sides or photoreal_prop_theme):
+            top_count = len(png_deck) if not sides else min(2, max(1, len(png_deck) // 2))
+            top_props: list[Path] = []
+            # Großen Tannenzweig bevorzugt auf den freien oberen Schreibtisch legen
+            pine_idx = next(
+                (i for i, p in enumerate(png_deck) if "tannenzweig" in p.stem.lower()),
+                -1,
+            )
+            if pine_idx >= 0 and top_count > 0:
+                top_props.append(png_deck.pop(pine_idx))
+            while len(top_props) < top_count and png_deck:
+                top_props.append(png_deck.pop(0))
+            # Zufällige Reihenfolge, damit der Zweig nicht immer an derselben Ecke klebt
+            rng.shuffle(top_props)
+
+            corner_pad = 165.0 if cfg["corner_deco"] else 48.0
+            span_left = min(float(vw) * 0.16, corner_pad)
+            span_right = max(span_left + 160.0, float(vw) - span_left)
+            usable_w = max(160.0, span_right - span_left)
+            # Volle freie Holz-Tiefe oberhalb des Blattes nutzen (organisch gestaffelt statt Perlenkette)
+            y_min_base = 82.0
+            y_max_base = max(y_min_base + 40.0, min(paper_top_y - 78.0, float(vh) * 0.56))
+
+            placed: list[tuple[float, float, float]] = []  # (cx, cy, radius)
+            for png_path in top_props:
+                is_pine = "tannenzweig" in png_path.stem.lower()
+                # Großer, üppiger Tannenzweig (bis 320 px), übrige Requisiten harmonisch 120–152 px
+                target_avail = (
+                    min(320.0, max(180.0, paper_top_y - 26.0))
+                    if is_pine
+                    else min(152.0, max(96.0, paper_top_y * 0.42))
+                )
+                radius = target_avail * 0.48
+                x_lo = max(span_left + radius * 0.65, 64.0)
+                x_hi = max(x_lo + 10.0, min(span_right - radius * 0.65, float(vw) - 64.0))
+                y_lo = max(y_min_base, radius * 0.62)
+                y_hi = max(y_lo + 16.0, min(y_max_base, paper_top_y - radius * 0.55))
+
+                best_pt = (rng.uniform(x_lo, x_hi), rng.uniform(y_lo, y_hi))
+                best_clearance = -1e9
+                for _attempt in range(28):
+                    cand_x = rng.uniform(x_lo, x_hi)
+                    cand_y = rng.uniform(y_lo, y_hi)
+                    # Abstand zu den oberen Eckbeschlägen wahren
+                    if cfg["corner_deco"] and cand_y < 145.0:
+                        if cand_x < 185.0 or cand_x > float(vw) - 185.0:
+                            continue
+                    if not placed:
+                        best_pt = (cand_x, cand_y)
+                        break
+                    min_gap = min(
+                        math.hypot(cand_x - px, cand_y - py) - (radius + pr + 18.0)
+                        for px, py, pr in placed
+                    )
+                    if min_gap >= 0.0:
+                        best_pt = (cand_x, cand_y)
+                        break
+                    if min_gap > best_clearance:
+                        best_clearance = min_gap
+                        best_pt = (cand_x, cand_y)
+
+                cx, cy = best_pt
+                placed.append((cx, cy, radius))
+                self._draw_custom_png_prop_at(painter, png_path, cx, cy, target_avail, rng)
+
+            if not sides:
+                return
+
+        if not sides:
+            return
 
         for idx in range(total_items):
             side = sides[idx % len(sides)]
@@ -352,8 +429,8 @@ class _DeskDecoEngine:
                 y = rng.uniform(y_lo, y_hi)
             used_y[side].append(y)
 
-            # Im Steampunk-Theme zuerst alle themenspezifischen PNG-Requisiten (Kompass, Lupe, Taschenuhr) zeigen
-            if png_deck and (tkey == "steampunk" or idx % 3 == 2 or (chaos >= 2 and rng.random() < 0.35)):
+            # In Steampunk & Weihnachten zuerst alle themenspezifischen PNG-Requisiten zeigen
+            if png_deck and (photoreal_prop_theme or idx % 3 == 2 or (chaos >= 2 and rng.random() < 0.35)):
                 png_path = png_deck.pop(0)
                 self._draw_custom_png_prop(
                     painter, png_path, side, margin, right_edge, y, rng
@@ -416,6 +493,44 @@ class _DeskDecoEngine:
             painter.drawPixmap(x, y, scaled)
             painter.restore()
 
+    def _draw_custom_png_prop_at(
+        self,
+        painter: QPainter,
+        path: Path,
+        cx: float,
+        cy: float,
+        avail_space: float,
+        rng: random.Random,
+    ) -> None:
+        pm = self._load_cached_pixmap(path)
+        if pm is None:
+            return
+        is_pine = "tannenzweig" in path.stem.lower()
+        max_cap = 320.0 if is_pine else 152.0
+        max_dim = int(min(max_cap, max(72.0, avail_space)))
+        scaled = pm.scaled(
+            max_dim,
+            max_dim,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        angle = rng.uniform(-34.0, 34.0) if is_pine else rng.uniform(-28.0, 28.0)
+        painter.save()
+        painter.translate(cx, cy)
+        painter.rotate(angle)
+        shadow_r = min(scaled.width(), scaled.height()) * 0.42
+        sh_grad = QRadialGradient(QPointF(4.0, 6.0), shadow_r)
+        sh_grad.setColorAt(0.0, QColor(0, 0, 0, 88))
+        sh_grad.setColorAt(0.7, QColor(0, 0, 0, 42))
+        sh_grad.setColorAt(1.0, QColor(0, 0, 0, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QBrush(sh_grad))
+        painter.drawEllipse(QPointF(4.0, 6.0), shadow_r, shadow_r)
+
+        painter.setOpacity(0.95)
+        painter.drawPixmap(int(-scaled.width() * 0.5), int(-scaled.height() * 0.5), scaled)
+        painter.restore()
+
     def _draw_custom_png_prop(
         self,
         painter: QPainter,
@@ -429,7 +544,8 @@ class _DeskDecoEngine:
         pm = self._load_cached_pixmap(path)
         if pm is None:
             return
-        max_dim = int(min(156.0, max(54.0, margin - 14.0)))
+        max_cap = 220.0 if "tannenzweig" in path.stem.lower() else 156.0
+        max_dim = int(min(max_cap, max(54.0, margin - 10.0)))
         scaled = pm.scaled(
             max_dim,
             max_dim,

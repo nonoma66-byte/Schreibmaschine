@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-5.3.0.0-blue)
+![Version](https://img.shields.io/badge/Version-5.4.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,19 +33,19 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v5.3.0.0)
+## ✨ Highlights & Funktionen (Stand v5.4.0.0)
 
 <!-- AUTO:RECENT:START -->
-### 🆕 Neu in v5.3.0.0 (2026-12-15)
-* **Formel-Werkstatt (`plugins/formel_werkstatt.py`, `assets/templates/formel_style.typ`, Spec 017):** Eigenständiger Formel-Editor (`Strg+Alt+F`) mit 5-Reiter-Baukasten (*Basis*, *Analysis & Matrix*, *Griechisch & Logik*, *Physik & Chemie*, *Eigene Vorlagen*), 100 % offline Live-Vorschau über Typst → SVG (`QSvgRenderer`, Nuitka-sicher), spezifikationskonformem Djot-Math (`` $`…` `` / `` $$`…` ``), nummerierten Gleichungen (`::: formel {#eq-...}` mit `@eq-...`-Querverweisen als `Gl. 1` und optionaler Legende), optionalem Typst-Math-Modus (inkl. automatischer LaTeX-Übersetzung beim Umschalten) sowie Kapsel-Folding und Doppelklick-Bearbeitung.
-* **Diagramm- & Mermaid-Werkstatt (`plugins/diagramme.py`, `core/mermaid_svg.py`, Spec 018):** Eingebauter **100-%-Offline-Python→SVG-Renderer** (reine Standardbibliothek, ohne `<foreignObject>` für perfekte Typst-, Qt-, HTML/ePub- und Word-Kompatibilität) für `flowchart`/`graph` (`TD`/`TB`/`BT`/`LR`/`RL` inkl. Subgraphs, Zyklen und TaxoLang-Stammbäumen), `sequenceDiagram`, `mindmap` und `timeline` in 3 Buchsatz-Stilen (*Druck/Klassisch*, *Dezent Farbig*, *Technik*), Split-Editor (`Strg+Alt+D`) mit 7 Vorlagen, sofortiger Live-SVG-Vorschau, SVG-Export nach `bilder/`, optionalem `mmdc`-Sidecar (`htmlLabels: false`), Kapsel-Folding sowie automatischem Rendering von `::: diagramm` und alleinstehenden ```` ```mermaid ````-Blöcken.
-* **Bildreihen-Layoutmodi & Djot-Bildbreiten (`plugins/bilder.py` v2.1, `assets/templates/jahrbuch_bausteine.typ`, `core/exporter.py`, Spec 016):** Vier wählbare Modi für `::: bildreihe` (*Proportional — gleiche Höhe*, *Einpassen — gleiche Spalten* mit vertikaler Ausrichtung `unten`/`mitte`/`oben`, *Zuschneiden — Kacheln* und *Feste Höhe — klassisch* als abwärtskompatibler Standard), Spaltenabstand (`abstand`), mehrzeiliges Raster (`spalten=2|3|4`), Round-Trip-Vorbefüllung beim Doppelklick, Fix für doppelte `\`-Zeilenumbrüche in Bildreihen-Unterschriften sowie automatische Normalisierung & Quotierung von Dezimal- und Prozentbreiten (`5,5cm`/`5.5cm`/`80%` → `width="5.5cm"` / `width="80%"`) in Plugins, Lua-Filter und Exporter.
-* **Jahrbuch-Inhaltsverzeichnis & Stabilität (`assets/templates/buch_jahrbuch.typ`, `build.ps1`):** Automatischer Umbruchschutz (`block(sticky: true)`) für Inhaltsverzeichnis-, Rubrik- und Autorenverzeichnis-Überschriften gegen einsame Überschriften am Seitenende, Fix für `word_zu_typst.py` (`add_command`-Signatur) und `build.ps1` (`-SkipNuitka`-Plugin-Sync & `--include-module=core.mermaid_svg`) sowie Absicherung der Hostname-Prüfung in `url_to_bib.py`.
+### 🆕 Neu in v5.4.0.0 (2026-12-16)
+* **Daten-Diagramme aus CSV, Excel & Tabellen (`core/chart_data.py`, `core/chart_svg.py`, `plugins/diagramme.py`, Spec 019):** 100-%-Offline-Python→SVG-Chart-Engine für **Säulen-**, **Balken-**, **Linien-** und **Kreis-/Donut-Diagramme** direkt aus CSV/TSV (automatisches Trennzeichen, deutsches Komma/Tausenderpunkt), `.xlsx` (reine Stdlib per `zipfile` + `xml.etree`) oder Tabellen-Blöcken im Dokument — inkl. 3 Buchsatz-Farbstilen, **7 wählbaren Schwarzweiß-Druck-Schraffuren/Rastern** (pro Balken/Slice individuell zuweisbar, versatzfreie Diagonalen, feine vertikale/horizontale Linien, Weiß & Schwarz), Live-SVG-Vorschau, `::: chart`-Kapseln mit Doppelklick-Bearbeitung und nativem Export.
+* **Offline-Diktat & Audio-Transkription (`plugins/diktat_transkription.py`, `Zusatzprogramme_installieren.cmd`, Spec 020):** 100 % lokales Diktieren und Transkribieren über externes `whisper.cpp` (`whisper-cli.exe` & warmer `whisper-server.exe`, MIT) + FFmpeg — inkl. integriertem Download-Manager für Engine & GGML-Modelle, automatischer Audio-Segmentierung für lange Dateien, Zwei-Stufen-Live-Diktat (schnelle Live-Sichtprüfung + automatischer Qualitätsdurchlauf im Hintergrund), **barrierearmem Großschrift-Overlay** mit farbigem Pegel-Indikator und Fortschrittsanzeige sowie Djot-Textmarker-Markierung (`{= UNKLAR: … =}`) für unverständliche Passagen.
+* **Weihnachts-Theme „Weihnachten / Kaminzimmer“ (`core/themes.py`, `core/settings.py`, `ui/ruler_widgets.py`, `plugins/schreibtisch_deko.py`, `generate_theme_sounds.py`):** Fotorealistisches Festtags-Theme mit warmem Mahagoni-Schreibtischbild, tiefrotem Low-Profile-Weihnachts-Chassis (transparentes PNG ohne Lineal-Überschneidung), 4 bündigen Messing-Ecken mit Tannenzweigen, themenspezifischen Schreibtisch-Requisiten (Siegelwachs, Zuckerstange, Schneeflocke, Tannenzweig), tannengrün-goldenem **Weihnachts-Lineal (`ruler_style="christmas"`)** mit glänzenden rubinroten Christbaumkugel-Bubbeln, Weihnachts-Glöckchen-Sound (`christmas_key.wav`/`christmas_bell.wav`) sowie **saisonaler Automatik** (1. Dezember bis 6. Januar automatisch `christmas`, danach `steampunk`, sofern der Nutzer kein eigenes Theme gewählt hat).
+* **Druckvorstufe: Kompakte E-Book- / E-Mail-Korrektur-PDF (`plugins/druckvorstufe.py`):** Neues Ghostscript-Preset *„Korrektur-PDF / E-Mail — E-Book-Größe“* (`-dPDFSETTINGS=/ebook`, 150 dpi RGB, ohne CMYK-ICC-Profil/Beschnitt) direkt im Druckvorstufen-Dialog und am Export-Haken — mit automatischem Größenvergleich (Original vs. komprimiert) für den schnellen Korrekturversand per E-Mail.
 <!-- AUTO:RECENT:END -->
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
-* **60-FPS-Mechanik-Overlay:** Hochrollendes Papierblatt, **interaktives Theme-Lineal** (5 Materialstile inkl. fotorealistischem Antik-Messing, Randwarner Spalte 72–80, Auswahl-Schieber & 3+3 frei belegbare End-Knöpfe), Pixmap-Caching für Chassis & Texturen sowie animierte Typenhebel (Vektor, Messing-PNG, Laser, SVG oder Typenrad via Plugin) samt optionalem 1-px-Chassis-Rückstoß und Einschlag-Mikroeffekten.
-* **Kuratierte Genre-Themes, Schreibtisch-Deko & Theme-Studio:** *Büro*, *Der Historiker*, *Fantasy / Steampunk*, *Sci-Fi*, *Krimi / Noir*, *Papier*, *Sepia* & *Nacht* – live anpassbar im integrierten **Theme-Studio** (WCAG-Kontrast-Ampel, Schriftart, Texturen, Chassis, Sound-Probehören, JSON-Import/-Export, Projekt-Theme) sowie atmosphärisch erweiterbar über **`schreibtisch_deko.py`** (4-Ecken-Rahmen, Requisiten, Kreatives Chaos).
+* **60-FPS-Mechanik-Overlay:** Hochrollendes Papierblatt, **interaktives Theme-Lineal** (6 Materialstile inkl. fotorealistischem Antik-Messing & festlichem Weihnachts-Lineal mit Rubin-Kugel-Endknöpfen, Randwarner Spalte 72–80, Auswahl-Schieber & 3+3 frei belegbare End-Knöpfe), Pixmap-Caching für Chassis & Texturen sowie animierte Typenhebel (Vektor, Messing-PNG, Laser, SVG oder Typenrad via Plugin) samt optionalem 1-px-Chassis-Rückstoß und Einschlag-Mikroeffekten.
+* **Kuratierte Genre-Themes, Schreibtisch-Deko & Theme-Studio:** *Büro*, *Der Historiker*, *Fantasy / Steampunk*, *Weihnachten / Kaminzimmer* (saisonaler Standard 1. Dez.–6. Jan.), *Sci-Fi*, *Krimi / Noir*, *Papier*, *Sepia* & *Nacht* – live anpassbar im integrierten **Theme-Studio** (WCAG-Kontrast-Ampel, Schriftart, Texturen, Chassis, Sound-Probehören, JSON-Import/-Export, Projekt-Theme) sowie atmosphärisch erweiterbar über **`schreibtisch_deko.py`** (4-Ecken-Rahmen, Requisiten, Kreatives Chaos).
 * **Papier-Satzansicht & Zeilenkomfort:** Live-Ausrichtung (`::: zentriert` / `::: rechts`), optionale Blocksatz-Vorschau inkl. Live-Silbentrennung (`\u00AD`) und intelligentes Zeilenverbinden mit De-Hyphenation (`Strg+J`).
 * **Live-Soundwechsel & Fokus:** Optionaler Tippsound und Wagenrücklauf-Klingel (über `QtMultimedia`; eigene Theme-Sounds via `generate_theme_sounds.py`), Fokus-Modus (`F8`), Schreibmaschinen-Modus (`F9`), globaler Ruhe-Schalter *Atmosphäre-Effekte*, ausblendbare Leisten (`F11` / `Strg+M`), Befehlspalette (`Strg+P`) und `F1`-Syntaxhilfe.
 
@@ -63,7 +63,7 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Lektorats-Panel:** Verwaltung von unsichtbaren Notizen (`{% Kommentar %}`), Einfügungen (`{+neu+}`) und Streichungen (`{-alt-}`) mit direktem Annehmen/Verwerfen sowie Web-Nachschlagen (Duden, Wiktionary, Wikipedia).
 
 ### 🖨️ Professioneller Export & Import (Pandoc, Typst & Fach-Import)
-* **Buch- & Dokument-Export mit Druckvorstufe & klugen Dateinamen:** Buch-PDF (Typst), **PDF/X-3 / PDF/X-1a / PDF/X-4 Druckvorstufe** (über Ghostscript-Sidecar mit CMYK-ICC-Profilen, RGB→CMYK-Bildwandlung, Beschnittzugabe & Preflight), **DOCX (Microsoft Word)**, ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown — mit zweistufigen Vorgaben (`settings.json`/`projekt.yaml`), automatischem Kapitel-Dateinamen (`<Projekt>_<Kapitel>.pdf`), Typst-zu-HTML-Brücke sowie Offline-Caching von Online-Bildern.
+* **Buch- & Dokument-Export mit Druckvorstufe, E-Book-PDF & klugen Dateinamen:** Buch-PDF (Typst), **PDF/X-3 / PDF/X-1a / PDF/X-4 Druckvorstufe** sowie kompakte **E-Book- / E-Mail-Korrektur-PDF** (`-dPDFSETTINGS=/ebook`, 150 dpi RGB) über Ghostscript-Sidecar mit CMYK-ICC-Profilen, RGB→CMYK-Bildwandlung, Beschnittzugabe & Preflight, **DOCX (Microsoft Word)**, ePub, HTML-Mini-CMS, ODT, LaTeX, ICML und Markdown — mit zweistufigen Vorgaben (`settings.json`/`projekt.yaml`), automatischem Kapitel-Dateinamen (`<Projekt>_<Kapitel>.pdf`), Typst-zu-HTML-Brücke sowie Offline-Caching von Online-Bildern.
 * **Zentraler Ressourcen-Downloader (SHA-256-geprüft):** Nachladen von Hunspell-Wörterbüchern (`de_DE`/`en_GB`/`fr_FR`), OpenThesaurus, CSL-Zitierstilen und ECI-ICC-Farbprofilen direkt aus dem Programm heraus (mit Prüfsummen-Verifizierung und sofortigem Live-Neuladen).
 * **Umschaltbare Papier-Lesevorschau (`F5`):** Sofortige gerenderte Buch- & Schreibmaschinen-Leseansicht (natives Rust `djot_core.render_html`), wahlweise als Reinfassung oder mit sichtbarem Lektorat, inkl. Blocksatz, Zoom, BibTeX-Kurzzitaten und Offline-Tabellen.
 * **DIN-5008-Geschäftsbrief & Word-Extraktor:** Editierbare Typst-Briefvorlagen (inkl. Benutzer-Vorlagen in `%APPDATA%\SchreibmaschinePY\templates\`), Brief-Metadaten, Absender-/Fußzeilen-Profile sowie **Word-Briefvorlagen-Extraktor** (`.dotx`/`.docx` → DIN-5008-/freies Typst-Layout inkl. Blindtext-PDF-Sichtprobe).
@@ -81,10 +81,11 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Live-Neuladen & Nuitka-Tauglichkeit:** Plugins (`.py`/`.pyc`) werden dynamisch aus `plugins/` bzw. `%APPDATA%\SchreibmaschinePY\plugins\` geladen, bei Fehlern isoliert abgefangen und ohne Neustart neu geladen.
 * **Bereits enthaltene Plugins:**
 <!-- AUTO:PLUGINS:START -->
+  * **Audio & Sprache:** `diktat_transkription.py` (v1.1) — Offline-Diktat & Transkription (whisper.cpp)
   * **Büro & Post:** `word_zu_typst.py` (v1.0.0) — Word-Briefvorlagen-Extraktor
   * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `format_pruefung.py` (v1.0) — Import-Formatprüfung & Fußnoten, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
   * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `papier_vorschau.py` (v1.0) — Papier-Lesevorschau, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
-  * **Quellen & Medien:** `bilder.py` (v2.1) — Bilder & Bildlayouts, `diagramme.py` (v1.0) — Diagramm- & Mermaid-Werkstatt
+  * **Quellen & Medien:** `bilder.py` (v2.1) — Bilder & Bildlayouts, `diagramme.py` (v2.0) — Diagramm- & Daten-Werkstatt
   * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
   * **Werkzeuge:** `druckvorstufe.py` (v1.0) — Druckvorstufe (PDF/X), `formel_werkstatt.py` (v1.0) — Formel-Werkstatt, `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
@@ -196,7 +197,7 @@ SchreibmaschinePY/
 ├── main.py                              # Einstiegspunkt, Doppelklick-Öffnen & Splash-Screen
 ├── build.ps1 / installer.iss            # Nuitka (--standalone), Inno Setup & Portable-ZIP
 ├── Zusatzprogramme_installieren.cmd     # Interaktiver winget-Helfer für Pandoc, Typst & MiKTeX
-├── generate_theme_sounds.py             # Generator für die 12 Theme-WAV-Sounds
+├── generate_theme_sounds.py             # Generator für die 14 Theme-WAV-Sounds (inkl. Weihnachten)
 ├── core/                                # Kernlogik (Projekt, Dokument, Exporter, Plugin-API v2.1, Themes, Sound, Rechtschreibung)
 ├── ui/                                  # PySide6-Oberfläche (Editor, Projektbaum, Dialoge, Highlighter)
 ├── plugins/                             # Erweiterungen (Lektorat, BibTeX, Bilder, Optik, Werkzeuge)

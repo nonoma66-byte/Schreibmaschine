@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,18 @@ DEFAULT_RULER_SLOTS: dict[str, list[str]] = {
     "left": ["bold", "italic", "heading_cycle"],
     "right": ["feinsatz.sperren", "feinsatz.kapitaelchen", "footnote"],
 }
+
+
+def get_seasonal_default_theme(today: date | None = None) -> str:
+    """
+    Liefert das automatische Standard-Theme für Neuinstallationen ohne eigene Wahl:
+      - 1. Dezember bis einschließlich 6. Januar: 'christmas'
+      - 7. Januar bis 30. November: 'steampunk'
+    """
+    d = today if today is not None else date.today()
+    if d.month == 12 or (d.month == 1 and d.day <= 6):
+        return "christmas"
+    return "steampunk"
 
 
 def normalize_ruler_slots(raw: dict[str, Any] | None) -> dict[str, list[str]]:
@@ -361,7 +374,8 @@ class AppSettings:
 
     ui_language: str = "de"
     default_project_language: str = "de"
-    theme: str = "papier"
+    theme: str = field(default_factory=get_seasonal_default_theme)
+    theme_user_selected: bool = False
     show_menubar: bool = True
     justify_preview: bool = False
     atmosphere_effects: bool = True
@@ -466,6 +480,7 @@ class AppSettings:
             "ui_language": self.ui_language,
             "default_project_language": self.default_project_language,
             "theme": self.theme,
+            "theme_user_selected": bool(self.theme_user_selected),
             "show_menubar": self.show_menubar,
             "justify_preview": self.justify_preview,
             "atmosphere_effects": self.atmosphere_effects,
@@ -484,9 +499,10 @@ class AppSettings:
         }
 
     @classmethod
-    def load(cls, path: Path | None = None) -> AppSettings:
+    def load(cls, path: Path | None = None, *, today: date | None = None) -> AppSettings:
         target = path or DEFAULT_SETTINGS_PATH
-        settings = cls()
+        seasonal_theme = get_seasonal_default_theme(today)
+        settings = cls(theme=seasonal_theme, theme_user_selected=False)
 
         # Einmalige Migration aus altem Projektordner, falls im Benutzerordner noch nichts liegt
         source = target
@@ -505,7 +521,23 @@ class AppSettings:
                     settings.default_project_language = str(
                         raw.get("default_project_language", settings.default_project_language)
                     )
-                    settings.theme = str(raw.get("theme", settings.theme))
+                    if "theme_user_selected" in raw:
+                        settings.theme_user_selected = bool(raw.get("theme_user_selected", False))
+                        if settings.theme_user_selected:
+                            raw_theme = str(raw.get("theme", "") or "").strip()
+                            settings.theme = raw_theme or seasonal_theme
+                        else:
+                            # Nutzer hat noch kein eigenes Theme gewählt -> saisonale Automatik greift
+                            settings.theme = seasonal_theme
+                    else:
+                        # Bestands-settings.json vor v5.3: gespeichertes Theme respektieren
+                        raw_theme = str(raw.get("theme", "") or "").strip()
+                        if raw_theme:
+                            settings.theme = raw_theme
+                            settings.theme_user_selected = True
+                        else:
+                            settings.theme = seasonal_theme
+                            settings.theme_user_selected = False
                     settings.show_menubar = bool(raw.get("show_menubar", settings.show_menubar))
                     settings.justify_preview = bool(
                         raw.get("justify_preview", settings.justify_preview)

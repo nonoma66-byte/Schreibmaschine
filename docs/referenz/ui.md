@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v5.3.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.4.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -19,13 +19,13 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/hover_preview.py`](#uihover-previewpy) (588 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
 - [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
 - [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
-- [`ui/main_window.py`](#uimain-windowpy) (2135 Z.)
+- [`ui/main_window.py`](#uimain-windowpy) (2139 Z.)
 - [`ui/notes_panel.py`](#uinotes-panelpy) (299 Z.)
 - [`ui/plugin_dialog.py`](#uiplugin-dialogpy) (185 Z.)
 - [`ui/project_settings_panel.py`](#uiproject-settings-panelpy) (589 Z.)
 - [`ui/project_tree.py`](#uiproject-treepy) (526 Z.)
 - [`ui/resource_downloader_dialog.py`](#uiresource-downloader-dialogpy) (532 Z.) — Theme-konformer Ressourcen-Downloader-Dialog (Spec 012 / Issue #1).
-- [`ui/ruler_widgets.py`](#uiruler-widgetspy) (1029 Z.)
+- [`ui/ruler_widgets.py`](#uiruler-widgetspy) (1123 Z.)
 - [`ui/search_dialog.py`](#uisearch-dialogpy) (783 Z.)
 - [`ui/settings_dialog.py`](#uisettings-dialogpy) (567 Z.)
 - [`ui/splash.py`](#uisplashpy) (248 Z.)
@@ -734,7 +734,7 @@ Einzelne belegbare Aktion für die 3+3 runden Lineal-Endknöpfe.
 
 - **Felder:** `action_id: str`, `label: str`, `title: str`, `tooltip: str`, `callback: Callable[[], Any]`, `category: str`, `is_active: Callable[[], bool] | None`, `plugin_id: str`
 
-#### `class RulerEndCapWidget(QWidget)` *(Z. 586)*
+#### `class RulerEndCapWidget(QWidget)` *(Z. 628)*
 
 Eigenständiges, klickbares End-Kapsel-Widget links oder rechts am Zeilenlineal.
 Zeichnet bis zu 3 runde, thematisch gestaltete Bedienelemente — das große 60-FPS-Overlay
@@ -766,13 +766,13 @@ bleibt dadurch zu 100 % maus-transparent.
   >   - > 80          -> 1.0
 - **`_style_palette(style: str, theme: Any) -> dict[str, QColor | bool]`** *(Z. 75)*
   > Liefert eine abgestimmte Farbpalette für Lineal, Zeiger, Schieber und Knöpfe.
-- **`compute_selection_slider_span(editor: Any, text_left: float, text_right: float) -> tuple[float, float, bool] | None`** *(Z. 229)*
+- **`compute_selection_slider_span(editor: Any, text_left: float, text_right: float) -> tuple[float, float, bool] | None`** *(Z. 257)*
   > Berechnet die horizontale Ausdehnung der Auswahl-Schieber auf dem Lineal.
   > Liefert (x_start, x_end, is_multiline) oder None ohne Auswahl.
-- **`draw_themed_ruler(painter: QPainter, editor: Any, *, y_top: float, overlay_width: float, opacity_factor: float, carriage_flash: bool = False, docked_bottom: bool = False) -> dict[str, float]`** *(Z. 270)*
+- **`draw_themed_ruler(painter: QPainter, editor: Any, *, y_top: float, overlay_width: float, opacity_factor: float, carriage_flash: bool = False, docked_bottom: bool = False) -> dict[str, float]`** *(Z. 298)*
   > Zeichnet das prozedurale Theme-Zeilenlineal inkl. Randwarner (Spalte 72–80),
   > Auswahl-Schiebern und Zeigergabel. Gibt Geometrie-Metriken zurück.
-- **`_draw_selection_riders(painter: QPainter, x1: float, x2: float, y_top: float, ruler_h: float, pal: dict[str, QColor | bool], alpha: float) -> None`** *(Z. 490)*
+- **`_draw_selection_riders(painter: QPainter, x1: float, x2: float, y_top: float, ruler_h: float, pal: dict[str, QColor | bool], alpha: float) -> None`** *(Z. 532)*
   > Zeichnet zwei haptische Tab-Reiter an den linken und rechten Kanten der Textauswahl.
 
 ---

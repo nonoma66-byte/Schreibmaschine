@@ -75,7 +75,7 @@ def resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ("",)) -> Path | No
     return None
 
 
-VALID_RULER_STYLES: tuple[str, ...] = ("acryl", "wood_brass", "brass", "hud", "steel")
+VALID_RULER_STYLES: tuple[str, ...] = ("acryl", "wood_brass", "brass", "hud", "steel", "christmas")
 VALID_PAGE_BREAK_STYLES: tuple[str, ...] = ("simple", "classic", "tech", "dossier")
 VALID_STRIKE_EFFECTS: tuple[str, ...] = ("none", "ribbon_shadow", "brass_sparks", "laser_glow")
 
@@ -114,7 +114,7 @@ class Theme:
     nbsp_bg: str = "#D7E6F5"         # Festes Leerzeichen (U+00A0)
     thinspace_bg: str = "#E6DCF5"    # Schmales Leerzeichen (U+202F / U+2009)
     # --- Mechanik-Akzente ---
-    ruler_style: str = "acryl"       # acryl | wood_brass | brass | hud | steel
+    ruler_style: str = "acryl"       # acryl | wood_brass | brass | hud | steel | christmas
     ruler_tint: str = "#EFECE2"      # Tönung des Acryl-Zeilenlineals
     ribbon_accent: str = "#B23B3B"   # Farbband-/Typengabel-Akzent
     typebar_style: str = "classic"   # classic | brass | laser | image | <plugin-style>
@@ -299,6 +299,54 @@ BUILTIN_THEMES: dict[str, Theme] = {
         desk_deco_tr="deco_steampunk_tr.png",
         desk_deco_bl="deco_steampunk_bl.png",
         desk_deco_br="deco_steampunk_br.png",
+    ),
+    "christmas": Theme(
+        key="christmas",
+        name="Weihnachten / Kaminzimmer",
+        desk_bg="#16241D",
+        paper_bg="#F5ECDA",
+        paper_border="#B39258",
+        text_fg="#261D18",
+        dim_fg="#9A8C78",
+        marker_fg="#B3A38A",
+        heading_fg="#8B1E24",
+        footnote_fg="#1E563B",
+        comment_fg="#766552",
+        highlight_bg="#EED58B",
+        sup_sub_fg="#7A2F4F",
+        container_fg="#225A3C",
+        code_fg="#2B4437",
+        code_bg="#EAE0C9",
+        selection_bg="#DFCAA0",
+        toolbar_bg="#18271F",
+        toolbar_border="#3B4F3E",
+        toolbar_fg="#EDE3CE",
+        button_hover="#253A2E",
+        button_checked="#5C1E24",
+        insert_fg="#1F6A3B",
+        delete_fg="#9E242B",
+        spellcheck_fg="#B22228",
+        nbsp_bg="#D4E3DA",
+        thinspace_bg="#E8D8DC",
+        ruler_style="christmas",
+        ruler_tint="#1D3B2B",
+        ribbon_accent="#B5262E",
+        typebar_style="brass",
+        typebar_image="typenhebel_steampunk.png",
+        chassis_image="christmas_chassis.png",
+        page_break_style="classic",
+        strike_effect="brass_sparks",
+        chassis_shake=True,
+        paper_texture="paper_pergament.png",
+        desk_texture="desk_holz.png",
+        desk_image="desk_christmas_full.jpg",
+        desk_deco_tl="deco_christmas_tl.png",
+        desk_deco_tr="deco_christmas_tr.png",
+        desk_deco_bl="deco_christmas_bl.png",
+        desk_deco_br="deco_christmas_br.png",
+        splash_image="splash_christmas.jpg",
+        sound_key="christmas_key.wav",
+        sound_bell="christmas_bell.wav",
     ),
     "scifi": Theme(
         key="scifi",

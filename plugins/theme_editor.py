@@ -65,6 +65,7 @@ RULER_STYLE_LABELS: list[tuple[str, str]] = [
     ("acryl", "Acryl (Büro / Standard)"),
     ("wood_brass", "Archiv-Holz & Messing (Historiker)"),
     ("brass", "Gebürstetes Messing (Steampunk)"),
+    ("christmas", "Weihnachten (Tannengrün, Gold & Rubin-Kugeln)"),
     ("hud", "Cyan-HUD (Sci-Fi)"),
     ("steel", "Werkzeugstahl (Krimi / Noir)"),
 ]
@@ -1219,6 +1220,7 @@ class ThemeStudioDialog(QDialog):
         try:
             if activate_key and hasattr(win, "settings"):
                 win.settings.theme = activate_key
+                win.settings.theme_user_selected = True
                 win.settings.save()
             if hasattr(win, "refresh_themes"):
                 win.refresh_themes(reload_disk=True)

@@ -87,6 +87,8 @@ if (-not $SkipNuitka) {
         "--include-qt-plugins=sensible,multimedia",
         "--include-module=PySide6.QtSvg",
         "--include-module=core.mermaid_svg",
+        "--include-module=core.chart_data",
+        "--include-module=core.chart_svg",
         "--include-package=spylls",
         "--include-package=jinja2",
         "--include-package=djot_core",
@@ -181,6 +183,13 @@ if (Test-Path $DistIcc) {
     Get-ChildItem -Path $DistIcc -File -ErrorAction SilentlyContinue | Where-Object {
         $_.Extension -in @(".icc", ".icm")
     } | Remove-Item -Force
+}
+
+# Lokale Whisper-Binaries / GGML-Modelle niemals mit in den Build packen
+$DistWhisper = Join-Path $ProjectRoot "build_nuitka\main.dist\assets\whisper"
+if (Test-Path $DistWhisper) {
+    Remove-Item -Path $DistWhisper -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "Whisper-Cache aus Build entfernt: $DistWhisper" -ForegroundColor Yellow
 }
 
 # Ausgeschlossene CSL-Dateien aus dem Build entfernen (stadtarchiv.csl bleibt erhalten)

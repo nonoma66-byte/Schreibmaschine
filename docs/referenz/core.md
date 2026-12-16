@@ -1,12 +1,14 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v5.3.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.4.0.0` | **Module:** 30 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
 ## Inhaltsverzeichnis
 
 - [`core/__init__.py`](#core-init-py) (0 Z.)
+- [`core/chart_data.py`](#corechart-datapy) (898 Z.) — Daten-Layer für Daten-Diagramme (`core/chart_data.py`, 100 % Python-Standardbibliothek).
+- [`core/chart_svg.py`](#corechart-svgpy) (1867 Z.) — Offline-SVG-Renderer für Daten-Diagramme (`core/chart_svg.py`, 100 % Python-Standardbibliothek).
 - [`core/completer.py`](#corecompleterpy) (87 Z.)
 - [`core/djot_engine.py`](#coredjot-enginepy) (190 Z.) — Zentrale Python-Brücke zum nativen Rust/PyO3-Djot-Parser (`djot_core` auf Basis von `jotdown`).
 - [`core/djot_parser.py`](#coredjot-parserpy) (213 Z.)
@@ -22,13 +24,13 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/plugins.py`](#corepluginspy) (1143 Z.)
 - [`core/project.py`](#coreprojectpy) (506 Z.)
 - [`core/regex_store.py`](#coreregex-storepy) (292 Z.) — Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
-- [`core/settings.py`](#coresettingspy) (572 Z.)
+- [`core/settings.py`](#coresettingspy) (604 Z.)
 - [`core/sound.py`](#coresoundpy) (113 Z.)
 - [`core/spellchecker.py`](#corespellcheckerpy) (208 Z.)
 - [`core/tables.py`](#coretablespy) (1966 Z.) — Reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Schicht für Tabellen
 - [`core/taxolang_engine.py`](#coretaxolang-enginepy) (585 Z.) — TaxoLang-Engine (`core/taxolang_engine.py`) für TaxoLang v0.2.0.
 - [`core/text_layout_utils.py`](#coretext-layout-utilspy) (298 Z.)
-- [`core/themes.py`](#corethemespy) (728 Z.)
+- [`core/themes.py`](#corethemespy) (776 Z.)
 - [`core/timeline.py`](#coretimelinepy) (236 Z.)
 - [`core/typography.py`](#coretypographypy) (96 Z.)
 - [`core/typst_bridge.py`](#coretypst-bridgepy) (173 Z.) — Typst-zu-HTML-Brücke (`core/typst_bridge.py`) für Pandoc-Exporte (DOCX, ODT, ePub, HTML, ICML).
@@ -38,6 +40,131 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 ---
 
 ## `core/__init__.py`
+
+---
+
+## `core/chart_data.py`
+
+Daten-Layer für Daten-Diagramme (`core/chart_data.py`, 100 % Python-Standardbibliothek).
+
+Unterstützt verlustfreies und fehlertolerantes Einlesen aus:
+- Zwischenablage (TSV aus Excel/LibreOffice Calc, CSV mit `;` oder `,`),
+- `.csv` / `.tsv` (UTF-8-SIG, UTF-8, CP1252),
+- `.xlsx` (Excel OpenXML direkt via `zipfile` + `xml.etree.ElementTree`, inkl. `workbook.xml.rels`,
+  `sharedStrings.xml` mit Rich-Text, `inlineStr` und Zellkoordinaten),
+- `.ods` (OpenDocument Spreadsheet via `content.xml`, inkl. Spalten- und Zeilenwiederholungen).
+
+Importiert bewusst weder `PySide6` noch `plugins/*` (Verfassung Artikel 3 & 5).
+
+### Klassen
+
+#### `class ChartTable` *(dataclass)* *(Z. 56)*
+
+Normalisierte Datentabelle für Diagramme.
+
+- **Felder:** `headers: list[str]`, `rows: list[list[str]]`, `warnings: list[str]`, `detected_unit: str`
+- **`col_count(self) -> int`**
+- **`row_count(self) -> int`**
+- **`is_empty(self) -> bool`**
+- **`column_values(self, col_index: int) -> list[str]`**
+
+### Funktionen
+
+- **`_extract_unit_token(raw: str) -> tuple[str, str]`** *(Z. 85)*
+  > Trennt optionales Einheits-/Währungszeichen von einem numerischen Zellwert.
+- **`parse_number(raw: object, *, prefer_decimal: str = ',') -> float | None`** *(Z. 111)*
+  > Parst deutsche und englische Zahlenformate fehlertolerant in `float | None`.
+  >
+  > * `prefer_decimal=","` (Standard): behandelt mehrdeutige Werte wie `1,234` als `1.234`
+  >   und `1.234` als Tausenderzahl `1234.0`.
+  > * `prefer_decimal="."`: behandelt `1,234` als Tausenderzahl `1234.0` und `1.234` als `1.234`.
+  > * Leere Zellen, Bindestriche oder Marker (`k. A.`, `n/a`) liefern `None`.
+- **`detect_column_decimal_mode(values: list[str]) -> str`** *(Z. 224)*
+  > Ermittelt spaltenweise das wahrscheinlichste Dezimalzeichen (`,` oder `.`).
+- **`parse_column_numbers(values: list[str]) -> list[float | None]`** *(Z. 263)*
+  > Parst alle Zellen einer Spalte mit einheitlich erkannter Dezimal-Konvention.
+- **`detect_unit_from_values(values: list[str]) -> str`** *(Z. 269)*
+  > Erkennt eine konsistente Einheit (z. B. `%`, `€`, `$`) in einer Werte-Liste.
+- **`transpose_table(table: ChartTable) -> ChartTable`** *(Z. 357)*
+  > Vertauscht Zeilen und Spalten (inkl. Kopfzeile) sauber.
+- **`serialize_chart_csv(table: ChartTable, *, delimiter: str = ';') -> str`** *(Z. 376)*
+  > Serialisiert eine `ChartTable` ins lesbare, `;`-getrennte Plaintext-CSV.
+- **`_detect_delimiter(sample_lines: list[str]) -> str`** *(Z. 392)*
+  > Erkennt Trennzeichen mit Priorität `\t` → `;` → `,` inkl. `csv.Sniffer`.
+- **`parse_delimited_text(text: str, *, delimiter: str | None = None) -> ChartTable`** *(Z. 443)*
+  > Liest TSV-/CSV-Text (z. B. aus Zwischenablage oder `::: chart`-Block) ein.
+- **`load_csv_file(path: Path | str) -> ChartTable`** *(Z. 470)*
+  > Lädt eine `.csv`- oder `.tsv`-Datei mit automatischer Kodierungserkennung.
+- **`_xlsx_sheet_entries(zf: zipfile.ZipFile) -> list[tuple[str, str]]`** *(Z. 522)*
+  > Ermittelt `(Blattname, Archivpfad)` über `xl/workbook.xml` + `xl/_rels/workbook.xml.rels`.
+- **`_xlsx_detect_date_style_indices(zf: zipfile.ZipFile) -> set[int]`** *(Z. 583)*
+  > Ermittelt Style-Indizes (`s="..."`), die in `xl/styles.xml` als Datumsformat markiert sind.
+- **`list_sheets(path: Path | str) -> list[str]`** *(Z. 859)*
+  > Liefert die Liste der Tabellenblattnamen für `.xlsx` oder `.ods` (sonst `[]`).
+- **`load_spreadsheet_file(path: Path | str, sheet_index: int = 0) -> ChartTable`** *(Z. 886)*
+  > Einheitlicher Datei-Loader für `.csv`, `.tsv`, `.xlsx` und `.ods`.
+
+---
+
+## `core/chart_svg.py`
+
+Offline-SVG-Renderer für Daten-Diagramme (`core/chart_svg.py`, 100 % Python-Standardbibliothek).
+
+Erzeugt reines SVG 1.1 ohne `<foreignObject>` — dadurch 100 % kompatibel mit:
+- Typst (`usvg`-Renderer im PDF-Export),
+- QtSvg (`PySide6.QtSvg.QSvgRenderer` für die Live-Vorschau im Dialog),
+- HTML5 / ePub / DOCX / ODT.
+
+Unterstützte Diagrammtypen:
+- `saeulen` (vertikale Säulen, gruppiert & gestapelt)
+- `balken` (horizontale Balken, gruppiert & gestapelt)
+- `linie` (Linien- & optional Flächendiagramm)
+- `kreis` (Kreis- & Donut-Diagramm)
+- `streu` (numerisches XY-Streudiagramm)
+- `zeitspanne` (horizontale Zeitbalken inkl. negativer Jahreszahlen & Gruppierung)
+
+Importiert bewusst weder `PySide6` noch `plugins/*` (Verfassung Artikel 3 & 5).
+
+### Klassen
+
+#### `class ChartOptions` *(dataclass)* *(Z. 170)*
+
+Einstellungen für den Offline-SVG-Chart-Renderer.
+
+- **Felder:** `chart_type: str`, `style: str`, `stacked: bool`, `donut: bool`, `area: bool`, `hatch: bool`, `patterns: list[str]`, `show_values: bool`, `show_minmax: bool`, `show_mean: bool`, `ref_line: float | None`, `title: str`, `unit: str`, `source: str`, `width: int`, `height: int`
+- **`normalized_style(self) -> str`**
+- **`normalized_type(self) -> str`**
+
+### Funktionen
+
+- **`normalize_pattern(key: str) -> str | None`** *(Z. 107)*
+- **`normalize_style(style: str) -> str`** *(Z. 165)*
+- **`nice_ticks(vmin: float, vmax: float, count: int = 5) -> list[float]`** *(Z. 265)*
+  > Berechnet „schöne“ Achsenteilungen mit Schrittweiten `1 / 2 / 5 × 10ⁿ`.
+- **`_build_hatch_defs(prefix: str) -> tuple[str, dict[str, str]]`** *(Z. 311)*
+  > Erzeugt nahtlos periodische, QtSvg- & Typst-sichere SW-Muster (`patternUnits="userSpaceOnUse"`).
+  >
+  > Jede Kachel erfüllt mathematisch `f(x+W, y) = f(x, y)` und `f(x, y+H) = f(x, y)` ohne Versatz.
+- **`_resolve_hatch_fills(options: ChartOptions, fill_map: dict[str, str]) -> list[str]`** *(Z. 365)*
+  > Löst `options.patterns` (oder die Standard-Vorauswahl) in SVG-`fill`-Werte auf.
+- **`render_pattern_swatch_svg(pattern_key: str, *, width: int = 36, height: int = 16) -> str`** *(Z. 377)*
+  > Erzeugt eine kleine SVG-Vorschaukachel für ein SW-Muster (z. B. für Dialog-Icons).
+- **`_draw_point_marker(cx: float, cy: float, idx: int, fill: str, stroke: str, *, radius: float = 4.0, style_key: str = 'print') -> str`** *(Z. 411)*
+  > Zeichnet im Druck-Stil unterscheidbare Punktformen (Kreis, Quadrat, Raute, Dreieck).
+- **`_build_legend_svg(labels: list[str], x_start: float, y_top: float, max_width: float, pal: dict[str, Any], *, use_hatch: bool, hatch_ids: list[str], as_lines: bool = False, style_key: str = 'print') -> tuple[str, float]`** *(Z. 440)*
+  > Rendert eine mehrzeilige horizontale Legende und liefert `(svg_fragment, verbrauchte_hoehe)`.
+- **`_draw_header_and_footer(width: int, height: int, options: ChartOptions, pal: dict[str, Any], *, left_pad: float) -> tuple[list[str], float, float]`** *(Z. 518)*
+  > Zeichnet optionalen Titel oben und optionale Quellenzeile unten.
+- **`_draw_minmax_badge(x: float, y: float, label: str, color: str, pal: dict[str, Any], *, anchor: str = 'middle', above: bool = True) -> str`** *(Z. 549)*
+  > Zeichnet ein kompaktes, gut lesbares Min-/Max-Schildchen mit weißem Hintergrund.
+- **`_extract_category_series(table: ChartTable) -> tuple[list[str], list[str], list[list[float | None]]]`** *(Z. 587)*
+  > Liest `(kategorien, seriennamen, werte_pro_serie)` aus einer Standardtabelle.
+- **`list_pattern_slots(table: ChartTable, options: ChartOptions) -> list[str]`** *(Z. 603)*
+  > Liefert die sprechenden Namen aller Muster-Slots (Serien, Balken, Slices oder Gruppen).
+- **`inspect_chart(table: ChartTable, options: ChartOptions) -> tuple[str, str]`** *(Z. 641)*
+  > Liefert `(Typ-Titel, Kurzbeschreibung)` für Kapseln, Hover-Tooltips und Dialog-Status.
+- **`render_chart_to_svg(table: ChartTable, options: ChartOptions | None = None) -> tuple[str | None, list[str]]`** *(Z. 1835)*
+  > Rendert eine `ChartTable` mit `ChartOptions` offline als reines SVG 1.1 (ohne `<foreignObject>`).
 
 ---
 
@@ -930,11 +1057,11 @@ Verwaltet Suchverlauf (max. 20) und benannte Regex-Favoriten als JSON.
 
 ### Klassen
 
-#### `class AppSettings` *(dataclass)* *(Z. 359)*
+#### `class AppSettings` *(dataclass)* *(Z. 372)*
 
 Globale Programmeinstellungen (gespeichert in settings.json).
 
-- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `show_menubar: bool`, `justify_preview: bool`, `atmosphere_effects: bool`, `ruler_slots: dict[str, list[str]]`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`, `resource_urls: dict[str, str]`, `resource_sha256: dict[str, str]`
+- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `theme_user_selected: bool`, `show_menubar: bool`, `justify_preview: bool`, `atmosphere_effects: bool`, `ruler_slots: dict[str, list[str]]`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`, `resource_urls: dict[str, str]`, `resource_sha256: dict[str, str]`
 - **`add_recent_file(self, path: Path | str, limit: int = 5) -> None`**
   > Merkt eine zuletzt geöffnete Datei (neueste zuerst, max. `limit` Einträge).
 - **`remove_recent_file(self, path: Path | str) -> None`**
@@ -949,42 +1076,46 @@ Globale Programmeinstellungen (gespeichert in settings.json).
 - **`available_tools(self) -> dict[str, bool]`**
   > Liefert den Verfügbarkeitsstatus aller Export-/Import-Werkzeuge.
 - **`to_dict(self) -> dict[str, Any]`**
-- **`load(cls, path: Path | None = None) -> AppSettings`**
+- **`load(cls, path: Path | None = None, *, today: date | None = None) -> AppSettings`**
 - **`save(self, path: Path | None = None) -> None`**
 
 ### Funktionen
 
-- **`normalize_ruler_slots(raw: dict[str, Any] | None) -> dict[str, list[str]]`** *(Z. 36)*
+- **`get_seasonal_default_theme(today: date | None = None) -> str`** *(Z. 37)*
+  > Liefert das automatische Standard-Theme für Neuinstallationen ohne eigene Wahl:
+  >   - 1. Dezember bis einschließlich 6. Januar: 'christmas'
+  >   - 7. Januar bis 30. November: 'steampunk'
+- **`normalize_ruler_slots(raw: dict[str, Any] | None) -> dict[str, list[str]]`** *(Z. 49)*
   > Normalisiert die 3+3 Lineal-Endknopf-Slots defensiv auf je genau 3 String-Einträge.
-- **`normalize_export_defaults(raw: dict[str, Any] | None, *, partial: bool = False) -> dict[str, Any]`** *(Z. 70)*
+- **`normalize_export_defaults(raw: dict[str, Any] | None, *, partial: bool = False) -> dict[str, Any]`** *(Z. 83)*
   > Normalisiert und validiert ein Export-Defaults-Dictionary defensiv gegen fehlende
   > oder ungültige Werte.
   > - partial=False: liefert immer alle Schlüssel mit sicheren Fallbacks (für settings.json).
   > - partial=True: liefert nur explizit gesetzte, gültige Überschreibungen (für projekt.yaml).
-- **`get_app_base_dir() -> Path`** *(Z. 153)*
+- **`get_app_base_dir() -> Path`** *(Z. 166)*
   > Liefert das Programmverzeichnis – sowohl im Dev-Modus als auch unter Nuitka (--standalone).
-- **`get_user_data_dir() -> Path`** *(Z. 160)*
+- **`get_user_data_dir() -> Path`** *(Z. 173)*
   > Liefert den beschreibbaren Benutzer-Datenordner (%APPDATA%\<APP_NAME>).
   > Liegt eine Datei 'portable.flag' im Programmordner, wird portabel dort gespeichert.
-- **`get_default_documents_dir() -> Path`** *(Z. 175)*
+- **`get_default_documents_dir() -> Path`** *(Z. 188)*
   > Liefert den echten Dokumente-Ordner des Benutzers (auch bei verschobenen
   > Windows-Bibliotheken wie D:\Users\...\Dokumente oder OneDrive).
   > Fällt defensiv auf ~/Documents bzw. das Home-Verzeichnis zurück.
-- **`_is_working_executable(exe_path: str) -> bool`** *(Z. 229)*
+- **`_is_working_executable(exe_path: str) -> bool`** *(Z. 242)*
   > Prüft einmalig (gecacht), ob eine ausführbare Datei wirklich startet (--version -> Exit 0).
-- **`_iter_tool_candidates(tool_key: str) -> list[str]`** *(Z. 252)*
+- **`_iter_tool_candidates(tool_key: str) -> list[str]`** *(Z. 265)*
   > Sammelt alle möglichen Fundorte (kompletter PATH + typische Windows-Installationsordner).
-- **`detect_tool_path(tool_key: str) -> str`** *(Z. 297)*
+- **`detect_tool_path(tool_key: str) -> str`** *(Z. 310)*
   > Sucht externe Programme (Pandoc, Typst, LaTeX) und überspringt defekte Shims.
-- **`is_tool_available(path_str: str) -> bool`** *(Z. 305)*
+- **`is_tool_available(path_str: str) -> bool`** *(Z. 318)*
   > Prüft, ob ein konfigurierter Programmpfad existiert und tatsächlich ausführbar ist.
-- **`get_dict_dirs() -> list[Path]`** *(Z. 319)*
+- **`get_dict_dirs() -> list[Path]`** *(Z. 332)*
   > Liefert alle Suchordner für Hunspell-Wörterbücher (.dic/.aff):
   > zuerst das Benutzerverzeichnis (%APPDATA%\SchreibmaschinePY\dicts),
   > danach assets/dicts im Programmverzeichnis (Nuitka- & Portable-sicher).
-- **`list_installed_dicts(dicts_dir: Path | None = None) -> list[str]`** *(Z. 336)*
+- **`list_installed_dicts(dicts_dir: Path | None = None) -> list[str]`** *(Z. 349)*
   > Listet alle vorhandenen Hunspell-Wörterbücher (.dic + .aff) aus Benutzer- und App-Ordner auf.
-- **`_norm_path_key(path_str: str) -> str`** *(Z. 349)*
+- **`_norm_path_key(path_str: str) -> str`** *(Z. 362)*
   > Normalisiert einen Pfad für dublettenfreie Vergleiche (unter Windows case-insensitive).
 
 ---
@@ -1263,30 +1394,30 @@ Fehler bei TaxoLang-Parsing, Stammbaum-Erzeugung, Profil-Auflösung oder Check.
 - **`resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ('',)) -> Path | None`** *(Z. 39)*
   > Löst einen Dateinamen oder relativen Pfad aus einem Theme Nuitka-sicher auf.
   > Suchreihenfolge: absoluter Pfad -> Benutzer-Themes -> Projekt/assets/<subdir> -> Projektordner.
-- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 511)*
+- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 559)*
   > Erstellt ein Theme mit sicheren Fallbacks für fehlende oder leere Standardfelder.
-- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 559)*
+- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 607)*
   > Lädt Themes in der Reihenfolge:
   > 1. Eingebaute Themes
   > 2. Mitgelieferte .json-Themes aus assets/themes/
   > 3. Benutzer-Themes aus %APPDATA%\SchreibmaschinePY\themes\ (dürfen überschreiben)
-- **`sanitize_theme_key(name: str) -> str`** *(Z. 583)*
+- **`sanitize_theme_key(name: str) -> str`** *(Z. 631)*
   > Erzeugt aus einem Theme-Namen einen sicheren Dateinamen (ohne .json).
-- **`save_user_theme(theme: Theme) -> Path`** *(Z. 589)*
+- **`save_user_theme(theme: Theme) -> Path`** *(Z. 637)*
   > Speichert ein Theme als .json im schreibbaren Benutzer-Theme-Ordner.
-- **`is_user_theme(key: str) -> bool`** *(Z. 601)*
-- **`delete_user_theme(key: str) -> bool`** *(Z. 605)*
+- **`is_user_theme(key: str) -> bool`** *(Z. 649)*
+- **`delete_user_theme(key: str) -> bool`** *(Z. 653)*
   > Löscht eine Benutzer-Theme-Datei (eingebaute Themes bleiben erhalten).
-- **`is_builtin_theme(key: str) -> bool`** *(Z. 614)*
-- **`unique_user_theme_key(base_name: str, existing_keys: set[str] | list[str] | None = None) -> str`** *(Z. 618)*
+- **`is_builtin_theme(key: str) -> bool`** *(Z. 662)*
+- **`unique_user_theme_key(base_name: str, existing_keys: set[str] | list[str] | None = None) -> str`** *(Z. 666)*
   > Erzeugt einen kollisionsfreien, dateisicheren Theme-Schlüssel (ohne Builtins/Dateien zu überschreiben).
-- **`wcag_contrast_ratio(hex_a: str, hex_b: str) -> float`** *(Z. 658)*
+- **`wcag_contrast_ratio(hex_a: str, hex_b: str) -> float`** *(Z. 706)*
   > Berechnet das Kontrastverhältnis nach WCAG 2.1 (1.0 bis 21.0, rein mathematisch).
-- **`copy_asset_to_user_themes(src_path: Path | str, subdir: str = 'assets', *, user_themes_dir: Path | None = None) -> str`** *(Z. 671)*
+- **`copy_asset_to_user_themes(src_path: Path | str, subdir: str = 'assets', *, user_themes_dir: Path | None = None) -> str`** *(Z. 719)*
   > Kopiert ein Benutzer-Asset (Textur, Schreibtischbild, Chassis, Splash, Sound) portabel
   > in den Benutzer-Theme-Ordner (%APPDATA%\SchreibmaschinePY\themes\<subdir>)
   > und gibt den relativen Dateinamen zurück.
-- **`parse_theme_json_text(key: str, raw_text: str) -> Theme`** *(Z. 717)*
+- **`parse_theme_json_text(key: str, raw_text: str) -> Theme`** *(Z. 765)*
   > Parst und validiert eine Theme-JSON-Zeichenkette defensiv (fehlende Felder -> sichere Defaults).
 
 ---

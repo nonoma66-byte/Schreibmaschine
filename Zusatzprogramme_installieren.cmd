@@ -28,6 +28,7 @@ echo  1. Pandoc      [EMPFOHLEN] : Fuer Word (.docx), ePub, HTML und Import
 echo  2. Typst       [EMPFOHLEN] : Fuer schoene Buch-PDFs und DIN-5008-Briefe
 echo  3. MiKTeX      [OPTIONAL]  : Nur fuer LaTeX-PDF (sehr gross, meist nicht noetig)
 echo  4. Ghostscript [OPTIONAL]  : Fuer Druckerei-PDF/X-3 / X-4 (CMYK & Beschnitt)
+echo  5. FFmpeg      [OPTIONAL]  : Fuer MP3/M4A-Transkription & Sprachfilter (Whisper)
 echo.
 echo ================================================================
 echo Bitte zum Starten eine beliebige Taste druecken...
@@ -53,7 +54,7 @@ if errorlevel 1 (
 :: 1. PANDOC (EMPFOHLEN)
 :: ================================================================
 echo ================================================================
-echo [1/4] Pandoc   *** EMPFOHLEN ***
+echo [1/5] Pandoc   *** EMPFOHLEN ***
 echo       Wofuer: Export nach Word (.docx), ePub, HTML sowie Datei-Import
 echo ================================================================
 set "PANDOC_OK=0"
@@ -86,7 +87,7 @@ echo.
 :: 2. TYPST (EMPFOHLEN)
 :: ================================================================
 echo ================================================================
-echo [2/4] Typst    *** EMPFOHLEN ***
+echo [2/5] Typst    *** EMPFOHLEN ***
 echo       Wofuer: Schneller Buch-PDF-Export und DIN-5008-Briefe
 echo ================================================================
 set "TYPST_OK=0"
@@ -115,7 +116,7 @@ echo.
 :: 3. LATEX / MIKTEX (OPTIONAL)
 :: ================================================================
 echo ================================================================
-echo [3/4] LaTeX / MiKTeX   [ OPTIONAL - NUR FUER PROFIS ]
+echo [3/5] LaTeX / MiKTeX   [ OPTIONAL - NUR FUER PROFIS ]
 echo       Wofuer: Alternativer PDF-Export ueber LaTeX.
 echo       ACHTUNG: Grosses Paket (~250 MB+) und fuer normale Nutzer
 echo                NICHT erforderlich (Typst reicht fuer fast alle PDFs).
@@ -150,7 +151,7 @@ echo.
 :: 4. GHOSTSCRIPT (OPTIONAL — DRUCKVORSTUFE PDF/X)
 :: ================================================================
 echo ================================================================
-echo [4/4] Ghostscript   [ OPTIONAL - FUER DRUCKEREI-PDF/X ]
+echo [4/5] Ghostscript   [ OPTIONAL - FUER DRUCKEREI-PDF/X ]
 echo       Wofuer: Umwandlung von Buch-PDFs nach PDF/X-3 / X-1a / X-4
 echo               inkl. CMYK-ICC-Profil, TrimBox und Beschnittzugabe
 echo               (fuer das Plugin "Druckvorstufe (PDF/X)").
@@ -178,6 +179,37 @@ if errorlevel 2 (
     echo -- Ghostscript uebersprungen.
 ) else (
     call :install_pkg "Ghostscript" "ArtifexSoftware.Ghostscript"
+)
+echo.
+
+:: ================================================================
+:: 5. FFMPEG (OPTIONAL — AUDIO-TRANSKRIPTION / WHISPER)
+:: ================================================================
+echo ================================================================
+echo [5/5] FFmpeg   [ OPTIONAL - FUER AUDIO-TRANSKRIPTION / WHISPER ]
+echo       Wofuer: Umwandlung von MP3, M4A, Handy-Sprachmemos & Videos
+echo               sowie schneller Sprachfilter und Pausenschnitt
+echo               (fuer das Plugin "Offline-Diktat & Transkription").
+echo ================================================================
+set "FFMPEG_OK=0"
+ffmpeg -version >nul 2>&1
+if not errorlevel 1 set "FFMPEG_OK=1"
+
+if "%FFMPEG_OK%"=="1" (
+    echo [HINWEIS] FFmpeg ist auf diesem PC BEREITS INSTALLIERT!
+    echo           Normalerweise kannst du hier einfach "N" druecken.
+    echo.
+    choice /C JN /N /M "FFmpeg trotzdem pruefen/aktualisieren? (J = Ja / N = Ueberspringen): "
+) else (
+    echo [STATUS]  Nicht installiert - optional (nur fuer MP3/M4A & Sprachfilter).
+    echo.
+    choice /C JN /N /M "Optionales FFmpeg jetzt installieren? (J = Ja / N = Nein): "
+)
+
+if errorlevel 2 (
+    echo -- FFmpeg uebersprungen.
+) else (
+    call :install_pkg "FFmpeg" "Gyan.FFmpeg"
 )
 echo.
 

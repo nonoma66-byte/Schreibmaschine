@@ -97,6 +97,14 @@ PDFX_STANDARDS: dict[str, dict[str, str]] = {
         "suffix": "_pdfx4",
         "note": "Moderner Digital-/Offsetdruck (PDF 1.6, erhält Live-Transparenzen & ICC-OutputIntent; Ghostscript validiert X-4 nicht selbst — vor Großauflage Druckerei-Preflight prüfen).",
     },
+    "ebook_email": {
+        "label": "E-Book / Korrektur-PDF (kompakt für E-Mail, RGB, 150 dpi)",
+        "gts_version": "E-Book (RGB)",
+        "gts_conformance": "",
+        "pdf_level": "1.4",
+        "suffix": "_ebook",
+        "note": "Kompakte Lese- & Korrektur-PDF via Ghostscript -dPDFSETTINGS=/ebook (RGB, 150 dpi, Schriften eingebettet, ohne CMYK/Beschnitt) — ideal für den E-Mail-Versand.",
+    },
 }
 
 PRINT_PRESETS: dict[str, dict[str, Any]] = {
@@ -169,6 +177,20 @@ PRINT_PRESETS: dict[str, dict[str, Any]] = {
         "prefer_profile_keywords": ("psocoated_v3", "fogra51", "isocoated_v2_300", "coated"),
         "default_condition_id": "FOGRA51",
         "default_condition_desc": "PSO Coated v3 (FOGRA51)",
+    },
+    "ebook_korrektur": {
+        "label": "Korrektur-PDF / E-Mail — E-Book-Größe (kompakt, 150 dpi, RGB)",
+        "standard": "ebook_email",
+        "bleed_mm": 0.0,
+        "bleed_mode": "add_margin",
+        "crop_marks": False,
+        "preserve_k_black": False,
+        "typst_bleed": False,
+        "image_dpi": 150,
+        "mono_dpi": 300,
+        "prefer_profile_keywords": (),
+        "default_condition_id": "",
+        "default_condition_desc": "",
     },
     "custom": {
         "label": "Benutzerdefiniert",
@@ -252,9 +274,30 @@ class PreflightReport:
     media_w_mm: float = 0.0
     media_h_mm: float = 0.0
     file_size_kb: float = 0.0
+    source_size_kb: float = 0.0
+    is_ebook_mode: bool = False
     warnings: list[str] = field(default_factory=list)
 
     def format_summary(self) -> str:
+        if self.is_ebook_mode:
+            size_line = f"Datei: {self.pdf_path.name} ({self.file_size_kb:.1f} KB)"
+            if self.source_size_kb > 0.0:
+                delta_pct = ((self.file_size_kb - self.source_size_kb) / self.source_size_kb) * 100.0
+                size_line = (
+                    f"Datei: {self.pdf_path.name} "
+                    f"({self.source_size_kb:.1f} KB → {self.file_size_kb:.1f} KB, {delta_pct:+.0f} %)"
+                )
+            lines = [
+                size_line,
+                f"PDF-Version: {self.pdf_version or '1.4'}  |  Modus: E-Book / Korrektur-PDF (RGB, /ebook)",
+                f"Seiten: {self.page_count}",
+            ]
+            if self.media_w_mm > 0 and self.media_h_mm > 0:
+                lines.append(f"Seitenformat: {self.media_w_mm:.1f} × {self.media_h_mm:.1f} mm")
+            for w in self.warnings:
+                lines.append(f"⚠ {w}")
+            return "\n".join(lines)
+
         lines = [
             f"Datei: {self.pdf_path.name} ({self.file_size_kb:.1f} KB)",
             f"PDF-Version: {self.pdf_version or 'unbekannt'}  |  Standard: {self.pdfx_version or 'nicht erkannt'}",
@@ -866,9 +909,19 @@ def query_pdf_page_boxes(pdf_path: Path, gs_exe: Path) -> list[dict[str, tuple[f
         return pages
 
 
-def inspect_pdf_preflight(pdf_path: Path, gs_exe: Path | None = None) -> PreflightReport:
+def inspect_pdf_preflight(
+    pdf_path: Path,
+    gs_exe: Path | None = None,
+    *,
+    ebook_mode: bool = False,
+    source_size_kb: float = 0.0,
+) -> PreflightReport:
     """Führt einen leichten, rein lokalen Struktur-Preflight auf der fertigen PDF-Datei aus."""
-    report = PreflightReport(pdf_path=Path(pdf_path))
+    report = PreflightReport(
+        pdf_path=Path(pdf_path),
+        is_ebook_mode=bool(ebook_mode),
+        source_size_kb=float(source_size_kb or 0.0),
+    )
     if not report.pdf_path.is_file():
         report.warnings.append("Zieldatei existiert nicht.")
         return report
@@ -881,30 +934,33 @@ def inspect_pdf_preflight(pdf_path: Path, gs_exe: Path | None = None) -> Preflig
     if hm:
         report.pdf_version = hm.group(1).decode("ascii", errors="ignore")
 
-    # GTS_PDFXVersion aus Info-Dictionary oder XMP
-    m_x = re.search(rb"/GTS_PDFXVersion\s*\(([^)]+)\)", raw)
-    if not m_x:
-        m_x = re.search(rb"GTS_PDFXVersion>([^<]+)<", raw)
-    if m_x:
-        report.pdfx_version = m_x.group(1).decode("latin-1", errors="ignore").strip()
+    if ebook_mode:
+        report.pdfx_version = "E-Book (RGB)"
     else:
-        report.warnings.append("Keine GTS_PDFXVersion-Kennung im PDF gefunden.")
+        # GTS_PDFXVersion aus Info-Dictionary oder XMP
+        m_x = re.search(rb"/GTS_PDFXVersion\s*\(([^)]+)\)", raw)
+        if not m_x:
+            m_x = re.search(rb"GTS_PDFXVersion>([^<]+)<", raw)
+        if m_x:
+            report.pdfx_version = m_x.group(1).decode("latin-1", errors="ignore").strip()
+        else:
+            report.warnings.append("Keine GTS_PDFXVersion-Kennung im PDF gefunden.")
 
-    # OutputIntents & OutputCondition
-    report.has_output_intent = b"/OutputIntents" in raw or b"/GTS_PDFX" in raw
-    m_cond = re.search(rb"/OutputConditionIdentifier\s*\(([^)]+)\)", raw)
-    m_info = re.search(rb"/OutputCondition\s*\(([^)]+)\)", raw)
-    if m_cond and m_info:
-        cid = m_cond.group(1).decode("latin-1", errors="ignore").strip()
-        cinfo = m_info.group(1).decode("latin-1", errors="ignore").strip()
-        report.output_condition = f"{cinfo} [{cid}]" if cid and cid not in cinfo else (cinfo or cid)
-    elif m_cond:
-        report.output_condition = m_cond.group(1).decode("latin-1", errors="ignore").strip()
-    elif m_info:
-        report.output_condition = m_info.group(1).decode("latin-1", errors="ignore").strip()
+        # OutputIntents & OutputCondition
+        report.has_output_intent = b"/OutputIntents" in raw or b"/GTS_PDFX" in raw
+        m_cond = re.search(rb"/OutputConditionIdentifier\s*\(([^)]+)\)", raw)
+        m_info = re.search(rb"/OutputCondition\s*\(([^)]+)\)", raw)
+        if m_cond and m_info:
+            cid = m_cond.group(1).decode("latin-1", errors="ignore").strip()
+            cinfo = m_info.group(1).decode("latin-1", errors="ignore").strip()
+            report.output_condition = f"{cinfo} [{cid}]" if cid and cid not in cinfo else (cinfo or cid)
+        elif m_cond:
+            report.output_condition = m_cond.group(1).decode("latin-1", errors="ignore").strip()
+        elif m_info:
+            report.output_condition = m_info.group(1).decode("latin-1", errors="ignore").strip()
 
-    if not report.has_output_intent:
-        report.warnings.append("Kein eingebettetes OutputIntent-ICC-Profil erkannt.")
+        if not report.has_output_intent:
+            report.warnings.append("Kein eingebettetes OutputIntent-ICC-Profil erkannt.")
 
     # Seitenboxen über Ghostscript auslesen (präzise auch bei komprimierten Streams)
     if gs_exe is not None and gs_exe.is_file():
@@ -925,7 +981,7 @@ def inspect_pdf_preflight(pdf_path: Path, gs_exe: Path | None = None) -> Preflig
                     tb = p0["TrimBox"]
                     report.trim_w_mm = abs(tb[2] - tb[0]) * PT_TO_MM
                     report.trim_h_mm = abs(tb[3] - tb[1]) * PT_TO_MM
-                else:
+                elif not ebook_mode:
                     report.warnings.append("Keine explizite TrimBox auf Seite 1 gefunden.")
         except Exception:
             pass
@@ -940,7 +996,7 @@ def inspect_pdf_preflight(pdf_path: Path, gs_exe: Path | None = None) -> Preflig
 def default_pdfx_output_path(src_pdf: Path, standard_key: str) -> Path:
     suffix = PDFX_STANDARDS.get(standard_key, PDFX_STANDARDS["pdfx3_2002"])["suffix"]
     stem = src_pdf.stem
-    for s in ("_pdfx3", "_pdfx1a", "_pdfx4"):
+    for s in ("_pdfx3", "_pdfx1a", "_pdfx4", "_ebook"):
         if stem.endswith(s):
             stem = stem[: -len(s)]
             break
@@ -967,6 +1023,92 @@ def convert_pdf_to_pdfx(
     if gs_exe is None or not gs_exe.is_file():
         return ConversionResult(ok=False, error_message="Ghostscript wurde nicht gefunden.")
 
+    standard_key = str(cfg.get("standard") or "pdfx3_2002")
+    if standard_key not in PDFX_STANDARDS:
+        standard_key = "pdfx3_2002"
+    std_meta = PDFX_STANDARDS[standard_key]
+    is_ebook = standard_key == "ebook_email"
+
+    if is_ebook:
+        image_dpi = max(72, min(600, int(cfg.get("image_dpi", 150) or 150)))
+        mono_dpi = max(150, min(1200, int(cfg.get("mono_dpi", 300) or 300)))
+        source_size_kb = src.stat().st_size / 1024.0
+        with tempfile.TemporaryDirectory(prefix="smpy_ebook_") as td:
+            tmp_dir = Path(td)
+            tmp_in = tmp_dir / "input.pdf"
+            tmp_out = tmp_dir / "output.pdf"
+            shutil.copy2(src, tmp_in)
+
+            cmd = [
+                str(gs_exe),
+                "-q",
+                "-dBATCH",
+                "-dNOPAUSE",
+                "-sDEVICE=pdfwrite",
+                f"-dCompatibilityLevel={std_meta['pdf_level']}",
+                "-dPDFSETTINGS=/ebook",
+                "-dEmbedAllFonts=true",
+                "-dSubsetFonts=true",
+                "-dCompressFonts=true",
+                "-dDetectDuplicateImages=true",
+                "-dAutoRotatePages=/None",
+                "-dDownsampleColorImages=true",
+                f"-dColorImageResolution={image_dpi}",
+                "-dColorImageDownsampleType=/Bicubic",
+                "-dDownsampleGrayImages=true",
+                f"-dGrayImageResolution={image_dpi}",
+                "-dGrayImageDownsampleType=/Bicubic",
+                "-dDownsampleMonoImages=true",
+                f"-dMonoImageResolution={mono_dpi}",
+                "-dMonoImageDownsampleType=/Subsample",
+                f"-sOutputFile={tmp_out.as_posix()}",
+                str(tmp_in),
+            ]
+
+            try:
+                res = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
+                    **_no_window_kwargs(),
+                )
+            except subprocess.TimeoutExpired:
+                return ConversionResult(ok=False, error_message="Ghostscript hat das Zeitlimit (5 Min.) überschritten.")
+            except Exception as exc:
+                return ConversionResult(ok=False, error_message=f"Ghostscript konnte nicht gestartet werden:\n{exc}")
+
+            log_text = "\n".join(part for part in ((res.stdout or "").strip(), (res.stderr or "").strip()) if part)
+            if res.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size < 100:
+                return ConversionResult(
+                    ok=False,
+                    log_text=log_text,
+                    error_message=(
+                        f"Ghostscript-Komprimierung fehlgeschlagen (Exit-Code {res.returncode}).\n"
+                        f"{log_text[:600]}"
+                    ).strip(),
+                )
+
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp_stage = dst.with_name(f".{dst.name}.tmp")
+            try:
+                shutil.copy2(tmp_out, tmp_stage)
+                os.replace(tmp_stage, dst)
+            finally:
+                if tmp_stage.exists():
+                    try:
+                        tmp_stage.unlink()
+                    except OSError:
+                        pass
+
+        report = inspect_pdf_preflight(
+            dst,
+            gs_exe=gs_exe,
+            ebook_mode=True,
+            source_size_kb=source_size_kb,
+        )
+        return ConversionResult(ok=True, output_path=dst, preflight=report, log_text=log_text)
+
     icc_raw = str(cfg.get("icc_profile_path") or "").strip()
     icc_path = Path(icc_raw) if icc_raw else None
     if icc_path is None or not icc_path.is_file():
@@ -974,11 +1116,6 @@ def convert_pdf_to_pdfx(
             ok=False,
             error_message="Kein gültiges CMYK-ICC-Profil gewählt. Bitte zuerst ein ICC-Profil importieren oder auswählen.",
         )
-
-    standard_key = str(cfg.get("standard") or "pdfx3_2002")
-    if standard_key not in PDFX_STANDARDS:
-        standard_key = "pdfx3_2002"
-    std_meta = PDFX_STANDARDS[standard_key]
 
     bleed_mm = float(cfg.get("bleed_mm", 0.0) or 0.0)
     bleed_mode = str(cfg.get("bleed_mode") or "add_margin")
@@ -1437,6 +1574,7 @@ class PrepressDialog(QDialog):
             self.chk_typst_bleed.setChecked(bool(cfg.get("typst_bleed", True)))
             self.chk_crop_marks.setChecked(bool(cfg.get("crop_marks", False)))
             self.chk_keep_orig.setChecked(bool(cfg.get("keep_original_pdf", True)))
+            self._update_mode_controls()
 
             # Zuletzt exportiertes PDF vorbelegen, falls bekannt
             last_pdf = str(cfg.get("_last_src_pdf") or "").strip()
@@ -1518,7 +1656,28 @@ class PrepressDialog(QDialog):
         finally:
             self._loading = was_loading
 
-        self.btn_convert.setEnabled(self._gs_exe is not None and bool(self._profiles))
+        self._update_mode_controls()
+
+    def _update_mode_controls(self) -> None:
+        is_ebook = str(self.std_combo.currentData() or "pdfx3_2002") == "ebook_email"
+        cmyk_enabled = not is_ebook
+        for w in (
+            self.icc_combo,
+            self.cond_id_edit,
+            self.cond_desc_edit,
+            self.chk_k_black,
+            self.spin_bleed,
+            self.bleed_mode_combo,
+            self.chk_typst_bleed,
+            self.chk_crop_marks,
+        ):
+            w.setEnabled(cmyk_enabled)
+        self.btn_convert.setText(
+            "Kompakte E-Book-PDF erzeugen" if is_ebook else "Jetzt nach PDF/X konvertieren"
+        )
+        self.btn_convert.setEnabled(
+            self._gs_exe is not None and (is_ebook or bool(self._profiles))
+        )
 
     def _on_preset_changed(self) -> None:
         if self._loading:
@@ -1562,12 +1721,14 @@ class PrepressDialog(QDialog):
                     self.cond_desc_edit.setText(prof.condition_desc)
 
             self._sync_default_dst()
+            self._update_mode_controls()
         finally:
             self._loading = False
         self._save_state()
 
     def _on_standard_changed(self) -> None:
         self._update_standard_note()
+        self._update_mode_controls()
         if not self._loading:
             self._sync_default_dst()
             self._save_state()
@@ -1704,14 +1865,19 @@ class PrepressDialog(QDialog):
             return
 
         cfg = self._collect_cfg()
-        if not cfg.get("icc_profile_path"):
+        is_ebook = str(cfg.get("standard") or "") == "ebook_email"
+        if not is_ebook and not cfg.get("icc_profile_path"):
             QMessageBox.warning(self, "ICC-Profil fehlt", "Bitte zuerst ein CMYK-ICC-Profil auswählen oder importieren.")
             return
         self.ctx.save_config(cfg)
 
         self.progress_bar.show()
         self.btn_convert.setEnabled(False)
-        self.preflight_edit.setPlainText("Ghostscript konvertiert PDF nach PDF/X… bitte kurz warten.")
+        self.preflight_edit.setPlainText(
+            "Ghostscript erzeugt kompakte E-Book-PDF… bitte kurz warten."
+            if is_ebook
+            else "Ghostscript konvertiert PDF nach PDF/X… bitte kurz warten."
+        )
 
         title = getattr(self.ctx.project, "title", "") if self.ctx.project else Path(src_str).stem
         self._worker = _PrepressWorker(Path(src_str), Path(dst_str), cfg, self._gs_exe, title=title)
@@ -1720,7 +1886,7 @@ class PrepressDialog(QDialog):
 
     def _on_conversion_done(self, result: ConversionResult) -> None:
         self.progress_bar.hide()
-        self.btn_convert.setEnabled(self._gs_exe is not None and bool(self._profiles))
+        self._update_mode_controls()
         self._last_log = result.log_text or ""
         self.btn_show_log.setEnabled(bool(self._last_log))
 
@@ -1904,6 +2070,13 @@ def register(ctx) -> None:
             if gs is None:
                 info_lbl.setText("⚠ Ghostscript nicht gefunden")
                 chk.setToolTip("Ghostscript ist noch nicht installiert — klicke auf „Einstellungen…“.")
+            elif std_k == "ebook_email":
+                img_dpi = int(c.get("image_dpi", 150) or 150)
+                info_lbl.setText(f"E-Book / E-Mail · {img_dpi} dpi · RGB kompakt")
+                chk.setToolTip(
+                    f"Erzeugt direkt nach dem Typst-Export eine kompakte Korrektur-PDF ({img_dpi} dpi, RGB) "
+                    "für den E-Mail-Versand über Ghostscript (-dPDFSETTINGS=/ebook)."
+                )
             else:
                 c = _ensure_icc_selected(c, gs)
                 icc_name = Path(str(c.get("icc_profile_path") or "")).stem or "kein ICC"
@@ -1934,6 +2107,8 @@ def register(ctx) -> None:
             if not chk.isChecked():
                 return
             c = _load_effective_cfg()
+            if str(c.get("standard") or "") == "ebook_email":
+                return
             extra = getattr(options, "typst_extra_inputs", None)
             if not isinstance(extra, dict):
                 return
@@ -1952,16 +2127,23 @@ def register(ctx) -> None:
             gs = find_ghostscript(str(c.get("ghostscript_path") or ""))
             if gs is None:
                 raise RuntimeError(
-                    "Ghostscript wurde nicht gefunden — PDF/X-Aufbereitung übersprungen. "
+                    "Ghostscript wurde nicht gefunden — PDF-Nachbearbeitung übersprungen. "
                     "Bitte unter Plugins → Werkzeuge → Druckvorstufe einrichten."
                 )
-            c = _ensure_icc_selected(c, gs)
+            std_key = str(c.get("standard") or "pdfx3_2002")
+            is_ebook = std_key == "ebook_email"
+            if not is_ebook:
+                c = _ensure_icc_selected(c, gs)
             # Wenn Typst den Beschnitt bereits erzeugt hat, muss GS TrimBox einrücken statt nochmals erweitern
             eff_cfg = dict(c)
-            if float(c.get("bleed_mm", 0.0) or 0.0) > 0.0 and bool(c.get("typst_bleed", True)) and fmt_key == "pdf_book":
+            if (
+                not is_ebook
+                and float(c.get("bleed_mm", 0.0) or 0.0) > 0.0
+                and bool(c.get("typst_bleed", True))
+                and fmt_key == "pdf_book"
+            ):
                 eff_cfg["bleed_mode"] = "already_included"
 
-            std_key = str(eff_cfg.get("standard") or "pdfx3_2002")
             dst_pdf = (
                 default_pdfx_output_path(result_path, std_key)
                 if bool(eff_cfg.get("keep_original_pdf", True))
@@ -1975,14 +2157,15 @@ def register(ctx) -> None:
                 title=str(getattr(options, "title", "") or result_path.stem),
             )
             if not res.ok:
-                raise RuntimeError(res.error_message or "PDF/X-Konvertierung fehlgeschlagen.")
+                raise RuntimeError(res.error_message or "Ghostscript-Konvertierung fehlgeschlagen.")
 
             # Letztes Quell-PDF für den Dialog merken
             saved_cfg = _load_effective_cfg()
             saved_cfg["_last_src_pdf"] = str(result_path)
             ctx.save_config(saved_cfg)
 
-            note = "Druckvorstufe (PDF/X):\n" + (
+            heading = "Korrektur-PDF (E-Book / E-Mail):" if is_ebook else "Druckvorstufe (PDF/X):"
+            note = f"{heading}\n" + (
                 res.preflight.format_summary() if res.preflight else str(res.output_path)
             )
             return res.output_path, note

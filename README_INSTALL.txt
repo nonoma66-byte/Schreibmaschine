@@ -36,9 +36,11 @@ SchreibmaschinePY baut auf hervorragender Open-Source-Software auf:
 * Hunspell-Woerterbuecher (siehe assets\dicts\)
 
 Optionale externe Werkzeuge (nicht im Paket enthalten, separat vom Nutzer bezogen):
-* Pandoc (GPLv2+)  - https://pandoc.org
-* Typst (Apache 2.0) - https://typst.app
-* MiKTeX / LaTeX   - https://miktex.org
+* Pandoc (GPLv2+)       - https://pandoc.org
+* Typst (Apache 2.0)    - https://typst.app
+* MiKTeX / LaTeX        - https://miktex.org
+* Ghostscript (AGPL v3) - https://ghostscript.com (PDF/X-Druckvorstufe & E-Book-Korrektur-PDF)
+* FFmpeg / whisper.cpp  - Optional fuer das Offline-Diktat-Plugin (Download direkt im Plugin)
 
 4. HAFTUNGSAUSSCHLUSS
 ---------------------

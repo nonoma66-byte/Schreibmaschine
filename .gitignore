@@ -81,3 +81,8 @@ assets/bin/*.exe
 assets/bin/cook2json
 assets/bin/taxolang
 assets/bin/taxo
+
+# --- Offline-Diktat / Whisper (lokale Sidecars & GGML-Modelle, Spec 020) ---
+whisper/
+assets/whisper/
+ggml-*.bin

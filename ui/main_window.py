@@ -83,7 +83,10 @@ class MainWindow(QMainWindow):
         self.settings = settings if settings is not None else AppSettings.load()
         self.regex_store = RegexPatternStore()
         self.themes: dict[str, Theme] = dict(themes) if themes is not None else load_all_themes()
-        self.theme: Theme = self.themes.get(self.settings.theme, BUILTIN_THEMES["papier"])
+        self.theme: Theme = self.themes.get(
+            self.settings.theme,
+            self.themes.get("steampunk", BUILTIN_THEMES["papier"]),
+        )
 
         self.project: BookProject | None = None
         self.current_doc: DjotDocument | None = None
@@ -1936,6 +1939,7 @@ class MainWindow(QMainWindow):
             )
             return
         self.settings.theme = key
+        self.settings.theme_user_selected = True
         self.settings.save()
 
     def apply_theme(self, theme: Theme):
