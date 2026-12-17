@@ -302,7 +302,22 @@ def build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str:
             "`.md` ohne Formatierungsballast nach Djot; `Strg+Umschalt+V` fügt Text aus der Zwischenablage "
             "bereinigt ein.\n"
             "- *Glyphen-Picker (`Strg+G`):* Schneller Zugriff auf Sonderzeichen, historische Zeichen, "
-            "Pfeile, Brüche und typografische Symbole."
+            "Pfeile, Brüche und typografische Symbole.\n"
+            "- *Mikrotypografie (`Strg+Alt+M`):* Prüft feste/schmale Leerzeichen, Bis- und Gedankenstriche, "
+            "Auslassungs-Ellipsen, Anführungszeichen nach Projektprofil sowie Kursiv-Zitate "
+            "(`„_Text_“` → `_„Text“_`) samt aufrechten Autoren-Einschüben (`[…]`, `Wortteil[b]`).\n\n"
+            "## Formel- & Diagramm-Werkstatt (100 % offline)\n\n"
+            "- *Formel-Werkstatt (`Strg+Alt+F`):* 5-Reiter-Baukasten (*Basis*, *Analysis & Matrix*, "
+            "*Griechisch & Logik*, *Physik & Chemie*, *Eigene Vorlagen*) mit direkter Offline-Live-Vorschau "
+            "(Typst → SVG), Djot-Math (`` $`…` `` / `` $$`…` ``), nummerierten Gleichungen (`::: formel {#eq-...}` "
+            "samt `@eq-...`-Querverweisen als `Gl. 1`) und optionalem Typst-Math-Modus.\n"
+            "- *Mermaid-Diagramme (`Strg+Alt+D`):* Eingebauter Offline-Python→SVG-Renderer ohne externe "
+            "Abhängigkeiten für `flowchart`/`graph`, `sequenceDiagram`, `mindmap` und `timeline` in 3 Buchsatz-Stilen "
+            "mit 7 Vorlagen, Live-SVG-Vorschau, `::: diagramm`-Kapseln und optionalem `mmdc`-Sidecar.\n"
+            "- *Daten-Diagramme aus CSV, Excel & Tabellen (`Strg+Alt+D` → Tab Daten-Diagramm):* "
+            "Säulen-, Balken-, Linien- und Kreis-/Donut-Diagramme direkt aus `.csv`/`.tsv`, `.xlsx` oder "
+            "Djot-Tabellen — inkl. 3 Farbstilen, **7 Schwarzweiß-Druck-Schraffuren/Rastern** (pro Balken/Segment "
+            "frei wählbar) und faltbaren `::: chart`-Kapseln mit Doppelklick-Bearbeitung."
         )
         if "jahrbuch" in active_ids:
             proj_text += (
@@ -493,7 +508,39 @@ def build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str:
         )
 
     # ------------------------------------------------------------------
-    # Kapitel 6: Tastenkürzel & Befehlsreferenz (Live)
+    # Kapitel 7: Lokales Text-Analyse-Paket (text_core / Buch-Turbo)
+    # ------------------------------------------------------------------
+    if opts.get("sec_text_core", True):
+        sections.append(
+            "# Lokales Text-Analyse-Paket (text_core / „Buch-Turbo“)\n\n"
+            "Das optionale Plugin *Text-Analyse-Paket (`text_core`)* (`Strg+Alt+A` oder über "
+            "das Notizen-Panel) liefert überprüfbare, lokale Text-Signale komplett auf der CPU — "
+            "ohne Cloud-APIs, ohne Ollama-Server und garantiert ohne stilles Umschreiben des "
+            "eigenen Schreibstils. Djot-Kopf, Codeblöcke, Attribute und Notizen bleiben dabei "
+            "stets geschützt.\n\n"
+            "## Modulare Werkzeuge (T0–T6)\n\n"
+            "| Modul | Aufgabe | Bedarf / Lizenz | Besonderheit |\n"
+            "| :--- | :--- | :--- | :--- |\n"
+            "| *T6* | Fremdsprachen-Finder (`{lang=...}`) | 0 MB (eingebaut) · MIT | Erkennt DE/EN/FR/LA/IT/ES-Zitate, 1-Klick `[Zitat]{lang=la}` + Kontextmenü |\n"
+            "| *T1* | Stummer Komma-Lektor & Diktat-Glättung | ca. 282 MB INT8 ONNX · MIT | Strikter Diff-Filter (0 Wortänderungen); optional im Diktat-Plugin zuschaltbar |\n"
+            "| *T4* | Verwechslungs-Radar (*das/dass, seid/seit, …*) | ca. 89 MB INT8 ONNX · Apache-2.0 | Kontextprüfung für deutsche Stolperpaare als Ergänzung zu `spylls` |\n"
+            "| *T2* | Begriffs-, Orts- & Namen-Radar (GLiNER) | ca. 350 MB INT8 ONNX · Apache-2.0 | Freie Etiketten-Profile, Abgleich & 1-Klick in `lexikon.yaml` / `woerterbuch.txt` |\n"
+            "| *T3* | Zeit- & Epochen-Finder | 0 MB extra (+ optional T2) · MIT | Daten, Jahrhunderte, Epochen & relative Angaben → 1-Klick in `zeitschiene.yaml` |\n"
+            "| *T5* | ProjektGedächtnis & Doppelungs-Radar | 0 MB Basis (+ opt. 130 MB ONNX) | Notiz-Echo mit `@key` aus `literatur.bib` + kapitelübergreifendes Doppelungs-Radar |\n\n"
+            "## Einrichtung, Speicherplatz & Bereinigung (T0)\n\n"
+            "- *Portables Rust-Sidecar:* ONNX-Modelle laufen streng entkoppelt über "
+            "`text-core-sidecar.exe` im Ordner `plugin_data\\text_core\\bin\\` (im Tab "
+            "_Einrichtung & Speicher_ importier- oder übernehmbar).\n"
+            "- *Gezielt laden & entfernen:* Jedes Modell lässt sich einzeln nachladen und "
+            "jederzeit wieder rückstandslos von der Festplatte entfernen. Vor jedem Download "
+            "prüft der Manager automatisch den freien Speicherplatz.\n"
+            "- *Projekt-Cache:* Der T5-Absatzindex liegt unter `plugin_data\\text_core\\cache\\`, "
+            "berechnet nur geänderte `.dj`-Dateien neu und lässt sich über _Cache leeren_ "
+            "jederzeit zurücksetzen.\n"
+        )
+
+    # ------------------------------------------------------------------
+    # Kapitel 8: Tastenkürzel & Befehlsreferenz (Live)
     # ------------------------------------------------------------------
     if opts.get("sec_shortcuts", True):
         commands: list[dict[str, str]] = list(snapshot.get("commands") or [])
@@ -794,8 +841,9 @@ class _HandbuchDialog(QDialog):
         self.cb_export = QCheckBox("4. Export, Typst-Vorlagen & Briefe (Live)")
         self.cb_plugins = QCheckBox("5. Installierte Plugins (Live)")
         self.cb_diktat = QCheckBox("6. Offline-Diktat & Audio-Transkription (whisper.cpp)")
-        self.cb_shortcuts = QCheckBox("7. Tastenkürzel & Befehlsreferenz (Live)")
-        self.cb_env = QCheckBox("8. Themes, Wörterbücher & Speicherorte (Live)")
+        self.cb_text_core = QCheckBox("7. Lokales Text-Analyse-Paket (text_core / Buch-Turbo)")
+        self.cb_shortcuts = QCheckBox("8. Tastenkürzel & Befehlsreferenz (Live)")
+        self.cb_env = QCheckBox("9. Themes, Wörterbücher & Speicherorte (Live)")
         self.cb_dev = QCheckBox("Anhang: Plugin-API v2.1 (Entwickler-Kurzreferenz)")
 
         for cb in (
@@ -805,6 +853,7 @@ class _HandbuchDialog(QDialog):
             self.cb_export,
             self.cb_plugins,
             self.cb_diktat,
+            self.cb_text_core,
             self.cb_shortcuts,
             self.cb_env,
         ):
@@ -888,6 +937,7 @@ class _HandbuchDialog(QDialog):
             self.cb_export,
             self.cb_plugins,
             self.cb_diktat,
+            self.cb_text_core,
             self.cb_shortcuts,
             self.cb_env,
             self.cb_dev,
@@ -913,6 +963,7 @@ class _HandbuchDialog(QDialog):
             "sec_export": self.cb_export.isChecked(),
             "sec_plugins": self.cb_plugins.isChecked(),
             "sec_diktat": self.cb_diktat.isChecked(),
+            "sec_text_core": self.cb_text_core.isChecked(),
             "sec_shortcuts": self.cb_shortcuts.isChecked(),
             "sec_env": self.cb_env.isChecked(),
             "sec_dev_api": self.cb_dev.isChecked(),
@@ -1011,6 +1062,8 @@ def register(ctx) -> None:
             "sec_projects": True,
             "sec_export": True,
             "sec_plugins": True,
+            "sec_diktat": True,
+            "sec_text_core": True,
             "sec_shortcuts": True,
             "sec_env": True,
             "sec_dev_api": False,

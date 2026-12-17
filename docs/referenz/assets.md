@@ -1,16 +1,16 @@
 # Code-Referenz: Assets & Typst-Vorlagen (`assets/`)
 
-> **Version:** `v5.4.0.0` | **Typst-Vorlagen:** 10 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.5.0.0` | **Typst-Vorlagen:** 10 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstruktur unter `assets/` generiert.
 
 ## Inhaltsverzeichnis (Typst-Vorlagen)
 
-- [`assets/templates/brief_din5008.typ`](#assetstemplatesbrief-din5008typ) (111 Z.) — SchreibmaschinePY — Geschäftsbrief & Privatbrief nach DIN 5008 (Form B)
-- [`assets/templates/brief_geschaeftlich.typ`](#assetstemplatesbrief-geschaeftlichtyp) (151 Z.) — SchreibmaschinePY — Geschäftsbrief (DIN 5008 Form B) mit durchgehender rechter Info-Spalte
-- [`assets/templates/buch_artikel_a4.typ`](#assetstemplatesbuch-artikel-a4typ) (411 Z.) — SchreibmaschinePY — Schlichte DIN-A4-Artikel-Vorlage (KOMA scrartcl-Stil)
-- [`assets/templates/buch_druck.typ`](#assetstemplatesbuch-drucktyp) (286 Z.) — SchreibmaschinePY — Parametrisierbare Buchdruck-Vorlage (Typst)
-- [`assets/templates/buch_jahrbuch.typ`](#assetstemplatesbuch-jahrbuchtyp) (403 Z.) — SchreibmaschinePY — Universelle Jahrbuch- & Sammelband-Vorlage (Typst)
+- [`assets/templates/brief_din5008.typ`](#assetstemplatesbrief-din5008typ) (122 Z.) — SchreibmaschinePY — Geschäftsbrief & Privatbrief nach DIN 5008 (Form B)
+- [`assets/templates/brief_geschaeftlich.typ`](#assetstemplatesbrief-geschaeftlichtyp) (160 Z.) — SchreibmaschinePY — Geschäftsbrief (DIN 5008 Form B) mit durchgehender rechter Info-Spalte
+- [`assets/templates/buch_artikel_a4.typ`](#assetstemplatesbuch-artikel-a4typ) (422 Z.) — SchreibmaschinePY — Schlichte DIN-A4-Artikel-Vorlage (KOMA scrartcl-Stil)
+- [`assets/templates/buch_druck.typ`](#assetstemplatesbuch-drucktyp) (297 Z.) — SchreibmaschinePY — Parametrisierbare Buchdruck-Vorlage (Typst)
+- [`assets/templates/buch_jahrbuch.typ`](#assetstemplatesbuch-jahrbuchtyp) (414 Z.) — SchreibmaschinePY — Universelle Jahrbuch- & Sammelband-Vorlage (Typst)
 - [`assets/templates/feinsatz.typ`](#assetstemplatesfeinsatztyp) (130 Z.) — SchreibmaschinePY — Modulare Feinsatz- & Typografie-Bausteine
 - [`assets/templates/formel_style.typ`](#assetstemplatesformel-styletyp) (62 Z.) — SchreibmaschinePY — Formel-Bausteine (Nummerierte Gleichungen & Legenden)
 - [`assets/templates/image_style.typ`](#assetstemplatesimage-styletyp) (334 Z.) — SchreibmaschinePY — Zentrales Abbildungs-Styling (Rahmen & Ausnahmen)
@@ -140,7 +140,7 @@ oder bequem hier im Kopfbereich anpassen.
 
 ### Öffentliche Funktionen & Makros
 
-- **`#render_endnotes(as_chapter_end: false)`** *(Z. 220)*
+- **`#render_endnotes(as_chapter_end: false)`** *(Z. 230)*
   > --- 5. Fußnoten (umbrechbar mit hängendem Einzug) & Endnoten ---
 
 ---

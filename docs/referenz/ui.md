@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v5.4.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.5.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -10,16 +10,16 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/bib_dialog.py`](#uibib-dialogpy) (442 Z.)
 - [`ui/capsule_manager.py`](#uicapsule-managerpy) (776 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
-- [`ui/editor.py`](#uieditorpy) (2767 Z.)
-- [`ui/export_dialog.py`](#uiexport-dialogpy) (1942 Z.)
+- [`ui/editor.py`](#uieditorpy) (2782 Z.)
+- [`ui/export_dialog.py`](#uiexport-dialogpy) (2045 Z.)
 - [`ui/fach_import_dialog.py`](#uifach-import-dialogpy) (625 Z.) — Fach-Import-Dialog (`ui/fach_import_dialog.py`) für TaxoLang v0.2.0 & Cooklang (.cook).
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
-- [`ui/help_dialogs.py`](#uihelp-dialogspy) (115 Z.)
+- [`ui/help_dialogs.py`](#uihelp-dialogspy) (391 Z.)
 - [`ui/highlighter.py`](#uihighlighterpy) (1150 Z.)
 - [`ui/hover_preview.py`](#uihover-previewpy) (588 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
 - [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
 - [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
-- [`ui/main_window.py`](#uimain-windowpy) (2139 Z.)
+- [`ui/main_window.py`](#uimain-windowpy) (2196 Z.)
 - [`ui/notes_panel.py`](#uinotes-panelpy) (299 Z.)
 - [`ui/plugin_dialog.py`](#uiplugin-dialogpy) (185 Z.)
 - [`ui/project_settings_panel.py`](#uiproject-settings-panelpy) (589 Z.)
@@ -33,7 +33,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/timeline_dialog.py`](#uitimeline-dialogpy) (571 Z.)
 - [`ui/tools_panel.py`](#uitools-panelpy) (252 Z.)
 - [`ui/typst_params_widget.py`](#uitypst-params-widgetpy) (259 Z.) — Wiederverwendbares Qt-Formular-Widget für Typst-`@param`-Vorlagenfelder (`ui/typst_params_widget.py`).
-- [`ui/view_panel.py`](#uiview-panelpy) (210 Z.)
+- [`ui/view_panel.py`](#uiview-panelpy) (248 Z.)
 
 ---
 
@@ -210,6 +210,9 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 - **`set_ruler_visible(self, enabled: bool)`**
 - **`set_typebars_visible(self, enabled: bool)`**
 - **`set_sound_enabled(self, enabled: bool)`**
+- **`set_ambience_enabled(self, enabled: bool)`**
+- **`set_ambience_volume(self, volume: float)`**
+- **`set_office_mode(self, is_office: bool)`**
 - **`set_justify_preview(self, enabled: bool)`**
   > Schaltet die optionale Blocksatz-Vorschau im Editor um (Spec 009).
 - **`_apply_visual_alignments(self)`**
@@ -307,7 +310,7 @@ Ablenkungsarmer Djot-Editor mit 80-Zeichen-Papier, Zoom, Ghostwriter, Mechanik &
 
 ### Klassen
 
-#### `class ExportDialog(QDialog)` *(Z. 123)*
+#### `class ExportDialog(QDialog)` *(Z. 126)*
 
 Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Quellen).
 
@@ -316,6 +319,8 @@ Aufgeräumter 3-Tab-Export-Dialog (Schnellstart, Inhalt & Layout, Typografie & Q
   > Belegt beim Auswählen einer Jahrbuch-Vorlage automatisch das Jahrbuch-Format (170 × 240 mm) vor.
 - **`_safe_export_stem(name: str, fallback: str = 'dokument') -> str`**
   > Erzeugt einen dateisystemsicheren Dateinamen-Stamm (ohne Endung).
+- **`_run_post_export_hooks(self, post_hooks: list[dict[str, Any]], result_path: Path, fmt_key: str, options: ExportOptions) -> tuple[Path, list[str], list[str]]`**
+  > Führt Export-Nachbearbeitungen im Hintergrund mit Fortschrittsdialog und Abbrechen aus.
 - **`_handle_export_error(self, exc: ExportError) -> None`**
   > Zeigt Exportfehler verständlich an und bietet bei Typst-Fehlern einen Sprung ins Dokument.
 
@@ -371,17 +376,26 @@ Schnelles Glyphen- und Sonderzeichen-Popup (Strg+G) mit Suche & Favoriten.
 
 ### Klassen
 
-#### `class SyntaxHelpDialog(QDialog)` *(Z. 53)*
+#### `class SyntaxHelpDialog(QDialog)` *(Z. 259)*
 
 Kompakte Djot-Syntax- und Shortcut-Referenz (F1).
 
 - **`__init__(self, parent = None)`**
 
-#### `class AboutDialog(QDialog)` *(Z. 75)*
+#### `class AboutDialog(QDialog)` *(Z. 281)*
 
-„Über die App“-Dialog mit Entwickler-Nennung.
+„Über SchreibmaschinePY“-Dialog mit Sternbild Gemini, GitHub-Avatar & Leitspruch.
 
 - **`__init__(self, parent = None)`**
+
+### Funktionen
+
+- **`_read_app_version() -> str`** *(Z. 70)*
+  > Liest die Projektversion defensiv aus `snap_config.ini` (Nuitka-sicher).
+- **`_build_gemini_medallion(size: int = 96) -> QPixmap`** *(Z. 89)*
+  > Zeichnet ein rundes Sternbild-Gemini-Medaillon (Zwillinge: Castor & Pollux) per QPainter.
+- **`_build_human_avatar_medallion(size: int = 96) -> QPixmap`** *(Z. 198)*
+  > Lädt den lokalen GitHub-Avatar offline aus `assets/about_avatar_human.png` als rundes Medaillon.
 
 ---
 
@@ -936,9 +950,11 @@ Generiert aus Typst-`@param`-Kommentaren automatisch ein gruppiertes Qt-Formular
 
 ### Klassen
 
-#### `class ViewPanel(QWidget)` *(Z. 20)*
+#### `class ViewPanel(QWidget)` *(Z. 22)*
 
 Rechter Tab 'Ansicht': Mechanik, Zoom, Theme, Schreibhilfen & App-Steuerung.
 
 - **`__init__(self, parent = None)`**
+- **`update_ambience_state(self, theme: Theme, *, atmosphere_enabled: bool, office_mode: bool = False) -> None`**
+  > Aktualisiert Sichtbarkeit & Hinweis der Ambience-Steuerung passend zum Theme und Modus.
 - **`apply_theme(self, theme: Theme)`**

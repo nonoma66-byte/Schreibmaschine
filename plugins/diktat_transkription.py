@@ -3967,6 +3967,11 @@ class DiktatDialog(QDialog):
         self.para_chunk_check.setChecked(bool(self.config.get("paragraph_per_chunk", True)))
         self.ts_check = QCheckBox("Zeitstempel")
         self.ts_check.setChecked(bool(self.config.get("include_timestamps", False)))
+        self.text_core_t1_check = QCheckBox("Komma-Glättung (text_core T1)")
+        self.text_core_t1_check.setChecked(bool(self.config.get("use_text_core_t1", False)))
+        self.text_core_t1_check.setToolTip(
+            "Glättet fehlende Kommas in längeren Rohtranskripten über text_core (T1) — garantiert ohne Wortänderungen."
+        )
 
         self.gpu_combo = QComboBox()
         for lbl, key in GPU_MODE_OPTIONS:
@@ -3986,6 +3991,7 @@ class DiktatDialog(QDialog):
         row_b.addSpacing(8)
         row_b.addWidget(self.para_chunk_check)
         row_b.addWidget(self.ts_check)
+        row_b.addWidget(self.text_core_t1_check)
         row_b.addStretch()
         opt_form.addRow("Sprachfilter & Text:", row_b)
 
@@ -4110,6 +4116,19 @@ class DiktatDialog(QDialog):
             self.btn_live_dict.setToolTip(tip)
 
         self.btn_chapter.setEnabled(self.ctx.project is not None)
+
+        tc_svc = self.ctx.get_service("text_core") if hasattr(self.ctx, "get_service") else None
+        t1_ready = bool(tc_svc is not None and tc_svc.is_available("t1_punct"))
+        self.text_core_t1_check.setEnabled(t1_ready)
+        if t1_ready:
+            self.text_core_t1_check.setToolTip(
+                "Glättet fehlende Kommas in längeren Rohtranskripten über text_core (T1) — garantiert ohne Wortänderungen."
+            )
+        else:
+            self.text_core_t1_check.setToolTip(
+                "Optional: Aktiviert sich automatisch, sobald im Plugin text_core (Strg+Alt+A → Einrichtung) "
+                "das ONNX-Sidecar und Modul T1 geladen sind."
+            )
 
         b_key, b_label = detect_whisper_backend(cli)
         force_cpu = str(self.gpu_combo.currentData() or self.config.get("gpu_mode", "auto")) == "cpu"
@@ -4598,6 +4617,7 @@ class DiktatDialog(QDialog):
             threads=int(self.config.get("threads", 0)),
             no_gpu=(str(self.gpu_combo.currentData() or "auto") == "cpu"),
             server_exe=srv,
+            punctuation_fn=self._resolve_t1_punctuation_fn(),
             parent=self,
         )
         self._worker.progress.connect(self._on_worker_progress)
@@ -4676,6 +4696,14 @@ class DiktatDialog(QDialog):
     # ------------------------------------------------------------------
     # Transkription starten & live entgegennehmen
     # ------------------------------------------------------------------
+    def _resolve_t1_punctuation_fn(self) -> Callable[[str], str] | None:
+        if not self.text_core_t1_check.isEnabled() or not self.text_core_t1_check.isChecked():
+            return None
+        tc_svc = self.ctx.get_service("text_core") if hasattr(self.ctx, "get_service") else None
+        if tc_svc is not None and tc_svc.is_available("t1_punct"):
+            return tc_svc.punctuate_transcript
+        return None
+
     def _save_ui_config(self) -> None:
         self.config["model_filename"] = str(self.model_combo.currentData() or "")
         self.config["language"] = str(self.lang_combo.currentData() or "de")
@@ -4685,6 +4713,7 @@ class DiktatDialog(QDialog):
         self.config["gpu_mode"] = str(self.gpu_combo.currentData() or "auto")
         self.config["paragraph_per_chunk"] = self.para_chunk_check.isChecked()
         self.config["include_timestamps"] = self.ts_check.isChecked()
+        self.config["use_text_core_t1"] = self.text_core_t1_check.isChecked()
         self.config["skip_silence"] = self.skip_silence_check.isChecked()
         self.config["auto_stop_seconds"] = self.auto_stop_spin.value()
         self.config["live_show_overlay"] = self.show_overlay_check.isChecked()
@@ -4751,6 +4780,7 @@ class DiktatDialog(QDialog):
             threads=int(self.config.get("threads", 0)),
             no_gpu=(str(self.gpu_combo.currentData() or "auto") == "cpu"),
             server_exe=srv,
+            punctuation_fn=self._resolve_t1_punctuation_fn(),
             parent=self,
         )
         self._worker.progress.connect(self._on_worker_progress)

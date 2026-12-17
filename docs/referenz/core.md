@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v5.4.0.0` | **Module:** 30 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.5.0.0` | **Module:** 30 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 
@@ -24,13 +24,13 @@ UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typ
 - [`core/plugins.py`](#corepluginspy) (1143 Z.)
 - [`core/project.py`](#coreprojectpy) (506 Z.)
 - [`core/regex_store.py`](#coreregex-storepy) (292 Z.) — Gemeinsamer Regex-Verlauf & Favoriten-Speicher (D3b).
-- [`core/settings.py`](#coresettingspy) (604 Z.)
-- [`core/sound.py`](#coresoundpy) (113 Z.)
+- [`core/settings.py`](#coresettingspy) (618 Z.)
+- [`core/sound.py`](#coresoundpy) (356 Z.)
 - [`core/spellchecker.py`](#corespellcheckerpy) (208 Z.)
 - [`core/tables.py`](#coretablespy) (1966 Z.) — Reine Daten-, Parser-, Renderer- und Office/HTML-Importer-Schicht für Tabellen
 - [`core/taxolang_engine.py`](#coretaxolang-enginepy) (585 Z.) — TaxoLang-Engine (`core/taxolang_engine.py`) für TaxoLang v0.2.0.
 - [`core/text_layout_utils.py`](#coretext-layout-utilspy) (298 Z.)
-- [`core/themes.py`](#corethemespy) (776 Z.)
+- [`core/themes.py`](#corethemespy) (782 Z.)
 - [`core/timeline.py`](#coretimelinepy) (236 Z.)
 - [`core/typography.py`](#coretypographypy) (96 Z.)
 - [`core/typst_bridge.py`](#coretypst-bridgepy) (173 Z.) — Typst-zu-HTML-Brücke (`core/typst_bridge.py`) für Pandoc-Exporte (DOCX, ODT, ePub, HTML, ICML).
@@ -1061,7 +1061,7 @@ Verwaltet Suchverlauf (max. 20) und benannte Regex-Favoriten als JSON.
 
 Globale Programmeinstellungen (gespeichert in settings.json).
 
-- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `theme_user_selected: bool`, `show_menubar: bool`, `justify_preview: bool`, `atmosphere_effects: bool`, `ruler_slots: dict[str, list[str]]`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`, `resource_urls: dict[str, str]`, `resource_sha256: dict[str, str]`
+- **Felder:** `ui_language: str`, `default_project_language: str`, `theme: str`, `theme_user_selected: bool`, `show_menubar: bool`, `justify_preview: bool`, `atmosphere_effects: bool`, `ambience_enabled: bool`, `ambience_volume: float`, `ruler_slots: dict[str, list[str]]`, `tool_paths: dict[str, str]`, `language_dicts: dict[str, str]`, `normseite: dict[str, int]`, `export_defaults: dict[str, Any]`, `recent_glyphs: list[str]`, `recent_files: list[str]`, `recent_projects: list[str]`, `disabled_plugins: list[str]`, `pinned_plugins: list[str]`, `resource_urls: dict[str, str]`, `resource_sha256: dict[str, str]`
 - **`add_recent_file(self, path: Path | str, limit: int = 5) -> None`**
   > Merkt eine zuletzt geöffnete Datei (neueste zuerst, max. `limit` Einträge).
 - **`remove_recent_file(self, path: Path | str) -> None`**
@@ -1124,20 +1124,41 @@ Globale Programmeinstellungen (gespeichert in settings.json).
 
 ### Klassen
 
-#### `class TypewriterSound` *(Z. 14)*
+#### `class TypewriterSound` *(Z. 67)*
 
-Spielt Tippgeräusche und Wagenrücklauf-Klingel ab (inkl. Live-Soundwechsel pro Theme).
+Spielt Tippgeräusche (mit optionalem Rust-Variations-Pool), Klingel und Theme-Ambience ab.
 
 - **`__init__(self, parent = None, enabled: bool = False)`**
-- **`set_sounds(self, key_path: Path | None = None, bell_path: Path | None = None)`**
-  > Schaltet Tipp- und Klingel-Sound live um (None = Standard-WAV).
+- **`_ensure_key_variations(self, key_path: Path) -> list[Path]`**
+  > Generiert (oder liest aus dem Cache) 6 deterministische Tipp-Variationen via `audio_core`.
+- **`set_sounds(self, key_path: Path | None = None, bell_path: Path | None = None, *, ambience_preset: str | None = None)`**
+  > Schaltet Tipp-, Klingel- und optional Ambience-Sound live um (None = Standard-WAV).
 - **`play_key(self)`**
 - **`play_return(self)`**
 - **`play_bell(self)`**
+- **`ambience_enabled(self) -> bool`**
+- **`ambience_volume(self) -> float`**
+- **`ambience_preset(self) -> str`**
+- **`is_ambience_active(self) -> bool`**
+  > True, wenn Ambience aktuell tatsächlich hörbar laufen darf.
+- **`set_ambience_preset(self, preset: str | None) -> None`**
+- **`set_ambience_enabled(self, enabled: bool) -> None`**
+- **`set_ambience_volume(self, volume: float) -> None`**
+- **`set_atmosphere_allowed(self, allowed: bool) -> None`**
+  > Koppelt Ambience an den globalen Ruhe-Schalter 'Atmosphäre-Effekte'.
+- **`set_office_mode(self, is_office: bool) -> None`**
+  > Deaktiviert Ambience im Büro-Modus (`BriefmaschinePY`) vollständig.
 - **`stop(self)`**
-  > Stoppt laufende Sound-Effekte sauber (z. B. beim Beenden der App).
+  > Stoppt laufende Sound-Effekte und Ambience-Loop sauber (z. B. beim Beenden der App).
 - **`_ensure_default_sounds(self)`**
   > Erzeugt beim ersten Start einfache Standard-WAVs, falls keine eigenen vorhanden sind.
+
+### Funktionen
+
+- **`has_audio_core_synth() -> bool`** *(Z. 45)*
+  > Prüft, ob das optionale Rust-Modul `audio_core` mit Feature `synth` verfügbar ist.
+- **`get_sound_cache_dir() -> Path`** *(Z. 55)*
+  > Liefert den beschreibbaren Sound-Cache-Ordner (Benutzer- bzw. Portable-Verzeichnis, Artikel 4).
 
 ---
 
@@ -1376,7 +1397,7 @@ Fehler bei TaxoLang-Parsing, Stammbaum-Erzeugung, Profil-Auflösung oder Check.
 
 #### `class Theme` *(dataclass)* *(Z. 84)*
 
-- **Felder:** `key: str`, `name: str`, `desk_bg: str`, `paper_bg: str`, `paper_border: str`, `text_fg: str`, `dim_fg: str`, `marker_fg: str`, `heading_fg: str`, `footnote_fg: str`, `comment_fg: str`, `highlight_bg: str`, `sup_sub_fg: str`, `container_fg: str`, `code_fg: str`, `code_bg: str`, `selection_bg: str`, `toolbar_bg: str`, `toolbar_border: str`, `toolbar_fg: str`, `button_hover: str`, `button_checked: str`, `insert_fg: str`, `delete_fg: str`, `spellcheck_fg: str`, `nbsp_bg: str`, `thinspace_bg: str`, `ruler_style: str`, `ruler_tint: str`, `ribbon_accent: str`, `typebar_style: str`, `typebar_color: str`, `page_break_style: str`, `strike_effect: str`, `chassis_shake: bool`, `font_family: str`, `chassis_image: str`, `typebar_image: str`, `paper_texture: str`, `desk_texture: str`, `desk_image: str`, `desk_deco_tl: str`, `desk_deco_tr: str`, `desk_deco_bl: str`, `desk_deco_br: str`, `splash_image: str`, `sound_key: str`, `sound_bell: str`
+- **Felder:** `key: str`, `name: str`, `desk_bg: str`, `paper_bg: str`, `paper_border: str`, `text_fg: str`, `dim_fg: str`, `marker_fg: str`, `heading_fg: str`, `footnote_fg: str`, `comment_fg: str`, `highlight_bg: str`, `sup_sub_fg: str`, `container_fg: str`, `code_fg: str`, `code_bg: str`, `selection_bg: str`, `toolbar_bg: str`, `toolbar_border: str`, `toolbar_fg: str`, `button_hover: str`, `button_checked: str`, `insert_fg: str`, `delete_fg: str`, `spellcheck_fg: str`, `nbsp_bg: str`, `thinspace_bg: str`, `ruler_style: str`, `ruler_tint: str`, `ribbon_accent: str`, `typebar_style: str`, `typebar_color: str`, `page_break_style: str`, `strike_effect: str`, `chassis_shake: bool`, `font_family: str`, `chassis_image: str`, `typebar_image: str`, `paper_texture: str`, `desk_texture: str`, `desk_image: str`, `desk_deco_tl: str`, `desk_deco_tr: str`, `desk_deco_bl: str`, `desk_deco_br: str`, `splash_image: str`, `sound_key: str`, `sound_bell: str`, `sound_ambience: str`
 - **`button_bg(self) -> str`**
   > Kontrastsichere Button-Fläche passend zu toolbar_bg/toolbar_fg (auch bei hellem Papier auf dunklem UI).
 - **`input_bg(self) -> str`**
@@ -1394,30 +1415,30 @@ Fehler bei TaxoLang-Parsing, Stammbaum-Erzeugung, Profil-Auflösung oder Check.
 - **`resolve_theme_asset(ref: str, subdirs: tuple[str, ...] = ('',)) -> Path | None`** *(Z. 39)*
   > Löst einen Dateinamen oder relativen Pfad aus einem Theme Nuitka-sicher auf.
   > Suchreihenfolge: absoluter Pfad -> Benutzer-Themes -> Projekt/assets/<subdir> -> Projektordner.
-- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 559)*
+- **`_theme_from_dict(key: str, data: dict) -> Theme`** *(Z. 565)*
   > Erstellt ein Theme mit sicheren Fallbacks für fehlende oder leere Standardfelder.
-- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 607)*
+- **`load_all_themes(themes_dir: Path | None = None) -> dict[str, Theme]`** *(Z. 613)*
   > Lädt Themes in der Reihenfolge:
   > 1. Eingebaute Themes
   > 2. Mitgelieferte .json-Themes aus assets/themes/
   > 3. Benutzer-Themes aus %APPDATA%\SchreibmaschinePY\themes\ (dürfen überschreiben)
-- **`sanitize_theme_key(name: str) -> str`** *(Z. 631)*
+- **`sanitize_theme_key(name: str) -> str`** *(Z. 637)*
   > Erzeugt aus einem Theme-Namen einen sicheren Dateinamen (ohne .json).
-- **`save_user_theme(theme: Theme) -> Path`** *(Z. 637)*
+- **`save_user_theme(theme: Theme) -> Path`** *(Z. 643)*
   > Speichert ein Theme als .json im schreibbaren Benutzer-Theme-Ordner.
-- **`is_user_theme(key: str) -> bool`** *(Z. 649)*
-- **`delete_user_theme(key: str) -> bool`** *(Z. 653)*
+- **`is_user_theme(key: str) -> bool`** *(Z. 655)*
+- **`delete_user_theme(key: str) -> bool`** *(Z. 659)*
   > Löscht eine Benutzer-Theme-Datei (eingebaute Themes bleiben erhalten).
-- **`is_builtin_theme(key: str) -> bool`** *(Z. 662)*
-- **`unique_user_theme_key(base_name: str, existing_keys: set[str] | list[str] | None = None) -> str`** *(Z. 666)*
+- **`is_builtin_theme(key: str) -> bool`** *(Z. 668)*
+- **`unique_user_theme_key(base_name: str, existing_keys: set[str] | list[str] | None = None) -> str`** *(Z. 672)*
   > Erzeugt einen kollisionsfreien, dateisicheren Theme-Schlüssel (ohne Builtins/Dateien zu überschreiben).
-- **`wcag_contrast_ratio(hex_a: str, hex_b: str) -> float`** *(Z. 706)*
+- **`wcag_contrast_ratio(hex_a: str, hex_b: str) -> float`** *(Z. 712)*
   > Berechnet das Kontrastverhältnis nach WCAG 2.1 (1.0 bis 21.0, rein mathematisch).
-- **`copy_asset_to_user_themes(src_path: Path | str, subdir: str = 'assets', *, user_themes_dir: Path | None = None) -> str`** *(Z. 719)*
+- **`copy_asset_to_user_themes(src_path: Path | str, subdir: str = 'assets', *, user_themes_dir: Path | None = None) -> str`** *(Z. 725)*
   > Kopiert ein Benutzer-Asset (Textur, Schreibtischbild, Chassis, Splash, Sound) portabel
   > in den Benutzer-Theme-Ordner (%APPDATA%\SchreibmaschinePY\themes\<subdir>)
   > und gibt den relativen Dateinamen zurück.
-- **`parse_theme_json_text(key: str, raw_text: str) -> Theme`** *(Z. 765)*
+- **`parse_theme_json_text(key: str, raw_text: str) -> Theme`** *(Z. 771)*
   > Parst und validiert eine Theme-JSON-Zeichenkette defensiv (fehlende Felder -> sichere Defaults).
 
 ---

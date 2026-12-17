@@ -2,7 +2,7 @@
 
 > 🇩🇪 **Deutsch** | 🇬🇧 [English version](README.en.md)
 
-![Version](https://img.shields.io/badge/Version-5.4.0.0-blue)
+![Version](https://img.shields.io/badge/Version-5.5.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,14 +33,14 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 
 ---
 
-## ✨ Highlights & Funktionen (Stand v5.4.0.0)
+## ✨ Highlights & Funktionen (Stand v5.5.0.0)
 
 <!-- AUTO:RECENT:START -->
-### 🆕 Neu in v5.4.0.0 (2026-12-16)
-* **Daten-Diagramme aus CSV, Excel & Tabellen (`core/chart_data.py`, `core/chart_svg.py`, `plugins/diagramme.py`, Spec 019):** 100-%-Offline-Python→SVG-Chart-Engine für **Säulen-**, **Balken-**, **Linien-** und **Kreis-/Donut-Diagramme** direkt aus CSV/TSV (automatisches Trennzeichen, deutsches Komma/Tausenderpunkt), `.xlsx` (reine Stdlib per `zipfile` + `xml.etree`) oder Tabellen-Blöcken im Dokument — inkl. 3 Buchsatz-Farbstilen, **7 wählbaren Schwarzweiß-Druck-Schraffuren/Rastern** (pro Balken/Slice individuell zuweisbar, versatzfreie Diagonalen, feine vertikale/horizontale Linien, Weiß & Schwarz), Live-SVG-Vorschau, `::: chart`-Kapseln mit Doppelklick-Bearbeitung und nativem Export.
-* **Offline-Diktat & Audio-Transkription (`plugins/diktat_transkription.py`, `Zusatzprogramme_installieren.cmd`, Spec 020):** 100 % lokales Diktieren und Transkribieren über externes `whisper.cpp` (`whisper-cli.exe` & warmer `whisper-server.exe`, MIT) + FFmpeg — inkl. integriertem Download-Manager für Engine & GGML-Modelle, automatischer Audio-Segmentierung für lange Dateien, Zwei-Stufen-Live-Diktat (schnelle Live-Sichtprüfung + automatischer Qualitätsdurchlauf im Hintergrund), **barrierearmem Großschrift-Overlay** mit farbigem Pegel-Indikator und Fortschrittsanzeige sowie Djot-Textmarker-Markierung (`{= UNKLAR: … =}`) für unverständliche Passagen.
-* **Weihnachts-Theme „Weihnachten / Kaminzimmer“ (`core/themes.py`, `core/settings.py`, `ui/ruler_widgets.py`, `plugins/schreibtisch_deko.py`, `generate_theme_sounds.py`):** Fotorealistisches Festtags-Theme mit warmem Mahagoni-Schreibtischbild, tiefrotem Low-Profile-Weihnachts-Chassis (transparentes PNG ohne Lineal-Überschneidung), 4 bündigen Messing-Ecken mit Tannenzweigen, themenspezifischen Schreibtisch-Requisiten (Siegelwachs, Zuckerstange, Schneeflocke, Tannenzweig), tannengrün-goldenem **Weihnachts-Lineal (`ruler_style="christmas"`)** mit glänzenden rubinroten Christbaumkugel-Bubbeln, Weihnachts-Glöckchen-Sound (`christmas_key.wav`/`christmas_bell.wav`) sowie **saisonaler Automatik** (1. Dezember bis 6. Januar automatisch `christmas`, danach `steampunk`, sofern der Nutzer kein eigenes Theme gewählt hat).
-* **Druckvorstufe: Kompakte E-Book- / E-Mail-Korrektur-PDF (`plugins/druckvorstufe.py`):** Neues Ghostscript-Preset *„Korrektur-PDF / E-Mail — E-Book-Größe“* (`-dPDFSETTINGS=/ebook`, 150 dpi RGB, ohne CMYK-ICC-Profil/Beschnitt) direkt im Druckvorstufen-Dialog und am Export-Haken — mit automatischem Größenvergleich (Original vs. komprimiert) für den schnellen Korrekturversand per E-Mail.
+### 🆕 Neu in v5.5.0.0 (2026-12-17)
+* **Lokales Text-Analyse-Paket `text_core` („Buch-Turbo“, `plugins/text_core.py`, `rust/text-core/`, Spec 022):** 100 % lokales, modulares CPU-Analyse-Paket ohne Cloud-APIs und ohne generative Textumschreibung — entkoppelt über das portable Rust-ONNX-Sidecar (`text-core-sidecar.exe` v0.4.0 mit `ort` + `tokenizers`, streng außerhalb des Nuitka-Kerns). Enthält alle 7 Bausteine (**T0** Sidecar- & Modell-Manager mit Speicherplatz-Check, Speicherbalken & rückstandslosem Entfernen; **T6** `{lang=...}`-Fremdsprachen-Finder für DE/EN/FR/LA/IT/ES inkl. Kontextmenü; **T1** Stummer Komma-Lektor mit striktem Diff-Filter & Diktat-Anbindung; **T4** Verwechslungs-Radar für *das/dass, seid/seit, wieder/wider, viel/fiel, den/denn, …*; **T2** Zero-Shot-NER mit GLiNER INT8 inkl. 1-Klick-Übernahme nach `lexikon.yaml` & `woerterbuch.txt`; **T3** Zeit- & Epochen-Finder mit 1-Klick-Entwürfen in `zeitschiene.yaml`; **T5** ProjektGedächtnis mit inkrementellem Hash-Cache, Notiz-Echo samt `@key` aus `literatur.bib` und kapitelübergreifendem Doppelungs-Radar).
+* **Natives Rust-Audiomodul `audio-core` & Theme-Ambience (`rust/audio-core/`, `core/sound.py`, `core/themes.py`, `plugins/theme_editor.py`, `THIRD_PARTY_LICENSES.txt`, Spec 021):** Optionales leichtgewichtiges Rust/PyO3-DSP-Modul mit patentfreien Audio-Codecs (`wav`/`mp3`/`flac`/`ogg` ohne AAC), RNNoise-Sprachfilter (`nnnoiseless`), 6-fach organischen Tipp-Variationen und nahtloser prozeduraler Stereo-Ambience pro Theme (*Kaminfeuer*, *Regen*, *Historiker-Standuhr*, *Sci-Fi-Brummen*, *Steampunk-Uhrwerk*) — steuerbar im Ansicht-Panel, gekoppelt an *Atmosphäre-Effekte* (stumm im Büro-Modus) und direkt im **Theme-Studio** inkl. Probehören auswählbar.
+* **Offline-Diktat v1.2 (`plugins/diktat_transkription.py`):** GPU-/CUDA-/Vulkan-Hardware-Berater (automatische Empfehlung passender `whisper.cpp`-Builds), Vorab-Speicherplatzprüfung & Löschverwaltung für Engine und Modelle, Waveform-Fortschrittsanzeige, *Weiterdiktieren*-Button im Live-Overlay, atomare Live→Qualitätspass-Ersetzung ohne Dopplungen, Behebung des Windows-4-KB-`stderr`-Deadlocks im warmen `whisper-server`, Anti-Loop-Filter gegen Whisper-Wiederholungen sowie optionale Anbindung an `text_core` (T1).
+* **Buchsatz-, Mikrotypografie- & UI-Feinschliff (`assets/templates/*.typ`, `plugins/mikrotypografie.py`, `plugins/handbuch.py`, `ui/help_dialogs.py`, `ui/main_window.py`):** Verhindert TeX-Ligaturen (`!‘ → ¡` / `?‘ → ¿`) in *New Computer Modern* & allen Typst-Vorlagen, ergänzt automatischen Kursiv-Ausgleich und nicht-umbruchfähigen Haarspalt vor Fuß- & Endnotenziffern nach kursiven Zitaten (`_„Zitat“_[^1]`), erweitert die Mikrotypografie (v1.3) um Kursiv-Zitate (`„_Text_“` → `_„Text“_`) und aufrechte Autoren-Einschübe (`[…]`, `Wortteil[b]`), startet mit einem leeren Blatt, ergänzt das Handbuch um Formel-Werkstatt, Diagramme, Offline-Diktat und `text_core` und gestaltet *Über SchreibmaschinePY* mit Sternbild Gemini, GitHub-Avatar & Leitspruch neu.
 <!-- AUTO:RECENT:END -->
 
 ### 🖋️ Schreibmaschinen-Gefühl & Atmosphäre
@@ -81,12 +81,12 @@ Entwickelt wird das Projekt gemeinsam im Tandem mit **[Google Gemini](https://ge
 * **Live-Neuladen & Nuitka-Tauglichkeit:** Plugins (`.py`/`.pyc`) werden dynamisch aus `plugins/` bzw. `%APPDATA%\SchreibmaschinePY\plugins\` geladen, bei Fehlern isoliert abgefangen und ohne Neustart neu geladen.
 * **Bereits enthaltene Plugins:**
 <!-- AUTO:PLUGINS:START -->
-  * **Audio & Sprache:** `diktat_transkription.py` (v1.1) — Offline-Diktat & Transkription (whisper.cpp)
+  * **Audio & Sprache:** `diktat_transkription.py` (v1.2) — Offline-Diktat & Transkription (whisper.cpp)
   * **Büro & Post:** `word_zu_typst.py` (v1.0.0) — Word-Briefvorlagen-Extraktor
-  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `format_pruefung.py` (v1.0) — Import-Formatprüfung & Fußnoten, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20)
+  * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `format_pruefung.py` (v1.0) — Import-Formatprüfung & Fußnoten, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20), `text_core.py` (v1.0) — Text-Analyse-Paket (text_core)
   * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `papier_vorschau.py` (v1.0) — Papier-Lesevorschau, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
   * **Quellen & Medien:** `bilder.py` (v2.1) — Bilder & Bildlayouts, `diagramme.py` (v2.0) — Diagramm- & Daten-Werkstatt
-  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.2) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
+  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.3) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
   * **Werkzeuge:** `druckvorstufe.py` (v1.0) — Druckvorstufe (PDF/X), `formel_werkstatt.py` (v1.0) — Formel-Werkstatt, `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
 

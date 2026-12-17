@@ -22,10 +22,11 @@ from core.typography import PROFILES, TypographyProfile
 
 PLUGIN_META = {
     "name": "Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)",
-    "version": "1.2",
+    "version": "1.3",
     "description": (
         "Setzt feste/schmale geschützte Leerzeichen, Bis-/Gedankenstriche, "
-        "Auslassungs-Ellipsen und prüft Anführungszeichen nach Voreinstellung."
+        "Auslassungs-Ellipsen, prüft Anführungszeichen sowie Kursiv-Zitate "
+        "(inkl. aufrechter Autoren-Einschübe […]/[b])."
     ),
 }
 
@@ -48,6 +49,8 @@ DEFAULT_CONFIG = {
     "ellipsis_style": "plain",  # "plain" -> "…" / "[…]" | "brackets" -> "[…]"
     "rule_quotes": True,
     "quote_profile": "auto",    # "auto" = Projekt-Voreinstellung | deutsch | guillemets_de | schweiz | englisch
+    "rule_italic_quotes": True,
+    "rule_italic_brackets": True,
 }
 
 # Bereiche, die nicht angetastet werden (durch Platzhalter gleicher Länge maskiert)
@@ -108,6 +111,25 @@ _RE_SINGLE_QUOTE_PAIR = re.compile(
     r"([\'‘’‹›])"
     r"(?=$|[\s.,;:!?)\]_*–—„“”»«])"
 )
+
+# Kursiv-Zitate: erkennt falsch innen gesetzte _ (z. B. „_Text_“, "_Text_", „_Text“_, _„Text_“)
+# sowie reguläre kursive Spannen (_„Text […] Text“_ oder _Wortteil[b]_) für aufrechte Einschübe.
+_OPEN_DQ = r'["„“»«]'
+_CLOSE_DQ = r'["“”«»]'
+_RE_ITALIC_QUOTE_CANDIDATE = re.compile(
+    rf"(?<!\\)(?<!\{{)"
+    rf"(?:"
+    rf"(?P<both_in>(?P<o1>{_OPEN_DQ})[ \t]*_(?P<b1>[^_\n]+?)_[ \t]*(?P<c1>{_CLOSE_DQ}))"
+    rf"|(?P<start_in>(?<!_)(?P<o2>{_OPEN_DQ})[ \t]*_(?P<b2>[^_\n]+?)(?P<c2>{_CLOSE_DQ})_)"
+    rf"|(?P<end_in>_(?P<o3>{_OPEN_DQ})(?P<b3>[^_\n]+?)_[ \t]*(?P<c3>{_CLOSE_DQ})(?!_))"
+    rf"|(?P<both_out>_(?P<o4>{_OPEN_DQ})(?P<b4>[^_\n]+?)(?P<c4>{_CLOSE_DQ})_)"
+    rf")"
+)
+# Normale kursive Spanne (ohne Anführungszeichen direkt an _), die einen Einschub [...] enthält
+_RE_ITALIC_PLAIN_SPAN = re.compile(r"(?<!\\)(?<!\{)(?<!\w)_([^_\n]+?\[[^\]\n]+\][^_\n]*?)_(?!\w)")
+
+# Redaktionelle Einschübe in eckigen Klammern (schließt [^fußnote], [@zitat], [link](url), [span]{attr} aus!)
+_RE_EDITORIAL_BRACKET = re.compile(r"(?<!\\)\[(?!\^|@)([^\]\n]+?)\](?![(\[{])")
 
 
 @dataclass
@@ -221,6 +243,113 @@ def _check_quotes(
             add_fn("Einf. Anführungsz.", close_pos, close_pos + 1, profile.single_close)
 
 
+def _format_italic_with_upright_brackets(inner: str, normalize_ellipsis: bool = True) -> str | None:
+    """
+    Unterbricht eine kursive Djot-Spanne sauber an redaktionellen Einschüben (`[…]`, `[b]`,
+    `Wortteil[b]`), sodass die eckigen Klammern im Satz (Pandoc/Typst) aufrecht bleiben:
+    `„Text […] Text“` -> `{_„Text _}\\[…\\]{_ Text“_}`.
+    Liefert `None`, wenn kein redaktioneller Einschub enthalten ist.
+    """
+    matches = list(_RE_EDITORIAL_BRACKET.finditer(inner))
+    if not matches:
+        return None
+
+    parts: list[str] = []
+    pos = 0
+    for m in matches:
+        before = inner[pos : m.start()]
+        if before:
+            parts.append(f"{{_{before}_}}")
+        content = m.group(1)
+        if normalize_ellipsis and content.strip() == "...":
+            content = ELLIPSIS
+        parts.append(f"\\[{content}\\]")
+        pos = m.end()
+    after = inner[pos:]
+    if after:
+        parts.append(f"{{_{after}_}}")
+    return "".join(parts)
+
+
+def _check_italic_quotes_and_brackets(
+    text: str,
+    masked: str,
+    cfg: dict,
+    profile: TypographyProfile,
+    add_fn,
+) -> None:
+    """
+    Prüft zwei Autoren-Klassiker im Djot-Satz:
+    1) `rule_italic_quotes`: Zieht `_` nach außen vor/hinter die Anführungszeichen
+       (z. B. `„_Text_“` / `"_Text_"` / `„_Text“_` -> `_„Text“_`).
+    2) `rule_italic_brackets`: Setzt Einschübe wie `[…]` oder `Wortteil[b]` innerhalb
+       kursiver Zitate/Spannen über `{_…_}\\[…\\]{_…_}` sauber aufrecht.
+    """
+    fix_iq = bool(cfg.get("rule_italic_quotes", True))
+    fix_ib = bool(cfg.get("rule_italic_brackets", True))
+    if not (fix_iq or fix_ib):
+        return
+    norm_quotes = bool(cfg.get("rule_quotes", True))
+    norm_ell = bool(cfg.get("rule_ellipsis", True))
+
+    handled_spans: list[tuple[int, int]] = []
+
+    for m in _RE_ITALIC_QUOTE_CANDIDATE.finditer(masked):
+        s, e = m.start(), m.end()
+        if "#" in masked[s:e]:
+            continue
+        if m.group("both_in") is not None:
+            o_q, body, c_q = text[m.start("o1") : m.end("o1")], text[m.start("b1") : m.end("b1")], text[m.start("c1") : m.end("c1")]
+            needs_quote_move = True
+        elif m.group("start_in") is not None:
+            o_q, body, c_q = text[m.start("o2") : m.end("o2")], text[m.start("b2") : m.end("b2")], text[m.start("c2") : m.end("c2")]
+            needs_quote_move = True
+        elif m.group("end_in") is not None:
+            o_q, body, c_q = text[m.start("o3") : m.end("o3")], text[m.start("b3") : m.end("b3")], text[m.start("c3") : m.end("c3")]
+            needs_quote_move = True
+        else:
+            o_q, body, c_q = text[m.start("o4") : m.end("o4")], text[m.start("b4") : m.end("b4")], text[m.start("c4") : m.end("c4")]
+            needs_quote_move = False
+
+        # Versehentliche Leerzeichen direkt an den inneren Anführungszeichen (`_" Text "_`) sanft glätten
+        body_clean = body.strip(" \t")
+        if not body_clean:
+            continue
+
+        target_open = profile.double_open if norm_quotes else o_q
+        target_close = profile.double_close if norm_quotes else c_q
+        inner_full = f"{target_open}{body_clean}{target_close}"
+
+        bracket_split = (
+            _format_italic_with_upright_brackets(inner_full, normalize_ellipsis=norm_ell)
+            if fix_ib
+            else None
+        )
+
+        if needs_quote_move and fix_iq:
+            if bracket_split is not None:
+                add_fn("Kursiv-Zitat & Einschub", s, e, bracket_split)
+            else:
+                add_fn("Kursiv-Zitat", s, e, f"_{inner_full}_")
+            handled_spans.append((s, e))
+        elif (not needs_quote_move) and bracket_split is not None:
+            add_fn("Einschub in Kursiv", s, e, bracket_split)
+            handled_spans.append((s, e))
+
+    # Auch normale kursive Spannen ohne Anführungszeichen (`_Wortteil[b] Text_`) auf Einschübe prüfen
+    if fix_ib:
+        for m in _RE_ITALIC_PLAIN_SPAN.finditer(masked):
+            s, e = m.start(), m.end()
+            if "#" in masked[s:e]:
+                continue
+            if any(s < he and e > hs for hs, he in handled_spans):
+                continue
+            inner = text[m.start(1) : m.end(1)]
+            bracket_split = _format_italic_with_upright_brackets(inner, normalize_ellipsis=norm_ell)
+            if bracket_split is not None:
+                add_fn("Einschub in Kursiv", s, e, bracket_split)
+
+
 def analyze_microtypography(
     text: str,
     cfg: dict,
@@ -323,9 +452,11 @@ def analyze_microtypography(
             for m in _RE_ELLIPSIS_PLAIN.finditer(masked):
                 _add("Ellipse (…)", m.start(), m.end(), ELLIPSIS)
 
-    # 9. Anführungszeichen nach Voreinstellung
+    # 9. Anführungszeichen nach Voreinstellung & Kursiv-Zitate / Einschübe
+    prof = quote_profile or PROFILES["deutsch"]
+    if cfg.get("rule_italic_quotes", True) or cfg.get("rule_italic_brackets", True):
+        _check_italic_quotes_and_brackets(text, masked, cfg, prof, _add)
     if cfg.get("rule_quotes", True):
-        prof = quote_profile or PROFILES["deutsch"]
         _check_quotes(text, masked, prof, _add, _add_warning)
 
     # Überlappungen bereinigen (längere Treffer zuerst bevorzugen)
@@ -370,7 +501,7 @@ class MicroTypographyDialog(QDialog):
 
         self.setWindowTitle("Mikrotypografie — Leerzeichen, Striche, Auslassungen & Zitate")
         self.setWindowFlag(Qt.WindowType.Tool, True)
-        self.resize(510, 610)
+        self.resize(540, 650)
 
         self._build_ui()
         self._load_cfg_to_ui()
@@ -393,6 +524,8 @@ class MicroTypographyDialog(QDialog):
         self.chk_units = QCheckBox("Zahlen + Einheiten (20·%)")
         self.chk_ellipsis = QCheckBox("Auslassungen (… / […])")
         self.chk_quotes = QCheckBox("Anführungszeichen prüfen")
+        self.chk_italic_quotes = QCheckBox("Kursiv um Zitat („_Text_“ → _„Text“_)")
+        self.chk_italic_brackets = QCheckBox("Einschübe […]/[b] in Kursiv aufrecht")
 
         self.combo_dash = QComboBox()
         self.combo_dash.addItem("DE: Halbgeviert ( – )", userData="de")
@@ -420,6 +553,8 @@ class MicroTypographyDialog(QDialog):
         grid.addWidget(self.combo_ellipsis, 4, 1)
         grid.addWidget(self.chk_quotes, 5, 0)
         grid.addWidget(self.combo_quotes, 5, 1)
+        grid.addWidget(self.chk_italic_quotes, 6, 0)
+        grid.addWidget(self.chk_italic_brackets, 6, 1)
         layout.addLayout(grid)
 
         for w in (
@@ -432,6 +567,8 @@ class MicroTypographyDialog(QDialog):
             self.chk_units,
             self.chk_ellipsis,
             self.chk_quotes,
+            self.chk_italic_quotes,
+            self.chk_italic_brackets,
         ):
             w.toggled.connect(self._on_rules_changed)
         self.combo_dash.currentIndexChanged.connect(self._on_rules_changed)
@@ -493,6 +630,8 @@ class MicroTypographyDialog(QDialog):
             self.chk_units.setChecked(bool(self.cfg.get("rule_units", True)))
             self.chk_ellipsis.setChecked(bool(self.cfg.get("rule_ellipsis", True)))
             self.chk_quotes.setChecked(bool(self.cfg.get("rule_quotes", True)))
+            self.chk_italic_quotes.setChecked(bool(self.cfg.get("rule_italic_quotes", True)))
+            self.chk_italic_brackets.setChecked(bool(self.cfg.get("rule_italic_brackets", True)))
 
             dash_idx = self.combo_dash.findData(self.cfg.get("dash_style", "de"))
             self.combo_dash.setCurrentIndex(max(0, dash_idx))
@@ -521,6 +660,8 @@ class MicroTypographyDialog(QDialog):
             "ellipsis_style": self.combo_ellipsis.currentData() or "plain",
             "rule_quotes": self.chk_quotes.isChecked(),
             "quote_profile": self.combo_quotes.currentData() or "auto",
+            "rule_italic_quotes": self.chk_italic_quotes.isChecked(),
+            "rule_italic_brackets": self.chk_italic_brackets.isChecked(),
         }
         self.ctx.save_config(self.cfg)
         self.run_analysis()

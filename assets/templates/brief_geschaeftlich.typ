@@ -121,6 +121,15 @@
   lang: doc_lang,
   hyphenate: true,
 )
+// Verhindert TeX-Ligaturen (!‘ -> ¡ und ?‘ -> ¿)
+#show "!": it => it + sym.wj
+#show "?": it => it + sym.wj
+// Kursiv-Ausgleich nach schließenden Anführungszeichen & nicht-umbruchfähiger Haarspalt vor Fußnoten
+#show emph: it => {
+  show regex("[“”‘’»«]"): q => q + sym.wj + box(width: 0.13em)
+  it
+}
+#show footnote: it => sym.wj + box(width: 0.10em) + sym.wj + text(style: "normal", it)
 #set par(justify: false, leading: 0.62em)
 
 // --- Adressfeld (DIN 5008 Form B: beginnt ab 45 mm von oben -> 25 mm ab oberem Rand) ---

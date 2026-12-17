@@ -131,6 +131,17 @@
   ),
 )
 
+// Verhindert TeX-Ligaturen (!‘ -> ¡ und ?‘ -> ¿) in New Computer Modern u. a.
+#show "!": it => it + sym.wj
+#show "?": it => it + sym.wj
+
+// Kursiv-Ausgleich nach schließenden Anführungszeichen & nicht-umbruchfähiger Haarspalt vor Fußnoten
+#show emph: it => {
+  show regex("[“”‘’»«]"): q => q + sym.wj + box(width: 0.13em)
+  it
+}
+#show footnote: it => sym.wj + box(width: 0.10em) + sym.wj + text(style: "normal", it)
+
 // Klassischer Buchsatz: kein zusätzlicher Leerraum zwischen Absätzen (spacing == leading)
 #set par(
   justify: true,

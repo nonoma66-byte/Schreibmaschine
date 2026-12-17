@@ -209,6 +209,16 @@
   ),
 )
 
+// Verhindert TeX-Ligaturen (!‘ -> ¡ und ?‘ -> ¿) in New Computer Modern u. a.
+#show "!": it => it + sym.wj
+#show "?": it => it + sym.wj
+
+// Kursiv-Ausgleich nach schließenden Anführungszeichen (verhindert Kollision mit Fußnotenziffern)
+#show emph: it => {
+  show regex("[“”‘’»«]"): q => q + sym.wj + box(width: 0.13em)
+  it
+}
+
 #set par(
   justify: use_justify,
   leading: 0.65em,
@@ -293,14 +303,15 @@
   ))
   context {
     let n = endnotes_state.get().next - 1
+    sym.wj + box(width: 0.10em) + sym.wj
     if endnotes_links {
-      [#link(label("en-body-" + str(n)))[#super[#n]]#metadata(n)#label("en-ref-" + str(n))]
+      [#link(label("en-body-" + str(n)))[#text(style: "normal", super[#n])]#metadata(n)#label("en-ref-" + str(n))]
     } else {
-      super[#n]
+      text(style: "normal", super[#n])
     }
   }
 } else {
-  it
+  sym.wj + box(width: 0.10em) + sym.wj + text(style: "normal", it)
 }
 
 // Querverweise auf Fußnoten-Labels (z. B. "wie Anm. 3")

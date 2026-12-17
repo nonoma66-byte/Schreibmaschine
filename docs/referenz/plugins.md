@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v5.4.0.0` | **Module:** 22 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.5.0.0` | **Module:** 23 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
@@ -13,7 +13,7 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 | `blindtext.py` | Blindtext-Generator | `1.0.0` | Sonstiges | `alle` | Erzeugt mehrsprachigen Blindtext (Deutsch, Englisch, Pseudo-Latein) inkl. Djot-Format-Mix, export-sicherem Platzhalterbild und BibTeX-Zitaten. |
 | `daisy_wheel.py` | Typenrad / Daisy Wheel | `2.0` | Optik & UI | `alle` | Realistisches rotierendes Typenrad (Hell-/Dunkel-Grafik mit Vektor-Fallback) inkl. 80er-Büro-Theme & Ansicht-Schalter. |
 | `diagramme.py` | Diagramm- & Daten-Werkstatt | `2.0` | Quellen & Medien | `alle` | 100 % offline Mermaid-Diagramme (Flussdiagramme, TaxoLang-Stammbäume, Sequenz, Mindmap, Zeitleiste) sowie Daten-Diagramme aus Zwischenablage, CSV/TSV, Excel (.xlsx) & Calc (.ods) (Säulen, Balken, Linie, Kreis/Donut, XY, Zeitspannen) als gestochen scharfe SVG-Abbildungen für PDF (Typst), HTML, ePub & Word. |
-| `diktat_transkription.py` | Offline-Diktat & Transkription (whisper.cpp) | `1.1` | Audio & Sprache | `alle` | 100 % lokale Audio-Transkription & echtes Live-Diktat über whisper.cpp (MIT) — mit warmem whisper-server, barrierearmem großem Untertitel-Overlay, 1-Klick-Modell-Downloader, pausenbasiertem Stückeln, Sprachfilter, Lexikon-Eigennamen-Hilfe und Djot-Unklar-Markern. |
+| `diktat_transkription.py` | Offline-Diktat & Transkription (whisper.cpp) | `1.2` | Audio & Sprache | `alle` | 100 % lokale Audio-Transkription & echtes Live-Diktat über whisper.cpp (MIT) — mit optionalem Rust-Audiokern (audio_core), warmem whisper-server, barrierearmem großem Untertitel-Overlay, 1-Klick-Modell-Downloader, pausenbasiertem Stückeln, Sprachfilter, Lexikon-Eigennamen-Hilfe und Djot-Unklar-Markern. |
 | `druckvorstufe.py` | Druckvorstufe (PDF/X) | `1.0` | Werkzeuge | `alle` | Bereitet Typst- und andere PDFs über externes Ghostscript druckreif für Buch- und Online-Druckereien auf: PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 & PDF/X-4, CMYK-Konvertierung mit ECI-ICC-Profilen, 100-%-K-Textschwarz, TrimBox/BleedBox, Beschnittzugabe, optionale Schnittmarken, Preflight-Kurzbericht und Export-Dialog-Haken. |
 | `feinsatz.py` | Feinsatz & Typografie | `1.2` | Lektorat | `alle` | Feintypografie direkt im Schreiben-Panel & per Djot-Syntax: Sperrsatz, Versalien, Kapitälchen, Umbruchschutz, kein Einzug, Ausrichtung (links/zentriert/rechts), Vers-/Gedichtblöcke, Leerzeilen, Seitenumbruch, geschützte Leerzeichen, weiches Trennzeichen und Umschalter für den ruhigen Highlighter. |
 | `format_pruefung.py` | Import-Formatprüfung & Fußnoten | `1.0` | Lektorat | `alle` | Prüft Manuskripte nach .docx/.odt-Import auf Format-Altlasten, nummeriert Fußnoten lückenlos neu (1, 2, 3, …) und überführt Literatur-Fußnoten halbautomatisch nach literatur.bib + [@key]. |
@@ -22,11 +22,12 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 | `handbuch.py` | Programm-Handbuch | `1.0` | Werkzeuge | `alle` | Erzeugt ein immer aktuelles Benutzerhandbuch als Djot-Datei (.dj) oder direkt als druckfertiges DIN-A4-PDF – inklusive Live-Übersicht aller Befehle, Tastenkürzel, aktiven Plugins, Themes, Vorlagen und Wörterbücher. |
 | `jahrbuch.py` | Jahrbuch & Sammelband | `1.3` | Werkzeuge | `publication` | Beitragsköpfe (::: beitrag), Korrespondenzanschrift, Impressum-/Infoblöcke, Reihen-Einstellungen (projekt.yaml) und LaTeX-Import (.tex -> .dj) für Jahrbücher und Sammelbände. (Bildreihen & Umfluss liegen jetzt in Bilder & Bildlayouts.) |
 | `komma_lektorat.py` | Komma- & Satzanfang-Hinweise (80/20) | `1.0` | Lektorat | `alle` | Pragmatische 80/20-Hinweise (⚠) für fehlende Kommas vor eindeutigen Konjunktionen und Infinitivgruppen (um/ohne/statt … zu) sowie Kleinschreibung am Satzanfang — 100 % offline und ohne stille Automatik. |
-| `mikrotypografie.py` | Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate) | `1.2` | Sonstiges | `alle` | Setzt feste/schmale geschützte Leerzeichen, Bis-/Gedankenstriche, Auslassungs-Ellipsen und prüft Anführungszeichen nach Voreinstellung. |
+| `mikrotypografie.py` | Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate) | `1.3` | Sonstiges | `alle` | Setzt feste/schmale geschützte Leerzeichen, Bis-/Gedankenstriche, Auslassungs-Ellipsen, prüft Anführungszeichen sowie Kursiv-Zitate (inkl. aufrechter Autoren-Einschübe […]/[b]). |
 | `openthesaurus.py` | OpenThesaurus (Synonyme) | `1.1` | Sonstiges | `alle` | Offline-Synonymwörterbuch über assets/dicts/openthesaurus.txt mit Kontextmenü und schwebendem Synonym-Fenster. |
 | `papier_vorschau.py` | Papier-Lesevorschau | `1.0` | Optik & UI | `alle` | Blitzschnelle, umschaltbare Papier-Lesevorschau (F5) im aktuellen Theme — powered by jotdown (djot_core), mit Reinfassung-/Lektorats-Umschalter, Buch-Serif/Schreibmaschine, Blocksatz, Zoom, Bildern, Tabellen, Fußnoten & BibTeX. |
 | `schreibtisch_deko.py` | Schreibtisch- & Papier-Deko | `1.0` | Optik & UI | `publication` | Atmosphärische Schreibtisch- und Papier-Details mit 60-FPS-Caching: Kreatives Chaos (Stufe 0–3, deterministischer Seed), 4-Ecken- & eigene PNG-Requisiten, Lampen-Lichtkegel, Sci-Fi-Scanlines, Papier-Vignette, Akten-Lochung, Korrekturrand, Mikrodots-Punktraster, Blattstapel-Kante und dezente Stempel/Wasserzeichen. |
 | `shortcut_drawer.py` | Shortcut-Spickzettel (Overlay) | `1.0` | Optik & UI | `alle` | Schnelles Shortcut-Overlay (Umschalt+F1) mit allen aktiven Kern- und Plugin-Kürzeln als Tastenkappen, Live-Suchfilter, direkter Ausführung per Klick und Pin-Modus. |
+| `text_core.py` | Text-Analyse-Paket (text_core) | `1.0` | Lektorat | `publication, office` | Lokales, modulares Text-Analyse-Paket („Buch-Turbo“) ohne Cloud und ohne generative Text-Umschreibung: Fremdsprachen-Erkennung ({lang=...}), stummer Komma-Lektor & Diktat-Glättung (T1), Verwechslungs-Radar (T4), Begriffs-/Orts-/Namen-Radar (T2 GLiNER), Zeit- & Epochen-Finder (T3), ProjektGedächtnis & Doppelungs-Radar (T5) sowie Sidecar- & Modell-Manager. |
 | `theme_editor.py` | Theme-Studio | `1.0` | Optik & UI | `publication` | Grafischer Live-Editor für eigene Themes: Farben mit WCAG-Kontrast-Ampel, Papier- & Schreibtisch-Texturen, Vollbild-Schreibtisch, Lineal-, Typenhebel- & Chassis-Auswahl mit Vorschau, Schriftart, Sound-Probehören, JSON-Import/-Export und direkte Projekt-Theme-Zuweisung. |
 | `url_to_bib.py` | URL to Bib | `1.3` | Sonstiges | `alle` | Lädt Buch- & Web-Metadaten (DNB, OpenLibrary, Google Books mit HTML-Fallback, Amazon/ISBN, Zeno.org & Webseiten) und legt BibTeX-Einträge in literatur.bib an. |
 | `word_zu_typst.py` | Word-Briefvorlagen-Extraktor | `1.0.0` | Büro & Post | `alle` | Extrahiert Maße, Schrift, Farben, Logos, Kopf-/Fußzeilen und Textfelder aus Word-Vorlagen (.dotx/.docx) und erzeugt saubere Typst-Briefvorlagen. |
@@ -38,21 +39,22 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 - [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
 - [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (291 Z.) — Typenrad / Daisy Wheel
 - [`plugins/diagramme.py`](#pluginsdiagrammepy) (2046 Z.) — Diagramm- & Daten-Werkstatt
-- [`plugins/diktat_transkription.py`](#pluginsdiktat-transkriptionpy) (3542 Z.) — Offline-Diktat & Audio-Transkription (`plugins/diktat_transkription.py`, Spec 020 / Issue #6).
-- [`plugins/druckvorstufe.py`](#pluginsdruckvorstufepy) (2188 Z.) — Druckvorstufen-Plugin (PDF/X-3, PDF/X-1a & PDF/X-4) via externem Ghostscript.
+- [`plugins/diktat_transkription.py`](#pluginsdiktat-transkriptionpy) (5091 Z.) — Offline-Diktat & Audio-Transkription (`plugins/diktat_transkription.py`, Spec 020 / Issue #6).
+- [`plugins/druckvorstufe.py`](#pluginsdruckvorstufepy) (2493 Z.) — Druckvorstufen-Plugin (PDF/X-3, PDF/X-1a & PDF/X-4) via externem Ghostscript.
 - [`plugins/feinsatz.py`](#pluginsfeinsatzpy) (1236 Z.) — Feinsatz & Typografie
 - [`plugins/format_pruefung.py`](#pluginsformat-pruefungpy) (1199 Z.) — Import-Formatprüfung & Fußnoten-Bereinigung mit BibTeX-Überführung (Spec 014).
 - [`plugins/formel_werkstatt.py`](#pluginsformel-werkstattpy) (1198 Z.) — Formel-Werkstatt
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
-- [`plugins/handbuch.py`](#pluginshandbuchpy) (968 Z.) — Programm-Handbuch
+- [`plugins/handbuch.py`](#pluginshandbuchpy) (1088 Z.) — Programm-Handbuch
 - [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (772 Z.) — Jahrbuch & Sammelband
 - [`plugins/komma_lektorat.py`](#pluginskomma-lektoratpy) (593 Z.) — Komma- & Satzanfang-Hinweise (80/20)
-- [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy) (730 Z.) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)
+- [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy) (871 Z.) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)
 - [`plugins/openthesaurus.py`](#pluginsopenthesauruspy) (663 Z.) — OpenThesaurus (Synonyme)
 - [`plugins/papier_vorschau.py`](#pluginspapier-vorschaupy) (768 Z.) — Umschaltbare Papier-Lesevorschau für SchreibmaschinePY (Spec 013 / Issue #2 F3).
 - [`plugins/schreibtisch_deko.py`](#pluginsschreibtisch-dekopy) (1262 Z.) — Schreibtisch- & Papier-Deko
 - [`plugins/shortcut_drawer.py`](#pluginsshortcut-drawerpy) (1023 Z.) — Shortcut-Spickzettel (Overlay-Plugin) für SchreibmaschinePY (Plugin-API v2.1).
-- [`plugins/theme_editor.py`](#pluginstheme-editorpy) (1336 Z.) — Theme-Studio
+- [`plugins/text_core.py`](#pluginstext-corepy) (4353 Z.) — Lokales Text-Analyse-Paket `text_core` („Buch-Turbo“, Spec 022).
+- [`plugins/theme_editor.py`](#pluginstheme-editorpy) (1398 Z.) — Theme-Studio
 - [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy) (980 Z.) — URL to Bib
 - [`plugins/word_zu_typst.py`](#pluginsword-zu-typstpy) (1973 Z.) — Plugin: Word-Briefvorlagen-Extraktor (.dotx/.docx -> Typst).
 
@@ -222,68 +224,88 @@ Importiert null externe ML-Pakete und schreibt Binaries/Modelle strikt in `ctx.d
 
 ### Klassen
 
-#### `class WhisperDownloadItem` *(dataclass)* *(Z. 103)*
+#### `class WhisperDownloadItem` *(dataclass)* *(Z. 134)*
 
 - **Felder:** `id: str`, `title: str`, `filename: str`, `size_hint: str`, `license_hint: str`, `description: str`, `default_url: str`, `kind: str`, `recommended: bool`
 
-#### `class WhisperDownloadError(RuntimeError)` *(Z. 354)*
+#### `class WhisperDownloadError(RuntimeError)` *(Z. 642)*
 
 Benutzerverständlicher Fehler beim Herunterladen oder Entpacken.
 
 
-#### `class WhisperDownloadCancelled(WhisperDownloadError)` *(Z. 358)*
+#### `class WhisperDownloadCancelled(WhisperDownloadError)` *(Z. 646)*
 
 Wird geworfen, wenn der Nutzer einen laufenden Download abbricht.
 
 
-#### `class DownloadWorker(QThread)` *(Z. 889)*
+#### `class DownloadWorker(QThread)` *(Z. 1441)*
 
 - **`__init__(self, item: WhisperDownloadItem, url: str, data_dir: Path, parent = None)`**
 - **`cancel(self) -> None`**
 - **`run(self) -> None`**
 
-#### `class TranscriptionWorker(QThread)` *(Z. 938)*
+#### `class TranscriptionWorker(QThread)` *(Z. 1491)*
 
-- **`__init__(self, *, audio_path: Path, whisper_cli: Path, model_path: Path, ffmpeg_exe: Path | None, language: str = 'de', chunk_seconds: int = 75, audio_filter: str = 'soft', unclear_mode: str = 'highlight', include_timestamps: bool = False, prompt_text: str = '', threads: int = 0, parent = None)`**
+- **`__init__(self, *, audio_path: Path, whisper_cli: Path, model_path: Path, ffmpeg_exe: Path | None, language: str = 'de', chunk_seconds: int = 75, audio_filter: str = 'soft', unclear_mode: str = 'highlight', include_timestamps: bool = False, prompt_text: str = '', threads: int = 0, no_gpu: bool = False, server_exe: Path | None = None, punctuation_fn: Callable[[str], str] | None = None, parent = None)`**
 - **`cancel(self) -> None`**
 - **`run(self) -> None`**
 
-#### `class _WhisperLocalServer` *(Z. 1143)*
+#### `class _WhisperLocalServer` *(Z. 1813)*
 
 Hält ein Whisper-Modell über `whisper-server.exe` auf 127.0.0.1 warm im RAM.
 
-- **`__init__(self, *, server_exe: Path, model_path: Path, language: str = 'de', threads: int = 4)`**
+- **`__init__(self, *, server_exe: Path, model_path: Path, language: str = 'de', threads: int = 4, beam_size: int = 1, best_of: int = 1, audio_ctx: int = 0, no_gpu: bool = False)`**
 - **`is_running(self) -> bool`**
+- **`_start_stderr_drain(self, pipe: Any) -> None`**
+  > Liest `stderr` kontinuierlich leer, damit der 4-KB-Windows-Pipe-Puffer niemals blockiert.
 - **`start(self, *, cancel_event: threading.Event | None = None, timeout_sec: float = 35.0) -> None`**
-- **`transcribe_wav_bytes(self, wav_bytes: bytes, *, prompt: str = '', language: str = '') -> str`**
+- **`transcribe_wav_bytes(self, wav_bytes: bytes, *, prompt: str = '', language: str = '', timeout_sec: float = 45.0) -> str`**
 - **`stop(self) -> None`**
 
-#### `class LiveDiktatWorker(QThread)` *(Z. 1283)*
+#### `class LiveDiktatWorker(QThread)` *(Z. 2045)*
 
 Transkribiert eingehende Sprachsätze verzögerungsarm über einen warmen `whisper-server.exe`.
 
-- **`__init__(self, *, server_exe: Path | None, whisper_cli: Path | None, model_path: Path, language: str = 'de', unclear_mode: str = 'highlight', base_prompt: str = '', threads: int = 0, parent = None)`**
+- **`__init__(self, *, server_exe: Path | None, whisper_cli: Path | None, model_path: Path, language: str = 'de', unclear_mode: str = 'highlight', base_prompt: str = '', threads: int = 0, no_gpu: bool = False, parent = None)`**
 - **`enqueue_utterance(self, wav_bytes: bytes, is_long_pause: bool = False) -> None`**
 - **`stop_gracefully(self) -> None`**
 - **`cancel(self) -> None`**
 - **`run(self) -> None`**
 
-#### `class _MicRecorder(QObject)` *(Z. 1444)*
+#### `class _MicRecorder(QObject)` *(Z. 2221)*
 
 Nimmt direkt 16 kHz Mono 16-bit PCM WAV auf — wahlweise als Datei oder Live-Satz-Stream.
 
 - **`__init__(self, parent = None)`**
 - **`is_available() -> bool`**
-- **`start(self, *, skip_silence: bool = True, auto_stop_seconds: int = 0, live_mode: bool = False) -> bool`**
+- **`start(self, *, skip_silence: bool = True, auto_stop_seconds: int = 0, live_mode: bool = False, audio_filter: str = 'soft') -> bool`**
 - **`toggle_pause(self) -> bool`**
 - **`_effective_threshold(self, rms: float) -> float`**
-  > Passt die Sprachschwelle sanft an leise Laptops wie auch rauschende Headsets an.
+  > Passt die Sprachschwelle sanft an ruhige Laptops wie rauschende Headsets an, ohne bei leiser Sprache wegzulaufen.
 - **`_process_live_pcm(self, data: bytes, rms: float, chunk_dur: float) -> bool`**
   > Segmentiert laufendes Audio im Live-Modus an kurzen Sprechpausen (~0,75 s).
 - **`stop(self) -> Path | None`**
 - **`cleanup_temp(self) -> None`**
 
-#### `class _LiveCaptionOverlay(QWidget)` *(Z. 1756)*
+#### `class _WaveformProgressWidget(QWidget)` *(Z. 2551)*
+
+Zeigt wahlweise eine rollende Live-Wellenform oder eine Audio-Waveform als Fortschrittsbalken.
+
+- **`__init__(self, *, dark_theme: bool = False, height: int = 36, parent = None)`**
+- **`setRange(self, minimum: int, maximum: int) -> None`**
+- **`setValue(self, value: int) -> None`**
+- **`value(self) -> int`**
+- **`maximum(self) -> int`**
+- **`setFormat(self, fmt: str) -> None`**
+- **`start_live(self) -> None`**
+- **`push_live_level(self, level: float, *, is_speech: bool = False) -> None`**
+- **`set_waveform(self, peaks: list[float], boundaries: list[float] | None = None) -> None`**
+- **`set_idle(self, label: str = '') -> None`**
+- **`showEvent(self, event) -> None`**
+- **`hideEvent(self, event) -> None`**
+- **`paintEvent(self, _event) -> None`**
+
+#### `class _LiveCaptionOverlay(QWidget)` *(Z. 2806)*
 
 Großes, kontrastreiches, halbtransparentes Live-Diktat-Overlay (barrierearm, frei skalierbar).
 
@@ -298,31 +320,39 @@ Großes, kontrastreiches, halbtransparentes Live-Diktat-Overlay (barrierearm, fr
 - **`set_level(self, level: float, *, is_speech: bool = False) -> None`**
 - **`set_paused(self, paused: bool) -> None`**
 - **`set_live_controls_active(self, active: bool) -> None`**
+- **`set_continue_available(self, available: bool) -> None`**
+- **`set_quality_waveform(self, peaks: list[float], boundaries: list[float] | None = None) -> None`**
 - **`set_quality_progress(self, visible: bool, current: int = 0, total: int = 0, label: str = '') -> None`**
 - **`set_ready_for_insert(self, ready: bool) -> None`**
 - **`set_direct_cursor_mode(self, enabled: bool) -> None`**
 - **`clear_captions(self, *, quality_pass_enabled: bool = True, live_model: str = '', quality_model: str = '') -> None`**
-- **`set_full_text(self, text: str) -> None`**
-  > Zeigt nach dem Quality-Pass die verfeinerte Gesamt-Fassung groß & kontrastreich an.
+- **`begin_continue_round(self, committed_text: str) -> None`**
+  > Übernimmt den fertigen Text ausgegraut nach oben und bereitet eine neue Live-Runde vor.
+- **`set_full_text(self, text: str, *, committed_text: str | None = None) -> None`**
+  > Zeigt nach dem Quality-Pass die verfeinerte Fassung groß & kontrastreich an.
 - **`append_sentence(self, text: str) -> None`**
 - **`caption_lbl(self) -> QTextEdit`**
   > Abwärtskompatibler Zugriff auf den Overlay-Textbereich.
 
-#### `class _WhisperSetupDialog(QDialog)` *(Z. 2173)*
+#### `class _WhisperSetupDialog(QDialog)` *(Z. 3276)*
 
 Einrichtung von whisper.cpp (MIT), MIT-Modellen (Streaming-Download) & optionalem FFmpeg.
 
 - **`__init__(self, data_dir: Path, config: dict[str, Any], parent = None)`**
 - **`closeEvent(self, event) -> None`**
 
-#### `class DiktatDialog(QDialog)` *(Z. 2483)*
+#### `class DiktatDialog(QDialog)` *(Z. 3796)*
 
 Schlichtes, nicht-modales Fenster für Offline-Audio-Transkription & Direkt-Diktat.
 
 - **`__init__(self, ctx: Any, parent = None)`**
 - **`dragEnterEvent(self, event: QDragEnterEvent) -> None`**
 - **`dropEvent(self, event: QDropEvent) -> None`**
-- **`start_live_dictation(self) -> bool`**
+- **`_replace_live_direct_in_editor(self, new_text: str) -> bool`**
+  > Ersetzt einen zuvor direkt am Cursor mitgeschriebenen Live-Entwurf atomar (Strg+Z-sicher).
+- **`_continue_live_dictation(self) -> None`**
+  > Startet aus dem Live-Overlay eine neue Diktat-Runde und behält den fertigen Text ausgegraut oben.
+- **`start_live_dictation(self, *, continue_session: bool = False) -> bool`**
   > Startet das warme Live-Diktat (whisper-server.exe + Satz-Streaming + barrierearmes Overlay).
 - **`_start_quality_pass(self, session_wav: Path) -> bool`**
   > Startet nach Stopp des Live-Servers den verlustfreien Quality-Pass mit dem Qualitäts-Modell.
@@ -331,47 +361,105 @@ Schlichtes, nicht-modales Fenster für Offline-Audio-Transkription & Direkt-Dikt
 
 ### Funktionen
 
-- **`get_bin_dir(data_dir: Path) -> Path`** *(Z. 225)*
-- **`get_models_dir(data_dir: Path) -> Path`** *(Z. 231)*
-- **`find_whisper_cli(data_dir: Path, configured_path: str = '') -> Path | None`** *(Z. 237)*
-- **`find_whisper_server(data_dir: Path, configured_cli_path: str = '') -> Path | None`** *(Z. 260)*
+- **`has_audio_core_speech() -> bool`** *(Z. 107)*
+  > Prüft, ob das optionale Rust-Modul `audio_core` mit Feature `speech` geladen ist.
+- **`_whisper_subprocess_env() -> dict[str, str]`** *(Z. 118)*
+  > Verhindert Thread-Überbuchung (z. B. OpenBLAS-Threads gegen whisper -t).
+- **`default_whisper_threads() -> int`** *(Z. 126)*
+  > Begrenzt automatische Threads auf physische Kerne (vermeidet Hyperthreading-Bremsen).
+- **`has_system_vulkan() -> bool`** *(Z. 188)*
+  > Prüft unter Windows, ob eine System-Vulkan-Laufzeit (`vulkan-1.dll`) vorhanden ist.
+- **`detect_whisper_backend(cli_path: Path | None) -> tuple[str, str]`** *(Z. 196)*
+  > Erkennt das installierte whisper.cpp-Backend anhand der DLLs neben `whisper-cli.exe`.
+  >
+  > Liefert `(key, display_label)`, z. B. `("vulkan", "Vulkan GPU")`, `("cuda", "CUDA GPU")`,
+  > `("openblas", "OpenBLAS CPU")` oder `("cpu", "CPU")`.
+- **`detect_system_gpus() -> list[tuple[str, int]]`** *(Z. 226)*
+  > Liest installierte Grafikkarten als `(name, vram_mb)` blitzschnell aus (Windows-Registry, < 2 ms).
+- **`_classify_nvidia_gpu(gpus: list[tuple[str, int]]) -> tuple[str, int, str]`** *(Z. 269)*
+  > Liefert `(gpu_name, vram_mb, tier)` für die stärkste erkannte NVIDIA-GPU.
+  >
+  > `tier`: `"none"` | `"modern"` (RTX / GTX 16xx / >= 4 GB) | `"legacy"` (GTX 700/800/900/1000 / < 4 GB).
+- **`recommend_whisper_variant(gpus: list[tuple[str, int]]) -> tuple[str, str]`** *(Z. 286)*
+  > Empfiehlt anhand der erkannten Grafik-Hardware eine passende `whisper.cpp`-Variante.
+  >
+  > Liefert `(variant_key, hinweistext)`.
+- **`check_variant_compatibility(variant_key: str, gpus: list[tuple[str, int]]) -> str`** *(Z. 313)*
+  > Gibt eine Warnung zurück, falls die gewählte Engine-Variante nicht gut zur erkannten GPU passt.
+- **`_check_free_disk_space(dest_dir: Path, needed_bytes: int, *, margin_bytes: int = 50 * 1024 * 1024) -> None`** *(Z. 356)*
+  > Prüft vor Download/Entpacken, ob genügend freier Speicherplatz vorhanden ist.
+- **`get_bin_dir(data_dir: Path) -> Path`** *(Z. 487)*
+- **`get_models_dir(data_dir: Path) -> Path`** *(Z. 493)*
+- **`find_whisper_cli(data_dir: Path, configured_path: str = '') -> Path | None`** *(Z. 499)*
+- **`find_whisper_server(data_dir: Path, configured_cli_path: str = '') -> Path | None`** *(Z. 522)*
   > Sucht `whisper-server.exe` neben `whisper-cli.exe`, in `ctx.data_dir/bin` oder im PATH.
-- **`find_ffmpeg(configured_path: str = '') -> Path | None`** *(Z. 280)*
-- **`list_installed_models(data_dir: Path) -> list[Path]`** *(Z. 308)*
-- **`pick_fast_live_model(data_dir: Path, quality_model: Path) -> tuple[Path, bool, str]`** *(Z. 318)*
-  > Wählt fürs CPU-Live-Diktat das schnellste installierte kleine Modell (`base` → `tiny` → `small`).
+- **`find_ffmpeg(configured_path: str = '') -> Path | None`** *(Z. 542)*
+- **`list_installed_models(data_dir: Path) -> list[Path]`** *(Z. 570)*
+- **`pick_fast_live_model(data_dir: Path, quality_model: Path, *, use_gpu: bool = False) -> tuple[Path, bool, str]`** *(Z. 580)*
+  > Wählt fürs Live-Diktat das beste schnelle Modell — abhängig von GPU vs. CPU.
+  >
+  > - Mit aktiver GPU (CUDA/Vulkan): bevorzugt `small-q5` → `small` (deutlich saubereres Deutsch)
+  >   vor `base-q5` → `base` → `tiny`.
+  > - Auf CPU: bevorzugt `base-q5` → `base` → `tiny` → `small` für minimale Latenz.
   >
   > Liefert `(live_model_path, is_fast_enough, optional_hint)`.
-- **`get_audio_filter_chain(filter_key: str) -> str`** *(Z. 344)*
-- **`_stream_download_file(url: str, target_path: Path, *, expected_sha256: str = '', min_bytes: int = 1024, cancel_event: threading.Event | None = None, on_progress: Callable[[int, int], None] | None = None, timeout: int = 30) -> str`** *(Z. 375)*
+- **`get_audio_filter_chain(filter_key: str) -> str`** *(Z. 632)*
+- **`_stream_download_file(url: str, target_path: Path, *, expected_sha256: str = '', min_bytes: int = 1024, cancel_event: threading.Event | None = None, on_progress: Callable[[int, int], None] | None = None, timeout: int = 30, required_multiplier: float = 1.0) -> str`** *(Z. 663)*
   > Lädt eine beliebig große Datei blockweise (256 KB) in `*.part` und verschiebt sie atomar.
-- **`_extract_whisper_zip(zip_path: Path, bin_dir: Path) -> Path`** *(Z. 460)*
+- **`_extract_whisper_zip(zip_path: Path, bin_dir: Path) -> Path`** *(Z. 754)*
   > Entpackt `.exe`- und `.dll`-Dateien aus einem whisper.cpp-ZIP flach und Zip-Slip-sicher.
-- **`parse_silencedetect_stderr(stderr_text: str) -> list[float]`** *(Z. 511)*
+- **`parse_silencedetect_stderr(stderr_text: str) -> list[float]`** *(Z. 828)*
   > Extrahiert die Mittelpunkte erkannter Sprechpausen (in Sekunden) aus ffmpeg-`silencedetect`.
-- **`compute_chunk_ranges(total_sec: float, target_sec: float, silence_points: list[float] | None = None, *, overlap_sec: float = 2.0) -> list[tuple[float, float]]`** *(Z. 537)*
+- **`compute_chunk_ranges(total_sec: float, target_sec: float, silence_points: list[float] | None = None, *, overlap_sec: float = 2.0) -> list[tuple[float, float]]`** *(Z. 854)*
   > Berechnet `(start_sec, end_sec)`-Intervalle — bevorzugt an Sprechpausen, sonst mit Überlappung.
-- **`slice_wav_chunks(wav_path: Path, ranges: list[tuple[float, float]], out_dir: Path) -> list[tuple[int, float, float, Path]]`** *(Z. 581)*
+- **`slice_wav_chunks(wav_path: Path, ranges: list[tuple[float, float]], out_dir: Path) -> list[tuple[int, float, float, Path]]`** *(Z. 898)*
   > Schneidet eine PCM-WAV-Datei extrem schnell per Standardbibliothek `wave` in Stücke.
-- **`get_wav_info(wav_path: Path) -> tuple[int, int, int, float]`** *(Z. 612)*
+- **`get_wav_info(wav_path: Path) -> tuple[int, int, int, float]`** *(Z. 929)*
   > Liefert `(channels, sampwidth, framerate, duration_sec)` einer WAV-Datei.
-- **`prepare_audio_chunks(audio_path: Path, temp_dir: Path, *, ffmpeg_exe: Path | None, chunk_seconds: int = 75, audio_filter: str = 'soft', cancel_event: threading.Event | None = None, on_status: Callable[[str], None] | None = None, register_proc: Callable[[subprocess.Popen | None], None] | None = None) -> list[tuple[int, float, float, Path]]`** *(Z. 623)*
-  > Bereitet eine Audio-/Videodatei für `whisper-cli.exe` vor und teilt sie temporär in Stücke.
-- **`clean_whisper_text(text: str, *, unclear_mode: str = 'highlight') -> str`** *(Z. 793)*
-  > Bereinigt Whisper-Ausgaben: entfernt Stille-Marker und wandelt unklare Stellen in Djot-Marker um.
-- **`strip_timestamps(text: str) -> str`** *(Z. 819)*
+- **`compute_wav_waveform(wav_path: Path, *, bars: int = 120) -> list[float]`** *(Z. 940)*
+  > Berechnet normierte Amplituden-Balken (`0.06 .. 1.0`) einer PCM-WAV für die Waveform-Anzeige.
+  >
+  > Arbeitet mit begrenzten Stichproben pro Balken, sodass auch stundenlange Aufnahmen in < 10 ms
+  > und ohne nennenswerten RAM-Bedarf ausgewertet werden.
+- **`compute_chunks_waveform(chunks: list[tuple[int, float, float, Path]], *, bars: int = 120) -> tuple[list[float], list[float]]`** *(Z. 984)*
+  > Erstellt eine Gesamt-Waveform samt normierten Abschnittsgrenzen (`0.0 .. 1.0`) aus Chunks.
+- **`prepare_audio_chunks(audio_path: Path, temp_dir: Path, *, ffmpeg_exe: Path | None, chunk_seconds: int = 75, audio_filter: str = 'soft', cancel_event: threading.Event | None = None, on_status: Callable[[str], None] | None = None, register_proc: Callable[[subprocess.Popen | None], None] | None = None, use_audio_core: bool = True, trim_long_silence: bool = False) -> list[tuple[int, float, float, Path]]`** *(Z. 1016)*
+  > Bereitet eine Audio-/Videodatei für `whisper.cpp` vor und teilt sie temporär in Stücke.
+  >
+  > Priorität:
+  > 1. Optionales Rust-Modul `audio_core` (Feature `speech`) für patentfreie Formate (`.wav`, `.mp3`, `.ogg`/Vorbis, `.flac`).
+  > 2. Externes `ffmpeg` für übrige Formate (`.m4a`, `.aac`, `.opus`, Opus-in-`.ogg`, Video) oder wenn `audio_core` fehlt.
+  > 3. Reiner Python-`wave`-Fallback für unkomprimierte 16-kHz-Mono-16-Bit-WAVs.
+- **`collapse_whisper_repetitions(text: str) -> str`** *(Z. 1263)*
+  > Dampft pathologische Whisper-Endlosschleifen sauber ein (auch über `...`/Satzzeichen hinweg).
+  >
+  > - Mehrwort-Phrasen (2–6 Wörter): ab 3× direkter Wiederholung → 1×
+  > - Einzelwörter: ab 4× direkter Wiederholung → 1×
+  > Normale menschliche Betonungen (z. B. „sehr, sehr gut — nein, nein, nein!“) bleiben erhalten.
+- **`clean_whisper_text(text: str, *, unclear_mode: str = 'highlight') -> str`** *(Z. 1282)*
+  > Bereinigt Whisper-Ausgaben: entfernt Stille-Marker, entschärft Endlosschleifen und wandelt unklare Stellen um.
+- **`strip_djot_markers_for_prompt(text: str, *, max_chars: int = 120) -> str`** *(Z. 1313)*
+  > Entfernt Djot-Marker (`{=...=}`, `{% ... %}`) und liefert den sauberen Schlussteil als Kontext-Prompt.
+- **`dedupe_overlap(prev_text: str, next_text: str, *, min_words: int = 2, max_words: int = 6) -> str`** *(Z. 1325)*
+  > Entfernt doppelte 2–6-Wort-Überlappungen an Abschnittsgrenzen (bei erzwungenem 2-s-Overlap).
+- **`postprocess_transcript_text(raw_text: str, *, unclear_mode: str = 'highlight', punctuation_fn: Callable[[str], str] | None = None) -> str`** *(Z. 1349)*
+  > Gekapselte Nachbereitungsstufe für Rohtranskripte.
+  >
+  > Optionale Zeichensetzungs-Glättung (z. B. künftiger `text_core`-Service T1) läuft bewusst
+  > *vor* dem Erzeugen von Djot-Markern, damit Marker niemals beschädigt werden (Artikel 6).
+- **`strip_timestamps(text: str) -> str`** *(Z. 1371)*
   > Entfernt SRT- und `[00:00:00 --> 00:00:05]`-Zeitstempel aus dem Transkript.
-- **`smooth_paragraphs(text: str) -> str`** *(Z. 828)*
+- **`smooth_paragraphs(text: str) -> str`** *(Z. 1380)*
   > Führt harte Einzel-Zeilenumbrüche innerhalb von Absätzen zu ruhigem Fließtext zusammen.
-- **`extract_lexicon_prompt_words(lexicon: Any, *, max_chars: int = 240) -> str`** *(Z. 839)*
+- **`extract_lexicon_prompt_words(lexicon: Any, *, max_chars: int = 240) -> str`** *(Z. 1391)*
   > Extrahiert Eigennamen & Fachbegriffe aus `ctx.lexicon` als kompakten `--prompt` für whisper.cpp.
-- **`_pcm16_to_wav_bytes(pcm_bytes: bytes, *, framerate: int = 16000) -> bytes`** *(Z. 1107)*
+- **`_pcm16_to_wav_bytes(pcm_bytes: bytes, *, framerate: int = 16000) -> bytes`** *(Z. 1777)*
   > Verpackt rohe 16-kHz-Mono-Int16-PCM-Samples blitzschnell im RAM als gültige WAV.
-- **`_encode_multipart_form(fields: dict[str, str], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]`** *(Z. 1118)*
+- **`_encode_multipart_form(fields: dict[str, str], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]`** *(Z. 1788)*
   > Erzeugt einen RFC-7578 `multipart/form-data`-Body in reiner Standardbibliothek.
-- **`compute_pcm16_rms(pcm_bytes: bytes) -> float`** *(Z. 1433)*
+- **`compute_pcm16_rms(pcm_bytes: bytes) -> float`** *(Z. 2210)*
   > Berechnet normierten RMS-Pegel (0.0 bis 1.0) auf 16-Bit-Little-Endian-PCM-Samples.
-- **`register(ctx) -> None`** *(Z. 3462)*
+- **`register(ctx) -> None`** *(Z. 5011)*
   > Einstiegspunkt des Plugins Offline-Diktat & Audio-Transkription.
 
 ---
@@ -390,30 +478,31 @@ Lizenz- & Architektur-Prinzipien (Verfassung Artikel 2, 3, 4, 5, 6, 8):
 
 ### Klassen
 
-#### `class IccProfileInfo` *(dataclass)* *(Z. 234)*
+#### `class IccProfileInfo` *(dataclass)* *(Z. 239)*
 
 - **Felder:** `path: Path`, `name: str`, `color_space: str`, `source: str`, `is_fallback: bool`, `condition_id: str`, `condition_desc: str`
 - **`display_label(self) -> str`**
 
-#### `class PageBoxSpec` *(dataclass)* *(Z. 250)*
+#### `class PageBoxSpec` *(dataclass)* *(Z. 255)*
 
 - **Felder:** `media_box: tuple[float, float, float, float]`, `bleed_box: tuple[float, float, float, float]`, `trim_box: tuple[float, float, float, float]`, `translate_x: float`, `translate_y: float`, `trim_w_mm: float`, `trim_h_mm: float`, `bleed_w_mm: float`, `bleed_h_mm: float`
 
-#### `class PreflightReport` *(dataclass)* *(Z. 263)*
+#### `class PreflightReport` *(dataclass)* *(Z. 268)*
 
 - **Felder:** `pdf_path: Path`, `pdf_version: str`, `pdfx_version: str`, `has_output_intent: bool`, `output_condition: str`, `page_count: int`, `trim_w_mm: float`, `trim_h_mm: float`, `bleed_w_mm: float`, `bleed_h_mm: float`, `media_w_mm: float`, `media_h_mm: float`, `file_size_kb: float`, `source_size_kb: float`, `is_ebook_mode: bool`, `warnings: list[str]`
 - **`format_summary(self) -> str`**
 
-#### `class ConversionResult` *(dataclass)* *(Z. 321)*
+#### `class ConversionResult` *(dataclass)* *(Z. 326)*
 
 - **Felder:** `ok: bool`, `output_path: Path | None`, `preflight: PreflightReport | None`, `log_text: str`, `error_message: str`
 
-#### `class _PrepressWorker(QThread)` *(Z. 1287)*
+#### `class _PrepressWorker(QThread)` *(Z. 1533)*
 
 - **`__init__(self, src_pdf: Path, dst_pdf: Path, cfg: dict[str, Any], gs_exe: Path, title: str = '')`**
+- **`cancel(self) -> None`**
 - **`run(self) -> None`**
 
-#### `class PrepressDialog(QDialog)` *(Z. 1306)*
+#### `class PrepressDialog(QDialog)` *(Z. 1566)*
 
 - **`__init__(self, ctx, parent: QWidget | None = None)`**
 - **`apply_theme(self, theme: Any) -> None`**
@@ -421,42 +510,48 @@ Lizenz- & Architektur-Prinzipien (Verfassung Artikel 2, 3, 4, 5, 6, 8):
 
 ### Funktionen
 
-- **`find_ghostscript(custom_path: str = '') -> Path | None`** *(Z. 345)*
+- **`terminate_all_ghostscript() -> None`** *(Z. 362)*
+  > Beendet alle noch laufenden, von diesem Plugin gestarteten Ghostscript-Prozesse.
+- **`_run_ghostscript_monitored(cmd: list[str], *, total_timeout_s: float = 900.0, stall_timeout_s: float = 300.0, on_progress: Callable[[int, int, str], None] | None = None, cancel_event: threading.Event | None = None) -> tuple[int | None, str, str, int, int]`** *(Z. 387)*
+  > Führt Ghostscript über Popen aus, liest Seitenfortschritt live mit und stellt sicher,
+  > dass der Prozess bei Abbruch, Timeout oder Programmende sauber beendet wird.
+  > Liefert (returncode, log_text, abort_reason, last_page, total_pages).
+- **`find_ghostscript(custom_path: str = '') -> Path | None`** *(Z. 534)*
   > Sucht Ghostscript (gswin64c.exe / gswin32c.exe / gs) defensiv im System.
-- **`get_ghostscript_version(gs_exe: Path | None) -> str`** *(Z. 383)*
-- **`get_icc_dir(data_dir: Path) -> Path`** *(Z. 415)*
-- **`parse_icc_metadata(path: Path) -> tuple[str, str]`** *(Z. 421)*
+- **`get_ghostscript_version(gs_exe: Path | None) -> str`** *(Z. 579)*
+- **`get_icc_dir(data_dir: Path) -> Path`** *(Z. 612)*
+- **`parse_icc_metadata(path: Path) -> tuple[str, str]`** *(Z. 618)*
   > Liest Farbraum (Bytes 16..20, z. B. 'CMYK', 'RGB ', 'GRAY') und den eingebetteten
   > Profilnamen ('desc'-Tag) aus einer ICC-/ICM-Datei ohne externe Bibliotheken.
-- **`guess_output_condition(name_or_filename: str) -> tuple[str, str]`** *(Z. 468)*
+- **`guess_output_condition(name_or_filename: str) -> tuple[str, str]`** *(Z. 665)*
   > Ordnet bekannten ECI-/FOGRA-Profilnamen den passenden OutputConditionIdentifier zu.
-- **`discover_icc_profiles(data_dir: Path, gs_exe: Path | None = None) -> list[IccProfileInfo]`** *(Z. 490)*
+- **`discover_icc_profiles(data_dir: Path, gs_exe: Path | None = None) -> list[IccProfileInfo]`** *(Z. 687)*
   > Findet alle gültigen CMYK-ICC-Profile (Benutzerordner → Windows-Farbspeicher → GS-Fallback).
-- **`import_icc_or_zip(src_path: Path, target_icc_dir: Path) -> list[Path]`** *(Z. 550)*
+- **`import_icc_or_zip(src_path: Path, target_icc_dir: Path) -> list[Path]`** *(Z. 747)*
   > Importiert eine einzelne .icc/.icm-Datei oder entpackt alle gültigen CMYK-Profile
   > flach (Zip-Slip-sicher!) aus einem ECI-.zip-Archiv in den Benutzer-ICC-Ordner.
-- **`_ps_escape(text: str) -> str`** *(Z. 611)*
+- **`_ps_escape(text: str) -> str`** *(Z. 808)*
   > Escapet Strings sicher für PostScript-Klammerliterale (ASCII).
-- **`compute_pdfx_boxes(page_w_pt: float, page_h_pt: float, bleed_mm: float = 0.0, bleed_mode: str = 'add_margin', crop_marks: bool = False) -> PageBoxSpec`** *(Z. 617)*
+- **`compute_pdfx_boxes(page_w_pt: float, page_h_pt: float, bleed_mm: float = 0.0, bleed_mode: str = 'add_margin', crop_marks: bool = False) -> PageBoxSpec`** *(Z. 814)*
   > Berechnet MediaBox, BleedBox, TrimBox sowie den Versatz (translate_x/y) in PostScript-Points.
   >
   > - bleed_mode == "add_margin": Quell-PDF ist Endformat; bei bleed_mm > 0 wird symmetrisch erweitert.
   > - bleed_mode == "already_included": Quell-PDF enthält bereits Beschnitt (z. B. Typst bleed_mm);
   >   TrimBox wird um bleed_mm nach innen eingerückt.
-- **`build_pdfx_def_ps(*, standard_key: str, icc_ascii_path: str, title: str, output_condition_id: str, output_condition_desc: str) -> str`** *(Z. 691)*
+- **`build_pdfx_def_ps(*, standard_key: str, icc_ascii_path: str, title: str, output_condition_id: str, output_condition_desc: str) -> str`** *(Z. 888)*
   > Erzeugt die Ghostscript-pdfmark-Konfiguration für PDF/X-3:2002, X-3:2003, X-1a:2001 oder X-4.
-- **`build_boxes_and_marks_ps(box: PageBoxSpec, crop_marks: bool = False) -> str`** *(Z. 794)*
+- **`build_boxes_and_marks_ps(box: PageBoxSpec, crop_marks: bool = False) -> str`** *(Z. 991)*
   > Erzeugt PostScript-BeginPage/EndPage-Anweisungen für TrimBox, BleedBox und optionale Schnittmarken.
-- **`query_pdf_page_boxes(pdf_path: Path, gs_exe: Path) -> list[dict[str, tuple[float, float, float, float]]]`** *(Z. 857)*
+- **`query_pdf_page_boxes(pdf_path: Path, gs_exe: Path) -> list[dict[str, tuple[float, float, float, float]]]`** *(Z. 1054)*
   > Liest MediaBox, BleedBox und TrimBox pro Seite zuverlässig über Ghostscript -dNODISPLAY aus.
-- **`inspect_pdf_preflight(pdf_path: Path, gs_exe: Path | None = None, *, ebook_mode: bool = False, source_size_kb: float = 0.0) -> PreflightReport`** *(Z. 912)*
+- **`inspect_pdf_preflight(pdf_path: Path, gs_exe: Path | None = None, *, ebook_mode: bool = False, source_size_kb: float = 0.0) -> PreflightReport`** *(Z. 1119)*
   > Führt einen leichten, rein lokalen Struktur-Preflight auf der fertigen PDF-Datei aus.
-- **`default_pdfx_output_path(src_pdf: Path, standard_key: str) -> Path`** *(Z. 996)*
-- **`convert_pdf_to_pdfx(src_pdf: Path, dst_pdf: Path, cfg: dict[str, Any], gs_exe: Path, *, title: str = '') -> ConversionResult`** *(Z. 1006)*
+- **`default_pdfx_output_path(src_pdf: Path, standard_key: str) -> Path`** *(Z. 1203)*
+- **`convert_pdf_to_pdfx(src_pdf: Path, dst_pdf: Path, cfg: dict[str, Any], gs_exe: Path, *, title: str = '', on_progress: Callable[[int, int, str], None] | None = None, cancel_event: threading.Event | None = None) -> ConversionResult`** *(Z. 1226)*
   > Konvertiert eine beliebige Quell-PDF über externes Ghostscript in eine druckfertige
-  > PDF/X-Datei (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 oder PDF/X-4).
-  > Arbeitet strikt in einem ASCII-Temporärverzeichnis mit --permit-file-read.
-- **`register(ctx) -> None`** *(Z. 1976)*
+  > PDF/X-Datei (PDF/X-3:2002, PDF/X-3:2003, PDF/X-1a:2001 oder PDF/X-4) oder kompakte E-Book-PDF.
+  > Arbeitet strikt in einem ASCII-Temporärverzeichnis mit --permit-file-read und Live-Fortschritt.
+- **`register(ctx) -> None`** *(Z. 2261)*
 
 ---
 
@@ -622,7 +717,7 @@ Schwebendes, nicht-modales Werkzeugfenster für die Stilprüfung.
 
 ### Klassen
 
-#### `class _HandbuchDialog(QDialog)` *(Z. 696)*
+#### `class _HandbuchDialog(QDialog)` *(Z. 806)*
 
 - **`__init__(self, ctx, parent = None)`**
 
@@ -634,9 +729,9 @@ Schwebendes, nicht-modales Werkzeugfenster für die Stilprüfung.
   > Liest Plugins, Befehle, Themes, Vorlagen, Wörterbücher und CSL-Stile live aus.
 - **`build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str`** *(Z. 161)*
   > Erzeugt das komplette Benutzerhandbuch als sauberen Djot-Text.
-- **`book_templates_sorted(book_tpls: list[Path]) -> list[Path]`** *(Z. 553)*
+- **`book_templates_sorted(book_tpls: list[Path]) -> list[Path]`** *(Z. 663)*
   > Sortiert Buch-/Dokumentvorlagen (A4-Artikel, Buchdruck, Jahrbuch zuerst).
-- **`register(ctx) -> None`** *(Z. 931)*
+- **`register(ctx) -> None`** *(Z. 1049)*
 
 ---
 
@@ -707,11 +802,11 @@ Nicht-modaler Lektorats-Dialog für 80/20-Komma- & Satzanfang-Hinweise (⚠).
 
 ### Klassen
 
-#### `class TypoSuggestion` *(dataclass)* *(Z. 114)*
+#### `class TypoSuggestion` *(dataclass)* *(Z. 136)*
 
 - **Felder:** `category: str`, `start: int`, `end: int`, `original: str`, `replacement: str`, `line: int`, `fixable: bool`, `note: str`
 
-#### `class MicroTypographyDialog(QDialog)` *(Z. 362)*
+#### `class MicroTypographyDialog(QDialog)` *(Z. 493)*
 
 Schwebendes Werkzeugfenster für Mikrotypografie & Sonderzeichen-Anzeige.
 
@@ -721,23 +816,34 @@ Schwebendes Werkzeugfenster für Mikrotypografie & Sonderzeichen-Anzeige.
 
 ### Funktionen
 
-- **`_mask_protected(text: str) -> str`** *(Z. 125)*
+- **`_mask_protected(text: str) -> str`** *(Z. 147)*
   > Ersetzt geschützte Bereiche durch '#' gleicher Länge (Offsets bleiben exakt).
-- **`_visualize(s: str) -> str`** *(Z. 140)*
+- **`_visualize(s: str) -> str`** *(Z. 162)*
   > Macht unsichtbare Leerzeichen in der Vorschau-Liste lesbar.
-- **`_resolve_typography_profile(ctx, profile_key: str) -> TypographyProfile`** *(Z. 157)*
+- **`_resolve_typography_profile(ctx, profile_key: str) -> TypographyProfile`** *(Z. 179)*
   > Ermittelt das Ziel-Profil für Anführungszeichen (explizit oder aus Projekt-Voreinstellung).
-- **`_check_quotes(text: str, masked: str, profile: TypographyProfile, add_fn, add_warning_fn) -> None`** *(Z. 181)*
+- **`_check_quotes(text: str, masked: str, profile: TypographyProfile, add_fn, add_warning_fn) -> None`** *(Z. 203)*
   > Prüft doppelte und paarige einfache Anführungszeichen absatzweise gegen das Ziel-Profil.
-- **`analyze_microtypography(text: str, cfg: dict, quote_profile: TypographyProfile | None = None) -> list[TypoSuggestion]`** *(Z. 224)*
-- **`find_existing_special_spaces(text: str) -> list[tuple[int, int]]`** *(Z. 342)*
-- **`find_existing_dashes(text: str) -> list[tuple[int, int]]`** *(Z. 346)*
-- **`find_existing_quotes(text: str) -> list[tuple[int, int]]`** *(Z. 350)*
-- **`_get_raw_editor_text(ctx) -> str`** *(Z. 354)*
+- **`_format_italic_with_upright_brackets(inner: str, normalize_ellipsis: bool = True) -> str | None`** *(Z. 246)*
+  > Unterbricht eine kursive Djot-Spanne sauber an redaktionellen Einschüben (`[…]`, `[b]`,
+  > `Wortteil[b]`), sodass die eckigen Klammern im Satz (Pandoc/Typst) aufrecht bleiben:
+  > `„Text […] Text“` -> `{_„Text _}\[…\]{_ Text“_}`.
+  > Liefert `None`, wenn kein redaktioneller Einschub enthalten ist.
+- **`_check_italic_quotes_and_brackets(text: str, masked: str, cfg: dict, profile: TypographyProfile, add_fn) -> None`** *(Z. 274)*
+  > Prüft zwei Autoren-Klassiker im Djot-Satz:
+  > 1) `rule_italic_quotes`: Zieht `_` nach außen vor/hinter die Anführungszeichen
+  >    (z. B. `„_Text_“` / `"_Text_"` / `„_Text“_` -> `_„Text“_`).
+  > 2) `rule_italic_brackets`: Setzt Einschübe wie `[…]` oder `Wortteil[b]` innerhalb
+  >    kursiver Zitate/Spannen über `{_…_}\[…\]{_…_}` sauber aufrecht.
+- **`analyze_microtypography(text: str, cfg: dict, quote_profile: TypographyProfile | None = None) -> list[TypoSuggestion]`** *(Z. 353)*
+- **`find_existing_special_spaces(text: str) -> list[tuple[int, int]]`** *(Z. 473)*
+- **`find_existing_dashes(text: str) -> list[tuple[int, int]]`** *(Z. 477)*
+- **`find_existing_quotes(text: str) -> list[tuple[int, int]]`** *(Z. 481)*
+- **`_get_raw_editor_text(ctx) -> str`** *(Z. 485)*
   > Liest den Editor-Text inkl. \u00A0 (Qt's toPlainText() wandelt NBSP sonst in ' ' um).
-- **`_attach_panel_button(ctx, on_open)`** *(Z. 652)*
+- **`_attach_panel_button(ctx, on_open)`** *(Z. 793)*
   > Hängt einen dezenten Öffnen-Button unten ins Lektorat-Panel (ohne Duplikate beim Neuladen).
-- **`register(ctx)`** *(Z. 679)*
+- **`register(ctx)`** *(Z. 820)*
 
 ---
 
@@ -948,11 +1054,213 @@ Shortcut-Overlay: zentriertes Popup (ungepinnt) oder halbtransparente linke Schu
 
 ---
 
+## `plugins/text_core.py`
+
+Lokales Text-Analyse-Paket `text_core` („Buch-Turbo“, Spec 022).
+
+100 % optionales, lokales Brücken-Plugin (Kategorie "Lektorat", Modi publication & office)
+für deterministische, prüfbare Text-Signale ohne Cloud-APIs und ohne generative
+Umformulierungen:
+- T0: Sidecar- & Modell-Manager unter `ctx.data_dir` (Vorab-Speicherplatzprüfung,
+      fragmentfreies Entpacken, Speicherbalken, gezieltes Laden & Entfernen),
+      warmer JSON-Lines-Sidecar-Client (`rust/text-core`) mit `stderr`-Drain-Schutz
+      sowie zentrale Service-API (`ctx.register_service("text_core", ...)`).
+- T6: Automatische `{lang=...}`-Erkennung für fremdsprachige Zitate (DE/EN/FR/LA/IT/ES)
+      mit 1-Klick-Klammerung `[Zitat]{lang=xx}` und längentreuer Djot-Maskierung.
+- T1: Stummer Komma-Lektor & Diktat-Glättung (quantisiertes ONNX INT8 + strikter
+      Python-Diff-Filter, der garantiert niemals Wörter verändert).
+- T4: Verwechslungs-Radar / Kontext-Rechtschreibung (`distilbert-base-german-cased`
+      INT8 Fill-Mask) für klassische Stolperpaare (*das/dass*, *seid/seit*, *wieder/wider*,
+      *viel/fiel*, *den/denn*, …).
+- Vorbereiteter Katalog & Service-Vertrag für Etappe 3 (T2 Zero-Shot-NER, T3 Zeit-/Epochen-Finder)
+  und Etappe 4 (T5 ProjektGedächtnis & Doppelungs-Radar).
+
+Importiert null externe ML-Pakete im Nuitka-Kern (Verfassung Artikel 1–6 & 8).
+
+### Klassen
+
+#### `class TextCoreCatalogItem` *(dataclass)* *(Z. 150)*
+
+- **Felder:** `id: str`, `code: str`, `title: str`, `description: str`, `size_hint: str`, `size_bytes_est: int`, `license_hint: str`, `kind: str`, `stage: int`, `capability: str`, `files: tuple[tuple[str, str], ...]`
+
+#### `class TextCoreStorage` *(Z. 410)*
+
+Verwaltet `bin/`, `models/` und `cache/` strikt unter `ctx.data_dir`.
+
+- **`__init__(self, base_dir: Path, custom_sidecar_path: str = '') -> None`**
+- **`ensure_dirs(self) -> None`**
+- **`dev_sidecar_candidates(self) -> list[Path]`**
+  > Findet im Entwickler-Checkout lokal gebaute `text-core-sidecar.exe`-Binaries.
+- **`find_dev_sidecar(self) -> Path | None`**
+- **`find_sidecar_executable(self) -> tuple[Path | None, str]`**
+  > Liefert `(pfad, quelle)` mit Quelle in `installed | custom | dev_local | missing`.
+- **`model_dir(self, item_id: str) -> Path`**
+- **`is_model_installed(self, item_id: str) -> bool`**
+- **`get_model_size_bytes(self, item_id: str) -> int`**
+- **`get_sidecar_size_bytes(self) -> int`**
+- **`get_cache_size_bytes(self) -> int`**
+- **`get_total_used_bytes(self) -> int`**
+- **`get_free_disk_bytes(self) -> int`**
+- **`remove_sidecar(self) -> int`**
+  > Entfernt sämtliche Dateien im `bin/`-Ordner fragmentfrei.
+- **`remove_model(self, item_id: str) -> int`**
+  > Entfernt ein einzelnes Modellverzeichnis rückstandslos.
+- **`clear_cache(self) -> int`**
+- **`install_sidecar_from_file(self, src_exe: Path) -> Path`**
+  > Kopiert ein lokal gebautes Sidecar-Binary sauber nach `bin/`.
+- **`install_sidecar_from_zip(self, zip_path: Path) -> Path`**
+  > Entpackt ein Sidecar-ZIP fragmentfrei (inkl. Zip-Slip- & Platzprüfung) nach `bin/`.
+
+#### `class TextCoreDownloadWorker(QThread)` *(Z. 622)*
+
+Streamender Hintergrund-Downloader für einzelne `text_core`-Module mit `.part`-Hygiene.
+
+- **`__init__(self, storage: TextCoreStorage, item: TextCoreCatalogItem, parent = None) -> None`**
+- **`cancel(self) -> None`**
+- **`run(self) -> None`**
+
+#### `class TextCoreSidecarClient` *(Z. 720)*
+
+Kapselt den persistenten JSON-Lines-Subprocess `text-core-sidecar.exe`.
+
+- **`__init__(self, storage: TextCoreStorage) -> None`**
+- **`is_running(self) -> bool`**
+- **`last_stderr(self) -> str`**
+- **`ensure_started(self) -> bool`**
+- **`request(self, cmd: str, payload: dict[str, Any] | None = None, *, timeout: float = 30.0, retry_once: bool = True) -> dict[str, Any]`**
+- **`info(self, *, force_refresh: bool = False) -> dict[str, Any] | None`**
+- **`unload_models(self) -> None`**
+- **`stop(self) -> None`**
+
+#### `class TextSuggestion` *(dataclass)* *(Z. 1283)*
+
+- **Felder:** `module_id: str`, `start: int`, `end: int`, `line: int`, `original: str`, `replacement: str`, `reason: str`, `confidence: float`, `badge: str`, `context: str`, `engine: str`
+- **`fingerprint(self) -> tuple[str, int, str, str]`**
+
+#### `class LanguageSpan` *(dataclass)* *(Z. 1302)*
+
+- **Felder:** `start: int`, `end: int`, `line: int`, `lang: str`, `confidence: float`, `original: str`, `replacement: str`, `context: str`, `engine: str`
+- **`fingerprint(self) -> tuple[str, int, str]`**
+- **`to_suggestion(self) -> TextSuggestion`**
+
+#### `class EntityHit` *(dataclass)* *(Z. 1567)*
+
+- **Felder:** `start: int`, `end: int`, `line: int`, `text: str`, `label: str`, `score: float`, `context: str`, `in_lexicon: bool`, `in_dict: bool`
+- **`fingerprint(self) -> tuple[str, int, str, str]`**
+
+#### `class TimeHit` *(dataclass)* *(Z. 1584)*
+
+- **Felder:** `start: int`, `end: int`, `line: int`, `date_label: str`, `sort_key: str`, `kind: str`, `suggested_title: str`, `context: str`, `source: str`, `confidence: float`
+- **`fingerprint(self) -> tuple[str, int, str, str]`**
+
+#### `class NoteEchoHit` *(dataclass)* *(Z. 1956)*
+
+- **Felder:** `rel_path: str`, `abs_path: str`, `line: int`, `start: int`, `end: int`, `score: float`, `preview: str`, `cite_keys: list[str]`, `bib_titles: dict[str, str]`, `engine: str`
+
+#### `class DuplicateHit` *(dataclass)* *(Z. 1970)*
+
+- **Felder:** `rel_path_a: str`, `abs_path_a: str`, `line_a: int`, `start_a: int`, `end_a: int`, `preview_a: str`, `rel_path_b: str`, `abs_path_b: str`, `line_b: int`, `start_b: int`, `end_b: int`, `preview_b: str`, `score: float`, `engine: str`
+
+#### `class ProjectMemoryIndex` *(Z. 2184)*
+
+Inkrementeller, projektbezogener Absatz- & Embedding-Cache unter `cache/`.
+
+- **`__init__(self, storage: TextCoreStorage, sidecar: TextCoreSidecarClient) -> None`**
+- **`sync_project(self, project_root: Path, *, use_onnx_embeddings: bool = False, embed_model_dir: str = '') -> dict[str, Any]`**
+  > Synchronisiert den Projekt-Index inkrementell (nur geänderte Dateien neu berechnen).
+
+#### `class TextCoreService` *(Z. 2322)*
+
+Öffentlicher Service (`ctx.get_service('text_core')`) für Diktat, Briefmaschine & Editor.
+
+- **`__init__(self, storage: TextCoreStorage, sidecar: TextCoreSidecarClient) -> None`**
+- **`runtime_status(self) -> dict[str, Any]`**
+- **`is_available(self, module_id: str | None = None) -> bool`**
+- **`detect_languages(self, text: str, *, default_lang: str = 'de', min_words: int = 3, min_chars: int = 16, min_confidence: float = 0.56) -> list[LanguageSpan]`**
+  > Erkennt fremdsprachige Zitate/Sätze (T6) mit längentreuer Djot-Maskierung.
+- **`classify_snippet(self, text: str) -> dict[str, Any]`**
+  > Schnellklassifikation für kurze Markierungen (z. B. Kontextmenü).
+- **`check_punctuation(self, text: str, *, min_confidence: float = 0.78) -> list[TextSuggestion]`**
+  > Prüft Djot-Text auf fehlende Kommas und Satzzeichen-Ausreißer (T1, 0 Wortänderungen).
+- **`punctuate_transcript(self, raw_text: str, *, min_confidence: float = 0.72) -> str`**
+  > Glättet ein Whisper-Rohtranskript (vor Djot-Markern) mit T1; Fallback: unverändert.
+- **`check_confusables(self, text: str, *, min_confidence: float = 0.82, min_margin: float = 0.45) -> list[TextSuggestion]`**
+  > Prüft deutsche Stolperpaare (das/dass, seid/seit, …) im Satzkontext (T4).
+- **`extract_entities(self, text: str, labels: list[str] | None = None, *, threshold: float = 0.45, known_lexicon: set[str] | None = None, known_dict: set[str] | None = None) -> list[EntityHit]`**
+  > Extrahiert Zero-Shot-Entitäten über GLiNER INT8 (T2); nutzbar auch für BriefmaschinePY.
+- **`extract_time_expressions(self, text: str, *, include_ner: bool = True, ner_threshold: float = 0.5) -> list[TimeHit]`**
+  > Findet Daten, Epochen & relative Zeitangaben (sofort 0 MB; mit T2 zusätzlich NER-gestützt).
+- **`sync_project_memory(self, project_root: Path) -> dict[str, Any]`**
+- **`find_related_notes(self, query_text: str, project_root: Path, *, current_rel_path: str = '', top_k: int = 6, min_score: float = 0.14) -> list[NoteEchoHit]`**
+  > Findet thematisch passende Projekt-Notizen/Exzerpte samt `@key` aus `literatur.bib`.
+- **`find_duplicates(self, project_root: Path, *, min_score: float = 0.55, min_words: int = 12, max_hits: int = 30) -> list[DuplicateHit]`**
+  > Erkennt versehentlich doppelt erzählte Anekdoten oder fast wortgleiche Absätze im Projekt.
+- **`shutdown(self) -> None`**
+
+#### `class TextCoreDialog(QDialog)` *(Z. 2872)*
+
+Zentraler, nicht-modaler Dialog für `text_core` (Analyse T6/T1/T4 & Modell-/Speicher-Manager).
+
+- **`__init__(self, ctx, service: TextCoreService, cfg: dict[str, Any], parent = None) -> None`**
+- **`run_t6_scan(self) -> None`**
+  > Abwärtskompatibler Alias (wählt T6 und prüft).
+- **`run_active_scan(self) -> None`**
+- **`refresh_storage_ui(self) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+### Funktionen
+
+- **`mask_djot_text(text: str) -> str`** *(Z. 323)*
+  > Ersetzt geschützte Djot-Bereiche längentreu durch `\x00` (Zeilenumbrüche bleiben erhalten).
+- **`format_bytes_human(num_bytes: int) -> str`** *(Z. 355)*
+- **`check_free_disk_space(target_dir: Path, required_bytes: int, *, safety_multiplier: float = 1.25, extra_buffer_bytes: int = 80 * 1024 * 1024) -> tuple[bool, int, int]`** *(Z. 378)*
+  > Prüft vor Downloads/Entpacken den freien Speicherplatz auf dem Ziellaufwerk.
+- **`classify_text_py(text: str) -> dict[str, Any]`** *(Z. 1074)*
+  > Leichtgewichtiger Pure-Python-Fallback zur Spracherkennung (DE/EN/FR/LA/IT/ES).
+- **`detect_foreign_spans_py(masked_text: str, *, default_lang: str = 'de', min_words: int = 3, min_chars: int = 16, min_confidence: float = 0.56) -> list[dict[str, Any]]`** *(Z. 1158)*
+  > Pure-Python-Spiegelung von `rust/text-core/src/lang.rs::detect_foreign_spans`.
+- **`_match_case(word: str, target_lower: str) -> str`** *(Z. 1334)*
+  > Übernimmt Groß-/Kleinschreibung des Originals (z. B. 'Das' -> 'Dass', 'DAS' -> 'DASS').
+- **`filter_punctuation_predictions(text: str, predictions: list[dict[str, Any]], *, min_confidence: float = 0.78) -> list[TextSuggestion]`** *(Z. 1343)*
+  > Strikter Python-Diff-Filter für T1 (Artikel 6):
+  > Lässt ausschließlich Komma-Einfügungen und eindeutige Fragezeichen-Ausreißer durch.
+  > Garantiert 0 Wortänderungen.
+- **`reconstruct_punctuated_transcript(raw_text: str, predictions: list[dict[str, Any]], *, min_confidence: float = 0.72) -> str`** *(Z. 1441)*
+  > Glättet fehlende Kommas/Satzpunkte in einem Whisper-Rohtranskript (vor Djot-Markern).
+  > Strikter Wort-Integritäts-Check garantiert: Kein einziges Wort darf verändert werden.
+- **`_extract_sentence_window(text: str, masked: str, start: int, end: int, radius: int = 160) -> tuple[int, int]`** *(Z. 1501)*
+  > Bestimmt ein sauberes Satzfenster um `[start:end]` ohne ` `-Masken zu überqueren.
+- **`find_confusable_candidates(text: str, masked_text: str) -> list[dict[str, Any]]`** *(Z. 1529)*
+  > Findet Stolperpaar-Kandidaten im unmaskierten Fließtext und baut `[MASK]`-Satzfenster.
+- **`extract_time_expressions_rules(text: str, masked_text: str) -> list[TimeHit]`** *(Z. 1673)*
+  > Deterministischer deutscher Zeit- & Epochen-Finder (T3, 0 MB Download).
+- **`collect_known_lexicon_terms(ctx) -> set[str]`** *(Z. 1763)*
+  > Liefert alle bereits bekannten Begriffe & Aliase (kleingeschrieben) aus `lexikon.yaml`.
+- **`collect_known_dict_words(ctx) -> set[str]`** *(Z. 1783)*
+  > Liefert bereits bekannte Wörter aus dem Projektwörterbuch (`woerterbuch.txt`).
+- **`add_entity_to_lexicon(ctx, hit: EntityHit) -> tuple[bool, str]`** *(Z. 1827)*
+  > Übernimmt eine T2-Entität direkt in `lexikon.yaml` (mit Panel-Refresh).
+- **`add_entity_to_dictionary(ctx, word: str) -> tuple[bool, str]`** *(Z. 1859)*
+  > Übernimmt einen Begriff dauerhaft in `woerterbuch.txt`.
+- **`add_time_hit_to_timeline(ctx, hit: TimeHit, track: str = 'Haupthandlung') -> tuple[bool, str]`** *(Z. 1886)*
+  > Legt aus einem T3-Zeittreffer direkt einen Entwurf in `zeitschiene.yaml` an.
+- **`parse_bib_keys(bib_path: Path) -> dict[str, str]`** *(Z. 1987)*
+  > Extrahiert alle BibTeX-Schlüssel (inkl. Kurztitel falls vorhanden) aus `literatur.bib`.
+- **`split_document_paragraphs(raw_text: str, rel_path: str, *, is_note_file: bool, valid_bib_keys: set[str] | None = None) -> list[dict[str, Any]]`** *(Z. 2024)*
+  > Zerlegt eine `.dj`/Notiz-Datei in saubere Absätze (ohne YAML/Code) + Inline-Notizen.
+- **`_lexical_features(text: str) -> dict[str, float]`** *(Z. 2099)*
+  > Erzeugt gewichtete Wort- + 4-Zeichen-n-Gramm-Features (0 MB, stark für Deutsch).
+- **`_discover_project_files(project_root: Path) -> list[tuple[Path, str, bool]]`** *(Z. 2157)*
+  > Findet alle Kapitel (`.dj`) und Notizen (`notizen/` / `notes/` / `recherche/`) im Projekt.
+- **`register(ctx) -> None`** *(Z. 4233)*
+
+---
+
 ## `plugins/theme_editor.py`
 
 ### Klassen
 
-#### `class ColorSwatchButton(QPushButton)` *(Z. 187)*
+#### `class ColorSwatchButton(QPushButton)` *(Z. 195)*
 
 Kompakter Farb-Button mit Farbkästchen und Hex-Code; öffnet nativen QColorDialog.
 
@@ -960,7 +1268,7 @@ Kompakter Farb-Button mit Farbkästchen und Hex-Code; öffnet nativen QColorDial
 - **`hex_color(self) -> str`**
 - **`set_hex_color(self, hex_str: str) -> None`**
 
-#### `class ThemeStudioDialog(QDialog)` *(Z. 237)*
+#### `class ThemeStudioDialog(QDialog)` *(Z. 245)*
 
 Nicht-modaler 4-Reiter-Live-Editor für SchreibmaschinePY-Themes (Spec 010).
 
@@ -980,15 +1288,15 @@ Nicht-modaler 4-Reiter-Live-Editor für SchreibmaschinePY-Themes (Spec 010).
 
 ### Funktionen
 
-- **`evaluate_theme_contrast(theme: Theme) -> dict[str, dict[str, Any]]`** *(Z. 95)*
+- **`evaluate_theme_contrast(theme: Theme) -> dict[str, dict[str, Any]]`** *(Z. 103)*
   > Bewertet die drei zentralen Lesbarkeits-Kontraste eines Themes nach WCAG 2.1:
   >   - text:       paper_bg <-> text_fg       (Ziel >= 4.5)
   >   - spellcheck: paper_bg <-> spellcheck_fg (Ziel >= 3.0)
   >   - editorial:  paper_bg <-> insert_fg & delete_fg (niedrigeres Paar, Ziel >= 3.0)
   > Liefert je Paar {'ratio', 'level' ('green'|'yellow'|'red'), 'target', 'detail'}.
-- **`collect_asset_choices(subfolders: tuple[str, ...], exts: frozenset[str], *, include_none: bool = True, none_label: str = '— Keine —', extra_entries: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]`** *(Z. 143)*
+- **`collect_asset_choices(subfolders: tuple[str, ...], exts: frozenset[str], *, include_none: bool = True, none_label: str = '— Keine —', extra_entries: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]`** *(Z. 151)*
   > Sammelt verfügbare Assets aus Benutzer-Theme-Ordner (vorrangig) und assets/.
-- **`register(ctx) -> None`** *(Z. 1290)*
+- **`register(ctx) -> None`** *(Z. 1352)*
 
 ---
 

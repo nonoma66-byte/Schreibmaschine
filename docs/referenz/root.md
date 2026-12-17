@@ -1,13 +1,13 @@
 # Code-Referenz: Einstieg & Werkzeuge (`root` / `tools/`)
 
-> **Version:** `v5.4.0.0` | **Module:** 5 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.5.0.0` | **Module:** 5 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Startskripte im Projektstamm sowie Entwickler-Werkzeuge unter `tools/`.
 
 ## Inhaltsverzeichnis
 
 - [`generate_textures.py`](#generate-texturespy) (604 Z.)
-- [`generate_theme_sounds.py`](#generate-theme-soundspy) (239 Z.)
+- [`generate_theme_sounds.py`](#generate-theme-soundspy) (252 Z.)
 - [`main.py`](#mainpy) (149 Z.)
 - [`tools/generate_docs.py`](#toolsgenerate-docspy) (889 Z.) — AST- & Typst-Dokumentationsgenerator für SchreibmaschinePY.
 - [`tools/record_demo_webp.py`](#toolsrecord-demo-webppy) (277 Z.) — Nimmt einen kurzen, animierten WebP-Demo-Film eines SchreibmaschinePY-Themes auf
@@ -76,7 +76,7 @@ Startskripte im Projektstamm sowie Entwickler-Werkzeuge unter `tools/`.
 - **`make_daisywheel() -> None`** *(Z. 157)*
   > Schnelles elektrisches 80er-Typenrad-Klacken (kurzes Anlauf-Tick + präziser Hammer + Klassischer 80er-Jahre-Elektronik-Piep
 - **`make_christmas() -> None`** *(Z. 187)*
-  > Sound für das Weihnachts-Theme: Warmes Holz-/Messing-Klacken + helles, festliches Weihnachtsglöckchen.
+  > Sound für das Weihnachts-Theme: Klassischer mechanischer Schreibmaschinen-Anschlag + festliches Weihnachtsglöckchen.
 
 ---
 
