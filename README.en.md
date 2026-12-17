@@ -1,6 +1,6 @@
 # ⌨️ SchreibmaschinePY
 
-> 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English**
+> 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English** · 🧭 **[Beginner Guide (Components, Disk Space & Djot Examples)](docs/BEGINNER_GUIDE.en.md)**
 
 ![Version](https://img.shields.io/badge/Version-5.5.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
