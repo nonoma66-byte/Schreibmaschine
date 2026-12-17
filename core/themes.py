@@ -136,6 +136,7 @@ class Theme:
     splash_image: str = ""           # Optionale Startgrafik pro Theme
     sound_key: str = ""              # Leer = Standard assets/sounds/key.wav
     sound_bell: str = ""             # Leer = Standard assets/sounds/bell.wav
+    sound_ambience: str = ""         # Optionales audio_core-Preset (rain, fireplace, scifi_hum, clock_room, clockwork_steam, soft_room)
 
     @property
     def button_bg(self) -> str:
@@ -254,6 +255,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         desk_deco_bl="deco_historiker_bl.png",
         desk_deco_br="deco_historiker_br.png",
         splash_image="splash_historiker.jpg",
+        sound_ambience="clock_room",
     ),
     "steampunk": Theme(
         key="steampunk",
@@ -299,6 +301,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         desk_deco_tr="deco_steampunk_tr.png",
         desk_deco_bl="deco_steampunk_bl.png",
         desk_deco_br="deco_steampunk_br.png",
+        sound_ambience="clockwork_steam",
     ),
     "christmas": Theme(
         key="christmas",
@@ -347,6 +350,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         splash_image="splash_christmas.jpg",
         sound_key="christmas_key.wav",
         sound_bell="christmas_bell.wav",
+        sound_ambience="fireplace",
     ),
     "scifi": Theme(
         key="scifi",
@@ -392,6 +396,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         desk_deco_bl="deco_scifi_bl.png",
         desk_deco_br="deco_scifi_br.png",
         splash_image="splash_scifi.jpg",
+        sound_ambience="scifi_hum",
     ),
     "krimi": Theme(
         key="krimi",
@@ -437,6 +442,7 @@ BUILTIN_THEMES: dict[str, Theme] = {
         desk_deco_bl="deco_krimi_bl.png",
         desk_deco_br="deco_krimi_br.png",
         splash_image="splash_krimi.jpg",
+        sound_ambience="rain",
     ),
     "papier": Theme(
         key="papier",

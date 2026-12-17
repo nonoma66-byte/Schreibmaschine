@@ -47,6 +47,7 @@ Name: "install_typst"; Description: "Typst (aktuell) direkt herunterladen && ins
 Source: "build_nuitka\main.dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Zusatzprogramme_installieren.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "THIRD_PARTY_LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion; Check: FileExists('THIRD_PARTY_LICENSES.txt')
 Source: "README_INSTALL.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

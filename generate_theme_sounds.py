@@ -185,18 +185,31 @@ def make_daisywheel() -> None:
 
 
 def make_christmas() -> None:
-    """Sound für das Weihnachts-Theme: Warmes Holz-/Messing-Klacken + helles, festliches Weihnachtsglöckchen."""
-    # Warmes, angenehmes mechanisches Klacken (Holzgehäuse + Messinghebel)
+    """Sound für das Weihnachts-Theme: Klassischer mechanischer Schreibmaschinen-Anschlag + festliches Weihnachtsglöckchen."""
+    # Echter zweistufiger Schreibmaschinen-Anschlag: kurzes Tastenhebel-Klick + knackiger Typen-Walzen-Aufschlag (nach 7 ms)
     rng = random.Random(2412)
-    n = int(RATE * 0.038)
+    n = int(RATE * 0.036)
     raw = []
     for i in range(n):
         t = i / RATE
-        wood = math.sin(2 * math.pi * 210 * t) * math.exp(-t * 115)
-        brass = math.sin(2 * math.pi * 1280 * t) * math.exp(-t * 170)
-        click = rng.uniform(-1, 1) * math.exp(-t * 165)
-        raw.append(0.48 * wood + 0.28 * brass + 0.44 * click)
-    save_wav("christmas_key.wav", lowpass(raw, 0.52))
+        # 1. Tastenhebel löst aus (sehr kurz & trocken)
+        lever = (
+            rng.uniform(-1, 1) * 0.55
+            + math.sin(2 * math.pi * 1950 * t) * 0.25
+        ) * math.exp(-t * 420)
+        # 2. Type schlägt nach ~7 ms knackig auf Papier & Gummiwalze auf (kein dumpfer Holz-Sinus!)
+        t2 = t - 0.007
+        if t2 >= 0.0:
+            platen_snap = rng.uniform(-1, 1) * math.exp(-t2 * 240)
+            metal_clack = (
+                0.60 * math.sin(2 * math.pi * 2350 * t2)
+                + 0.40 * math.sin(2 * math.pi * 3480 * t2)
+            ) * math.exp(-t2 * 260)
+            impact = 0.78 * platen_snap + 0.34 * metal_clack
+        else:
+            impact = 0.0
+        raw.append(0.38 * lever + 0.90 * impact)
+    save_wav("christmas_key.wav", lowpass(raw, 0.86))
 
     # Festliches, silberhelles Weihnachtsglöckchen (sanfter Doppel-Bim-Klang mit feinen Glocken-Obertönen)
     n = int(RATE * 0.72)

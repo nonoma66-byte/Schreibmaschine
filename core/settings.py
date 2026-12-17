@@ -379,6 +379,8 @@ class AppSettings:
     show_menubar: bool = True
     justify_preview: bool = False
     atmosphere_effects: bool = True
+    ambience_enabled: bool = False
+    ambience_volume: float = 0.25
     ruler_slots: dict[str, list[str]] = field(
         default_factory=lambda: normalize_ruler_slots(None)
     )
@@ -484,6 +486,8 @@ class AppSettings:
             "show_menubar": self.show_menubar,
             "justify_preview": self.justify_preview,
             "atmosphere_effects": self.atmosphere_effects,
+            "ambience_enabled": bool(self.ambience_enabled),
+            "ambience_volume": round(max(0.0, min(1.0, float(self.ambience_volume))), 2),
             "ruler_slots": normalize_ruler_slots(self.ruler_slots),
             "tool_paths": dict(self.tool_paths),
             "language_dicts": dict(self.language_dicts),
@@ -545,6 +549,16 @@ class AppSettings:
                     settings.atmosphere_effects = bool(
                         raw.get("atmosphere_effects", settings.atmosphere_effects)
                     )
+                    settings.ambience_enabled = bool(
+                        raw.get("ambience_enabled", settings.ambience_enabled)
+                    )
+                    try:
+                        settings.ambience_volume = max(
+                            0.0,
+                            min(1.0, float(raw.get("ambience_volume", settings.ambience_volume))),
+                        )
+                    except (TypeError, ValueError):
+                        settings.ambience_volume = 0.25
                     if isinstance(raw.get("ruler_slots"), dict):
                         settings.ruler_slots = normalize_ruler_slots(raw["ruler_slots"])
 

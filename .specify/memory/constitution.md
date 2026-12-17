@@ -15,8 +15,8 @@ Diese Verfassung legt die unveränderlichen Architektur- und Qualitätsprinzipie
 * **Defensives Online-Verhalten:** Optionale Netz-Funktionen (z. B. `url_to_bib.py`, Online-Bild-Caching vor dem Typst-Lauf, Ressourcen-Downloader) müssen Fehler und fehlende Internetverbindung sauber abfangen und dürfen den Schreib- oder Export-Workflow niemals blockieren.
 
 ## Artikel 3 — Schlanker Nuitka-Kern & Sidecar-Prinzip
-* **Minimale Kern-Abhängigkeiten:** Der mit Nuitka (`--standalone`) kompilierte Kern darf ausschließlich auf die Python-Standardbibliothek, die fest gebündelten Basis-Pakete (`PySide6`, `PyYAML`, `spylls`, `Jinja2` für Import-Templates) sowie die eigenen lokalen MIT-Parser-Module `djot_core` (Rust/PyO3 auf Basis von `jotdown`) und optional `taxolang` (Rust/PyO3 aus dem Geschwisterprojekt TaxoLang) angewiesen sein — jeweils mit vollständigem Graceful Fallback bei fehlendem Modul.
-* **Schwergewichte strikt als Sidecar:** ML-, KI- oder Audio-Pakete (z. B. `fastembed`, `numpy`, `ollama`, `whisper.cpp`, WhisperX/FFmpeg) gehören niemals in den Nuitka-Kern. Sie werden ausschließlich über leichtgewichtige Brücken-Plugins per HTTP oder `subprocess` angebunden.
+* **Minimale Kern-Abhängigkeiten:** Der mit Nuitka (`--standalone`) kompilierte Kern darf ausschließlich auf die Python-Standardbibliothek, die fest gebündelten Basis-Pakete (`PySide6`, `PyYAML`, `spylls`, `Jinja2` für Import-Templates) sowie die eigenen lokalen Rust/PyO3-Module `djot_core` (Parser auf Basis von `jotdown`), optional `taxolang` (aus dem Geschwisterprojekt TaxoLang) und optional `audio_core` (schlankes, rein DSP-basiertes Audio-Modul mit patentfreien Codecs, ohne ML-Runtime) angewiesen sein — jeweils mit vollständigem Graceful Fallback bei fehlendem Modul.
+* **Schwergewichte strikt als Sidecar:** ML-, KI-, ONNX- oder große Medien-Pakete (z. B. `fastembed`, `numpy`, `onnxruntime`/`ort`, `ollama`, `whisper.cpp`, WhisperX/FFmpeg) gehören niemals in den Nuitka-Kern. Sie werden ausschließlich über leichtgewichtige Brücken-Plugins per HTTP, `subprocess` oder nachladbare Sidecars angebunden.
 * **Eine Codebasis für zwei Welten:** Der geplante Büro- & Post-Modus (`--mode=office` / `BriefmaschinePY`) wird nicht als getrennter Code-Fork gepflegt, sondern über Modi, Plugins und ein eigenes Build-Ziel (`build.ps1 -Target office`) aus derselben Codebasis bedient.
 
 ## Artikel 4 — Strikte Pfad- & Nuitka-Disziplin
@@ -41,7 +41,7 @@ Diese Verfassung legt die unveränderlichen Architektur- und Qualitätsprinzipie
 * **Vorlagen-Unabhängigkeit:** Erweiterte Klassen oder Metadaten im Manuskript dürfen Standard-Typst-Vorlagen nicht mit Fehlern wie `unknown variable` zum Abbruch bringen.
 
 ## Artikel 8 — Lizenz- & Release-Disziplin
-* **MIT-Lizenz:** Eigener Code steht unter der MIT-Lizenz (`LICENSE.txt`).
+* **MIT-Lizenz & Drittanbieter-Compliance:** Eigener Code steht unter der MIT-Lizenz (`LICENSE.txt`). Werden in eigenen Rust/PyO3-Modulen Drittanbieter-Crates mit permissiven oder File-Level-Copyleft-Lizenzen (z. B. MIT, BSD-3-Clause, Apache-2.0, MPL-2.0) statisch gelinkt, werden deren Lizenztexte und ggf. Quellenverweise vollständig in `THIRD_PARTY_LICENSES.txt` (im Repo sowie in Setup und Portable-Paket) dokumentiert; patentbelastete Codecs (z. B. AAC) werden nicht ins eigene Binary gebündelt.
 * **Saubere Drittanbieter-Trennung:** Fremdlizenzierte Hunspell-Wörterbücher (`.dic`/`.aff`), `openthesaurus.txt` und ausgeschlossene CSL-Stile werden nicht ins Git-Repository oder Release-Paket gebündelt, sondern lokal im Benutzerverzeichnis ergänzt.
 * **Versionierung:** `snap_config.ini` ist die führende Versionsquelle für `build.ps1`, Inno Setup und Releases.
 

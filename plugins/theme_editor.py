@@ -28,6 +28,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.sound import (
+    AMBIENCE_PRESET_LABELS,
+    VALID_AMBIENCE_PRESETS,
+    _AMBIENCE_CACHE_VERSION,
+    _AMBIENCE_DURATION_SEC,
+    get_sound_cache_dir,
+    has_audio_core_synth,
+)
 from core.themes import (
     BUILTIN_THEMES,
     Theme,
@@ -613,7 +621,7 @@ class ThemeStudioDialog(QDialog):
         f_f.addRow("Schriftart:", self.combo_font)
         layout.addWidget(grp_font)
 
-        grp_snd = QGroupBox("Tippsound & Wagenrücklauf-Klingel")
+        grp_snd = QGroupBox("Tippsound, Klingel & Theme-Ambience")
         f_s = QFormLayout(grp_snd)
 
         self.combo_sound_key = self._make_simple_combo("sound_key")
@@ -634,9 +642,27 @@ class ThemeStudioDialog(QDialog):
         btn_add_sbell.clicked.connect(lambda: self._add_sound_asset("sound_bell"))
         f_s.addRow("Klingel-Sound:", self._hbox(self.combo_sound_bell, self.btn_play_bell, btn_add_sbell))
 
+        self.combo_sound_ambience = self._make_simple_combo("sound_ambience")
+        self.combo_sound_ambience.addItem("— Keine (bewusst still) —", "")
+        for pkey in VALID_AMBIENCE_PRESETS:
+            self.combo_sound_ambience.addItem(AMBIENCE_PRESET_LABELS.get(pkey, pkey), pkey)
+        self.btn_play_ambience = QPushButton("▶")
+        self.btn_play_ambience.setFixedWidth(34)
+        self.btn_play_ambience.setToolTip("Ambience-Loop probehören / stoppen (erfordert audio_core)")
+        self.btn_play_ambience.setEnabled(has_audio_core_synth())
+        self.btn_play_ambience.clicked.connect(self._toggle_preview_ambience)
+        btn_stop_amb = QPushButton("■")
+        btn_stop_amb.setFixedWidth(34)
+        btn_stop_amb.setToolTip("Sound-Vorschau stoppen")
+        btn_stop_amb.clicked.connect(self._stop_preview_sound)
+        f_s.addRow(
+            "Ambience-Preset:",
+            self._hbox(self.combo_sound_ambience, self.btn_play_ambience, btn_stop_amb),
+        )
+
         hint = QLabel(
-            "Hinweis: Probehören (▶) spielt den gewählten WAV-Sound auch dann ab, "
-            "wenn der globale Tippsound gerade stummgeschaltet ist."
+            "Hinweis: Probehören (▶) spielt den gewählten WAV-Sound oder Ambience-Loop auch dann ab, "
+            "wenn Sound/Ambience global gerade ausgeschaltet ist."
         )
         hint.setWordWrap(True)
         hint.setStyleSheet("font-size: 11px;")
@@ -808,6 +834,7 @@ class ThemeStudioDialog(QDialog):
             self._select_combo_value(self.combo_font, theme.font_family)
             self._select_combo_value(self.combo_sound_key, theme.sound_key)
             self._select_combo_value(self.combo_sound_bell, theme.sound_bell)
+            self._select_combo_value(self.combo_sound_ambience, getattr(theme, "sound_ambience", ""))
 
             self._update_chassis_preview(theme.chassis_image)
             self._update_ruler_tint_state()
@@ -1212,7 +1239,42 @@ class ThemeStudioDialog(QDialog):
         return True, msg
 
     def _play_preview_sound(self, kind: str) -> None:
+        self._sound_preview.setLoopCount(1)
+        self._sound_preview.setVolume(0.60)
         self.preview_sound(kind)
+
+    def _stop_preview_sound(self) -> None:
+        self._sound_preview.stop()
+        self.lbl_status.setText("Sound-Vorschau gestoppt.")
+
+    def _toggle_preview_ambience(self) -> None:
+        if self._sound_preview.isPlaying():
+            self._stop_preview_sound()
+            return
+        preset = str(getattr(self._working_theme, "sound_ambience", "") or "").strip().lower()
+        if not preset or preset not in VALID_AMBIENCE_PRESETS:
+            self.lbl_status.setText("Kein Ambience-Preset für dieses Theme gewählt.")
+            return
+        if not has_audio_core_synth():
+            self.lbl_status.setText("audio_core (synth) ist nicht geladen — Ambience-Vorschau nicht verfügbar.")
+            return
+        try:
+            import audio_core
+
+            amb_dir = get_sound_cache_dir() / "ambience"
+            amb_dir.mkdir(parents=True, exist_ok=True)
+            wav_path = amb_dir / f"ambience_{preset}_{_AMBIENCE_CACHE_VERSION}.wav"
+            if not (wav_path.is_file() and wav_path.stat().st_size > 10_000):
+                audio_core.generate_ambience(preset, str(wav_path), _AMBIENCE_DURATION_SEC, 44100, 42)
+            self._sound_preview.stop()
+            self._sound_preview.setSource(QUrl.fromLocalFile(str(wav_path.resolve())))
+            self._sound_preview.setLoopCount(int(QSoundEffect.Loop.Infinite.value))
+            self._sound_preview.setVolume(0.35)
+            self._sound_preview.play()
+            lbl = AMBIENCE_PRESET_LABELS.get(preset, preset)
+            self.lbl_status.setText(f"Ambience-Vorschau läuft: {lbl} (■ zum Stoppen)")
+        except Exception as exc:
+            self.lbl_status.setText(f"Ambience-Vorschau fehlgeschlagen: {exc}")
 
     def _sync_main_window_themes(self, activate_key: str | None) -> None:
         win = self.ctx.window

@@ -205,6 +205,7 @@ def build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str:
             "- *Zeilenlineal (`F6`) & Typenwerk (`F7`):* Blendet das Acryl-Zeilenlineal und die animierten Typenhebel nach Wunsch ein oder aus.\n"
             "- *Fokus-Modus (`F8`):* Dimmt umgebende Absätze leicht ab, sodass der Blick am aktuellen Absatz bleibt.\n"
             "- *Walzen- / Schreibmaschinen-Modus (`F9`):* Hält die aktive Schreibzeile ruhig auf einer festen Höhe.\n"
+            "- *Tippsound-Variationen & Theme-Ambience:* Mit dem optionalen Rust-Modul `audio_core` werden sechs organische Tasten-Variationen sowie dezente, prozedurale Hintergrund-Ambience passend zum Theme (z. B. Kaminfeuer, Regen, Archiv-Standuhr) erzeugt. Beides lässt sich rechts unter _Ansicht_ schalten und ist an den Ruhe-Schalter *Atmosphäre-Effekte* gekoppelt.\n"
             "- *Ruhige Syntax-Ansicht:* Djot-Marker (`#`, `*`, `_`, `:::`, `` ```=typst ``) werden in inaktiven Zeilen optisch minimiert und klappen beim Hineinklicken automatisch wieder auf. Fußnoten (`[^1]`) und Zitate (`[@key]`) erscheinen dezent hochgestellt.\n"
             "- *Schnellhilfe & Einstellungen:* `F1` öffnet jederzeit den Djot-Spickzettel, `Strg+,` die Programmeinstellungen."
         )
@@ -433,6 +434,65 @@ def build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str:
         sections.append("\n\n".join(plugin_parts))
 
     # ------------------------------------------------------------------
+    # Kapitel 5b: Offline-Diktat & Audio-Transkription (whisper.cpp)
+    # ------------------------------------------------------------------
+    if opts.get("sec_diktat", True):
+        sections.append(
+            "# Offline-Diktat & Audio-Transkription (whisper.cpp)\n\n"
+            "Das Plugin *Offline-Diktat & Transkription* (`Strg+Alt+T` oder über die Befehlspalette) "
+            "wandelt Sprache am Mikrofon sowie fertige Audio-Aufnahmen *100 % lokal und offline* in "
+            "sauberen Djot-Text um – ganz ohne Cloud, Abo oder Datenweitergabe.\n\n"
+            "## Einrichtung von whisper.cpp & Hardware-Vorabcheck\n\n"
+            "Im Diktat-Fenster öffnet ein Klick auf *⚙ Einrichten / Modelle…* den 1-Klick-Downloader. "
+            "Alle heruntergeladenen Dateien stehen unter der freien MIT-Lizenz und landen ausschließlich "
+            "im Benutzer- bzw. Portable-Ordner (`plugin_data/diktat_transkription/`). Vor jedem Download "
+            "und Entpacken wird automatisch geprüft, ob genügend freier Speicherplatz vorhanden ist.\n\n"
+            "Der integrierte *Hardware-Vorabcheck* erkennt vorhandene Grafikkarten samt VRAM und markiert "
+            "die passende `whisper.cpp`-Variante mit *★ Empfohlen*:\n\n"
+            "| Variante | Geeignet für | Hinweis |\n"
+            "| :--- | :--- | :--- |\n"
+            "| *CPU Standard* | Alle Windows-64-Bit-PCs | Kompakter Download (~12 MB), läuft überall zuverlässig |\n"
+            "| *CPU OpenBLAS* | Systeme ohne NVIDIA-GPU | Beschleunigte Matrix-Berechnung auf der CPU |\n"
+            "| *NVIDIA CUDA 11.8* | Ältere NVIDIA-GPUs (z. B. GTX 900 / 1000) | Sehr schnelles Live-Diktat & Quality-Pass; größerer Download |\n"
+            "| *NVIDIA CUDA 12.4* | Neuere NVIDIA-GPUs (RTX / GTX 1600+) | Maximales GPU-Tempo; Warnung bei zu alter Karte |\n"
+            "| *Eigener Vulkan-Build* | AMD-, Intel- & NVIDIA-GPUs ohne CUDA | Eigene Builds mit `ggml-vulkan.dll` werden automatisch erkannt |\n\n"
+            "Über das Feld *Rechenart* (*Auto (GPU wenn vorhanden)* / *Nur CPU (-ng)*) lässt sich die "
+            "GPU jederzeit deaktivieren. Bei einem VRAM- oder Treiberfehler schaltet das Plugin automatisch "
+            "per `-ng` auf die CPU zurück.\n\n"
+            "## Empfohlene Sprachmodelle (MIT-Lizenz)\n\n"
+            "| Modell | Größe | Empfohlener Einsatz |\n"
+            "| :--- | :--- | :--- |\n"
+            "| `ggml-base-q5_1.bin` | ~60 MB | Ultrakompaktes Live-Vorschau-Modell für normale CPUs |\n"
+            "| `ggml-small.bin` | ~465 MB | Wird mit aktiver GPU (CUDA/Vulkan) automatisch fürs Live-Diktat bevorzugt (saubereres Deutsch) |\n"
+            "| `ggml-large-v3-turbo-q5_0.bin` | ~574 MB | *Empfohlen für Deutsch:* sehr hohe Genauigkeit für Quality-Pass & Datei-Import |\n"
+            "| `ggml-medium.bin` | ~1,5 GB | Hohe Präzision für lange Vorträge und Fachtexte |\n\n"
+            "## Live-Diktat, Untertitel-Overlay & Weiterdiktieren\n\n"
+            "- *Zweistufiger Ablauf:* Während des Sprechens liefert ein schnelles Live-Modell sofortigen "
+            "Text im großen, barrierearmen Untertitel-Overlay (Schriftgröße per `A−`/`A+` anpassbar, "
+            "Pegel-Ampel rechts, Echtzeit-Waveform im Diktat-Fenster). Nach *⏹ Stopp* verfeinert der "
+            "optionale *Quality-Pass* die verlustfrei mitgezeichnete Aufnahme mit dem Qualitäts-Modell.\n"
+            "- *Direkt am Cursor:* Ist *Am Cursor* aktiviert, erscheint der vorläufige Live-Text sofort "
+            "im Manuskript und wird nach Abschluss des Quality-Passes atomar (mit `Strg+Z` rückgängig "
+            "machbar) durch die saubere Fassung ersetzt – ohne Dopplung.\n"
+            "- *Weiterdiktieren:* Nach dem Stopp bzw. Quality-Pass erscheint im Overlay *🎙 Weiterdiktieren*. "
+            "Der bereits fertige Text bleibt oben ausgegraut sichtbar (*✓ Bisher gesichert*), während neue "
+            "Sätze darunter erscheinen und den bisherigen Kontext für Eigennamen mitnehmen.\n"
+            "- *Eigennamen aus dem Lexikon:* Ein Klick auf *Aus Lexikon* übergibt Personen-, Orts- und "
+            "Fachbegriffe als Erkennungshilfe.\n\n"
+            "## Datei-Import, Audio-Formate & Speicherverwaltung\n\n"
+            "- *Ohne FFmpeg (`audio_core`):* Die patentfreien Formate `.wav`, `.mp3`, `.flac` und `.ogg` "
+            "(Vorbis) werden inklusive Sprachfilter (`sanft` / `stark` mit RNNoise) und Pausenerkennung "
+            "direkt im RAM verarbeitet – ein externes FFmpeg ist dafür nicht erforderlich.\n"
+            "- *Optionaler FFmpeg-Fallback:* Für `.m4a`/`.aac` (z. B. iPhone-Sprachmemos), `.opus` "
+            "(WhatsApp-Sprachnachrichten) sowie Videodateien greift automatisch ein installiertes `ffmpeg.exe` "
+            "(optional über `Zusatzprogramme_installieren.cmd`).\n"
+            "- *Aufräumen & Entfernen:* Im Einrichtungsdialog zeigen die Speicherleiste den belegten und "
+            "freien Platz sowie *📂 Ordner öffnen* den Ablageort. Ein Klick auf *🗑* entfernt `whisper.cpp` "
+            "oder einzelne Modelle (inkl. älterer lokaler `.bin`-Dateien) restlos; beim Wechsel einer "
+            "Engine-Variante werden alte DLL-Fragmente in `bin/` automatisch gelöscht."
+        )
+
+    # ------------------------------------------------------------------
     # Kapitel 6: Tastenkürzel & Befehlsreferenz (Live)
     # ------------------------------------------------------------------
     if opts.get("sec_shortcuts", True):
@@ -512,7 +572,9 @@ def build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str:
             "# Themes, Wörterbücher & Speicherorte\n\n"
             "## Verfügbare Themes\n\n"
             f"{theme_list}\n\n"
-            "Eigene Themes lassen sich als `.json`-Dateien im Ordner `assets/themes/` ablegen.\n\n"
+            "Eigene Themes lassen sich komfortabel im *Theme-Studio* (`Strg+P` → _Theme-Studio_, inkl. "
+            "Farben, Texturen, Tipp-/Klingelsound und Ambience-Preset mit Probehören) bearbeiten oder als "
+            "`.json`-Dateien im Benutzerordner ablegen.\n\n"
             "## Rechtschreibung & Synonyme\n\n"
             f"- *Erkannte Hunspell-Wörterbücher:* {dict_str}\n"
             f"- *OpenThesaurus (Synonyme):* {thes_str}\n"
@@ -520,8 +582,9 @@ def build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str:
             "oder `{lang=la}` auszeichnen – die Rechtschreibprüfung schaltet pro Abschnitt automatisch um.\n\n"
             "## Speicherorte & Zusatzprogramme\n\n"
             "- *Installierte Version (Windows):* Programmdateien liegen im Programmordner; persönliche "
-            "Einstellungen (`settings.json`), Export-Profile und Plugin-Konfigurationen werden sauber "
-            "unter `%APPDATA%\\SchreibmaschinePY\\` gespeichert.\n"
+            "Einstellungen (`settings.json`), Export-Profile, Sound-Caches (`cache\\sounds\\`) und "
+            "Plugin-Daten (z. B. Whisper-Engine & Modelle) werden sauber unter "
+            "`%APPDATA%\\SchreibmaschinePY\\` gespeichert.\n"
             "- *Portable-Modus:* Existiert eine Datei `portable.flag` neben dem Programm, bleiben alle "
             "Einstellungen und Plugin-Daten direkt im Programmordner (ideal für USB-Sticks).\n"
             "- *Externe Werkzeuge (Pandoc & Typst):* Die Pfade lassen sich unter `Strg+,` → "
@@ -730,8 +793,9 @@ class _HandbuchDialog(QDialog):
         self.cb_projects = QCheckBox("3. Buchprojekte, Werkzeuge & Literatur")
         self.cb_export = QCheckBox("4. Export, Typst-Vorlagen & Briefe (Live)")
         self.cb_plugins = QCheckBox("5. Installierte Plugins (Live)")
-        self.cb_shortcuts = QCheckBox("6. Tastenkürzel & Befehlsreferenz (Live)")
-        self.cb_env = QCheckBox("7. Themes, Wörterbücher & Speicherorte (Live)")
+        self.cb_diktat = QCheckBox("6. Offline-Diktat & Audio-Transkription (whisper.cpp)")
+        self.cb_shortcuts = QCheckBox("7. Tastenkürzel & Befehlsreferenz (Live)")
+        self.cb_env = QCheckBox("8. Themes, Wörterbücher & Speicherorte (Live)")
         self.cb_dev = QCheckBox("Anhang: Plugin-API v2.1 (Entwickler-Kurzreferenz)")
 
         for cb in (
@@ -740,6 +804,7 @@ class _HandbuchDialog(QDialog):
             self.cb_projects,
             self.cb_export,
             self.cb_plugins,
+            self.cb_diktat,
             self.cb_shortcuts,
             self.cb_env,
         ):
@@ -822,6 +887,7 @@ class _HandbuchDialog(QDialog):
             self.cb_projects,
             self.cb_export,
             self.cb_plugins,
+            self.cb_diktat,
             self.cb_shortcuts,
             self.cb_env,
             self.cb_dev,
@@ -846,6 +912,7 @@ class _HandbuchDialog(QDialog):
             "sec_projects": self.cb_projects.isChecked(),
             "sec_export": self.cb_export.isChecked(),
             "sec_plugins": self.cb_plugins.isChecked(),
+            "sec_diktat": self.cb_diktat.isChecked(),
             "sec_shortcuts": self.cb_shortcuts.isChecked(),
             "sec_env": self.cb_env.isChecked(),
             "sec_dev_api": self.cb_dev.isChecked(),

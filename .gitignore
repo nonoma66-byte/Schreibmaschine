@@ -70,13 +70,17 @@ icc/
 *.icc
 *.icm
 
-# --- Rust / PyO3 (djot_core & cook2json) ---
+# --- Rust / PyO3 (djot_core, audio-core & cook2json) ---
 djot_core/target/
 djot_core/Cargo.lock
+rust/*/target/
+rust/*/Cargo.lock
+rust/*/.venv/
 tools/cook2json/target/
 tools/cook2json/Cargo.lock
 *.pyd
 *.so
+*.whl
 assets/bin/*.exe
 assets/bin/cook2json
 assets/bin/taxolang

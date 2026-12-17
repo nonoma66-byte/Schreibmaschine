@@ -1,0 +1,27 @@
+[package]
+name = "audio-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Neutrales Audio-DSP- & Synthese-Modul (PyO3) für SchreibmaschinePY und Screenmaschine"
+
+[lib]
+name = "audio_core"
+crate-type = ["cdylib"]
+
+[features]
+default = ["speech", "synth"]
+speech = ["dep:symphonia", "dep:rubato", "dep:nnnoiseless"]
+synth = []
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
+hound = "3.5"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "ogg", "vorbis", "flac", "wav", "pcm"], optional = true }
+rubato = { version = "0.16", optional = true }
+nnnoiseless = { version = "0.5", default-features = false, optional = true }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -175,22 +175,32 @@ class MainWindow(QMainWindow):
         self._set_menubar_visible(self.settings.show_menubar, persist=False)
         self._set_justify_preview(self.settings.justify_preview, persist=False)
         self._set_atmosphere_effects(self.settings.atmosphere_effects, persist=False)
+        self._set_ambience_volume(int(round(self.settings.ambience_volume * 100)), persist=False)
+        self._set_ambience_enabled(self.settings.ambience_enabled, persist=False)
         self._register_core_ruler_actions()
         self.editor.set_ruler_slots(self.settings.ruler_slots, emit_signal=False)
         self._apply_page_profile(self.project_settings.current_values())
 
-        # Beispieltext zum Start
+        # Mit einem leeren, frischen Blatt starten
         self._loading_doc = True
-        self.editor.setPlainText(BEISPIEL_TEXT)
+        self.editor.setPlainText("")
         self.editor.document().setModified(False)
         self._loading_doc = False
         self._update_word_count()
-        self.notes_panel.update_from_text(BEISPIEL_TEXT)
+        self.notes_panel.update_from_text("")
         self.editor.setFocus()
 
         _report("Lade Plugins…", 0.90)
         # Plugin-System initialisieren & Plugin-Themes nachziehen
         self.plugin_manager = PluginManager(self)
+        is_office = getattr(self.plugin_manager, "app_mode", "publication").lower() == "office"
+        if hasattr(self.editor, "set_office_mode"):
+            self.editor.set_office_mode(is_office)
+        self.view_panel.update_ambience_state(
+            self.theme,
+            atmosphere_enabled=self.editor.atmosphere_effects,
+            office_mode=is_office,
+        )
         self.plugin_manager.load_all(self.settings.disabled_plugins)
         self.plugin_manager.populate_menu(
             self._plugins_menu,
@@ -586,6 +596,8 @@ class MainWindow(QMainWindow):
         vp.btn_sidebar.toggled.connect(self._set_left_panel_visible)
         vp.chk_justify.toggled.connect(self._set_justify_preview)
         vp.chk_atmosphere.toggled.connect(self._set_atmosphere_effects)
+        vp.chk_ambience.toggled.connect(self._set_ambience_enabled)
+        vp.slider_ambience_vol.valueChanged.connect(self._set_ambience_volume)
         vp.btn_zoom_out.clicked.connect(self.editor.zoom_out)
         vp.btn_zoom_reset.clicked.connect(self.editor.reset_zoom)
         vp.btn_zoom_in.clicked.connect(self.editor.zoom_in)
@@ -1763,8 +1775,45 @@ class MainWindow(QMainWindow):
             self.act_atmosphere.blockSignals(True)
             self.act_atmosphere.setChecked(flag)
             self.act_atmosphere.blockSignals(False)
+        is_office = (
+            getattr(getattr(self, "plugin_manager", None), "app_mode", "publication").lower() == "office"
+        )
+        self.view_panel.update_ambience_state(
+            self.theme,
+            atmosphere_enabled=flag,
+            office_mode=is_office,
+        )
         if persist:
             self.settings.atmosphere_effects = flag
+            self.settings.save()
+
+    def _set_ambience_enabled(self, enabled: bool, persist: bool = True):
+        flag = bool(enabled)
+        self.editor.set_ambience_enabled(flag)
+        self.view_panel.chk_ambience.blockSignals(True)
+        self.view_panel.chk_ambience.setChecked(flag)
+        self.view_panel.chk_ambience.blockSignals(False)
+        is_office = (
+            getattr(getattr(self, "plugin_manager", None), "app_mode", "publication").lower() == "office"
+        )
+        self.view_panel.update_ambience_state(
+            self.theme,
+            atmosphere_enabled=self.editor.atmosphere_effects,
+            office_mode=is_office,
+        )
+        if persist:
+            self.settings.ambience_enabled = flag
+            self.settings.save()
+
+    def _set_ambience_volume(self, value_pct: int, persist: bool = True):
+        clamped = max(0, min(100, int(value_pct)))
+        vol = clamped / 100.0
+        self.editor.set_ambience_volume(vol)
+        self.view_panel.slider_ambience_vol.blockSignals(True)
+        self.view_panel.slider_ambience_vol.setValue(clamped)
+        self.view_panel.slider_ambience_vol.blockSignals(False)
+        if persist:
+            self.settings.ambience_volume = round(vol, 2)
             self.settings.save()
 
     def join_editor_lines(self):
@@ -1957,6 +2006,14 @@ class MainWindow(QMainWindow):
         self.tools_panel.apply_theme(theme)
         self.notes_panel.apply_theme(theme)
         self.view_panel.apply_theme(theme)
+        is_office = (
+            getattr(getattr(self, "plugin_manager", None), "app_mode", "publication").lower() == "office"
+        )
+        self.view_panel.update_ambience_state(
+            theme,
+            atmosphere_enabled=self.editor.atmosphere_effects,
+            office_mode=is_office,
+        )
 
         app_qss = f"""
             QMainWindow, QDialog, QMessageBox, QInputDialog {{

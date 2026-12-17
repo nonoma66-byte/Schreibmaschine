@@ -106,6 +106,15 @@ if (-not $SkipNuitka) {
         Write-Host "Hinweis: Python-Modul 'taxolang' nicht installiert – Build nutzt CLI-Fallback (assets\bin\taxolang.exe)." -ForegroundColor Yellow
     }
 
+    # Optional: natives Audio-Core-PyO3-Modul (speech + synth) mit in den Standalone-Build aufnehmen
+    uv run --no-sync python -c "import audio_core" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $nuitkaArgs += "--include-package=audio_core"
+        Write-Host "Natives Modul erkannt und eingebunden: audio_core" -ForegroundColor Green
+    } else {
+        Write-Host "Hinweis: Python-Modul 'audio_core' nicht installiert – Build nutzt FFmpeg-/Python-Fallback." -ForegroundColor Yellow
+    }
+
     if (Test-Path "assets\app.ico") {
         $nuitkaArgs += "--windows-icon-from-ico=assets\app.ico"
     }
@@ -265,7 +274,7 @@ if (-not $SkipZip) {
     New-Item -ItemType Directory -Force -Path $StageApp | Out-Null
     Copy-Item -Path "$DistDir\*" -Destination $StageApp -Recurse -Force
 
-    foreach ($extraFile in @("Zusatzprogramme_installieren.cmd", "README_INSTALL.txt", "LICENSE.txt")) {
+    foreach ($extraFile in @("Zusatzprogramme_installieren.cmd", "README_INSTALL.txt", "LICENSE.txt", "THIRD_PARTY_LICENSES.txt")) {
         if (Test-Path $extraFile) {
             Copy-Item -Path $extraFile -Destination $StageApp -Force
         }

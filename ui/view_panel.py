@@ -10,10 +10,12 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
 
+from core.sound import AMBIENCE_PRESET_LABELS, has_audio_core_synth
 from core.themes import BUILTIN_THEMES, Theme
 
 
@@ -93,9 +95,27 @@ class ViewPanel(QWidget):
         self.chk_atmosphere.setChecked(True)
         self.chk_atmosphere.setCursor(Qt.CursorShape.PointingHandCursor)
         self.chk_atmosphere.setToolTip(
-            "Texturen, Schreibtischbilder, Deko-Renderer, Einschlag-Effekte und Chassis-Shake ein-/ausschalten"
+            "Texturen, Schreibtischbilder, Deko-Renderer, Einschlag-Effekte, Ambience und Chassis-Shake ein-/ausschalten"
         )
         layout.addWidget(self.chk_atmosphere)
+
+        # Optionale Theme-Ambience (prozedural via audio_core, gekoppelt an Atmosphäre-Effekte)
+        self.ambience_row_widget = QWidget()
+        amb_row = QHBoxLayout(self.ambience_row_widget)
+        amb_row.setContentsMargins(0, 0, 0, 0)
+        amb_row.setSpacing(6)
+        self.chk_ambience = QCheckBox("Ambience")
+        self.chk_ambience.setChecked(False)
+        self.chk_ambience.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_ambience.setToolTip("Dezente Hintergrund-Atmosphäre passend zum gewählten Theme")
+        self.slider_ambience_vol = QSlider(Qt.Orientation.Horizontal)
+        self.slider_ambience_vol.setRange(0, 100)
+        self.slider_ambience_vol.setValue(25)
+        self.slider_ambience_vol.setToolTip("Lautstärke der Hintergrund-Ambience")
+        amb_row.addWidget(self.chk_ambience)
+        amb_row.addWidget(self.slider_ambience_vol, 1)
+        self.ambience_row_widget.setVisible(has_audio_core_synth())
+        layout.addWidget(self.ambience_row_widget)
 
         # Schrift-Zoom & Theme
         zoom_row = QHBoxLayout()
@@ -162,6 +182,24 @@ class ViewPanel(QWidget):
         layout.addStretch()
         scroll.setWidget(content)
         outer.addWidget(scroll)
+
+    def update_ambience_state(self, theme: Theme, *, atmosphere_enabled: bool, office_mode: bool = False) -> None:
+        """Aktualisiert Sichtbarkeit & Hinweis der Ambience-Steuerung passend zum Theme und Modus."""
+        available = has_audio_core_synth() and not office_mode
+        self.ambience_row_widget.setVisible(available)
+        if not available:
+            return
+        preset = str(getattr(theme, "sound_ambience", "") or "").strip().lower()
+        preset_lbl = AMBIENCE_PRESET_LABELS.get(preset, "")
+        has_preset = bool(preset_lbl)
+        self.chk_ambience.setEnabled(atmosphere_enabled and has_preset)
+        self.slider_ambience_vol.setEnabled(atmosphere_enabled and has_preset and self.chk_ambience.isChecked())
+        if not atmosphere_enabled:
+            self.chk_ambience.setToolTip("Ambience pausiert (Atmosphäre-Effekte sind ausgeschaltet).")
+        elif has_preset:
+            self.chk_ambience.setToolTip(f"Dezente Theme-Ambience: {preset_lbl}")
+        else:
+            self.chk_ambience.setToolTip("Dieses Theme ist bewusst still (keine Ambience hinterlegt).")
 
     def apply_theme(self, theme: Theme):
         self.setStyleSheet(f"""

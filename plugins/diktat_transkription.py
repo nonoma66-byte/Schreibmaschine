@@ -42,8 +42,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from PySide6.QtCore import QIODevice, QObject, QPoint, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QDragEnterEvent, QDropEvent, QPainter, QPainterPath
+from PySide6.QtCore import QIODevice, QObject, QPoint, QRectF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QDragEnterEvent, QDropEvent, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -79,22 +79,53 @@ except ImportError:
     QMediaDevices = None  # type: ignore[assignment]
     _HAS_MULTIMEDIA = False
 
+try:
+    import audio_core as _audio_core
+except ImportError:
+    _audio_core = None
+
 PLUGIN_META = {
     "name": "Offline-Diktat & Transkription (whisper.cpp)",
-    "version": "1.1",
+    "version": "1.2",
     "category": "Audio & Sprache",
     "description": (
         "100 % lokale Audio-Transkription & echtes Live-Diktat über whisper.cpp (MIT) — "
-        "mit warmem whisper-server, barrierearmem großem Untertitel-Overlay, "
-        "1-Klick-Modell-Downloader, pausenbasiertem Stückeln, Sprachfilter, "
-        "Lexikon-Eigennamen-Hilfe und Djot-Unklar-Markern."
+        "mit optionalem Rust-Audiokern (audio_core), warmem whisper-server, "
+        "barrierearmem großem Untertitel-Overlay, 1-Klick-Modell-Downloader, "
+        "pausenbasiertem Stückeln, Sprachfilter, Lexikon-Eigennamen-Hilfe und Djot-Unklar-Markern."
     ),
 }
 
 _SUBPROCESS_FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-_USER_AGENT = "SchreibmaschinePY/5.4 (+https://github.com/nonoma66-byte/Schreibmaschine)"
+_USER_AGENT = "SchreibmaschinePY/5.5 (+https://github.com/nonoma66-byte/Schreibmaschine)"
 _DOWNLOAD_CHUNK_BYTES = 256 * 1024  # 256 KB Streaming-Puffer (niemals GB in den RAM laden!)
 _AUDIO_EXTS = (".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wma", ".mp4", ".mkv", ".webm")
+# Patentfreie Formate, die `audio_core` (symphonia ohne AAC/isomp4) direkt im RAM dekodiert:
+_AUDIO_CORE_EXTS = (".wav", ".mp3", ".ogg", ".flac")
+
+
+def has_audio_core_speech() -> bool:
+    """Prüft, ob das optionale Rust-Modul `audio_core` mit Feature `speech` geladen ist."""
+    if _audio_core is None:
+        return False
+    try:
+        caps = _audio_core.capabilities()
+        return "speech" in caps
+    except Exception:
+        return False
+
+
+def _whisper_subprocess_env() -> dict[str, str]:
+    """Verhindert Thread-Überbuchung (z. B. OpenBLAS-Threads gegen whisper -t)."""
+    env = os.environ.copy()
+    env.setdefault("OPENBLAS_NUM_THREADS", "1")
+    env.setdefault("OMP_NUM_THREADS", "1")
+    return env
+
+
+def default_whisper_threads() -> int:
+    """Begrenzt automatische Threads auf physische Kerne (vermeidet Hyperthreading-Bremsen)."""
+    return max(2, min(8, (os.cpu_count() or 4) // 2))
 
 # -----------------------------------------------------------------------------
 # 1. Kuratierter MIT-Katalog (Engine & Modelle) und Optionen
@@ -112,6 +143,235 @@ class WhisperDownloadItem:
     recommended: bool = False
 
 
+WHISPER_ENGINE_VARIANTS: tuple[tuple[str, str, str], ...] = (
+    (
+        "CPU Standard (alle Windows-64-Bit-PCs)",
+        "cpu",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+    ),
+    (
+        "CPU OpenBLAS (schnellere CPU-Matrix-Berechnung)",
+        "openblas",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-blas-bin-x64.zip",
+    ),
+    (
+        "NVIDIA CUDA 11.8 (auch ältere GeForce GTX 900/1000)",
+        "cuda118",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-11.8.0-x64.zip",
+    ),
+    (
+        "NVIDIA CUDA 12.4 (neuere RTX / GTX 1600+)",
+        "cuda124",
+        "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip",
+    ),
+)
+
+GPU_MODE_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("Auto (GPU wenn vorhanden)", "auto"),
+    ("Nur CPU (-ng)", "cpu"),
+)
+
+_GPU_ERROR_MARKERS: tuple[str, ...] = (
+    "vulkan",
+    "vk::",
+    "cuda",
+    "cublas",
+    "out of memory",
+    "failed to allocate",
+    "ggml_backend_vk",
+    "ggml_backend_cuda",
+    "no vulkan device",
+    "device lost",
+)
+
+
+def has_system_vulkan() -> bool:
+    """Prüft unter Windows, ob eine System-Vulkan-Laufzeit (`vulkan-1.dll`) vorhanden ist."""
+    if os.name == "nt":
+        windir = Path(os.environ.get("WINDIR", r"C:\Windows"))
+        return (windir / "System32" / "vulkan-1.dll").is_file()
+    return shutil.which("vulkaninfo") is not None
+
+
+def detect_whisper_backend(cli_path: Path | None) -> tuple[str, str]:
+    """Erkennt das installierte whisper.cpp-Backend anhand der DLLs neben `whisper-cli.exe`.
+
+    Liefert `(key, display_label)`, z. B. `("vulkan", "Vulkan GPU")`, `("cuda", "CUDA GPU")`,
+    `("openblas", "OpenBLAS CPU")` oder `("cpu", "CPU")`.
+    """
+    if cli_path is None:
+        return ("none", "fehlt")
+    bdir = Path(cli_path).parent
+    if not bdir.is_dir():
+        return ("cpu", "CPU")
+    try:
+        names = {p.name.lower() for p in bdir.iterdir() if p.is_file()}
+    except OSError:
+        return ("cpu", "CPU")
+
+    if any("vulkan" in n and n.endswith(".dll") for n in names):
+        return ("vulkan", "Vulkan GPU")
+    if any(("cuda" in n or n.startswith("cublas")) and n.endswith(".dll") for n in names):
+        return ("cuda", "CUDA GPU")
+    if any("openblas" in n and n.endswith(".dll") for n in names):
+        return ("openblas", "OpenBLAS CPU")
+    return ("cpu", "CPU")
+
+
+def _looks_like_gpu_error(err_text: str) -> bool:
+    low = (err_text or "").lower()
+    return any(tok in low for tok in _GPU_ERROR_MARKERS)
+
+
+def detect_system_gpus() -> list[tuple[str, int]]:
+    """Liest installierte Grafikkarten als `(name, vram_mb)` blitzschnell aus (Windows-Registry, < 2 ms)."""
+    gpus: list[tuple[str, int]] = []
+    if os.name != "nt":
+        return gpus
+    try:
+        import winreg
+
+        base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base) as root:
+            for i in range(16):
+                try:
+                    sub = winreg.EnumKey(root, i)
+                except OSError:
+                    break
+                if not sub.isdigit():
+                    continue
+                try:
+                    with winreg.OpenKey(root, sub) as k:
+                        desc, _ = winreg.QueryValueEx(k, "DriverDesc")
+                        desc_s = str(desc or "").strip()
+                        if not desc_s:
+                            continue
+                        vram_bytes = 0
+                        for valname in ("HardwareInformation.qwMemorySize", "HardwareInformation.MemorySize"):
+                            try:
+                                raw, _ = winreg.QueryValueEx(k, valname)
+                                if isinstance(raw, int):
+                                    vram_bytes = raw
+                                elif isinstance(raw, bytes) and len(raw) >= 4:
+                                    vram_bytes = int.from_bytes(raw[:4], "little")
+                                if vram_bytes > 0:
+                                    break
+                            except OSError:
+                                pass
+                        gpus.append((desc_s, int(round(vram_bytes / (1024 * 1024)))))
+                except OSError:
+                    pass
+    except Exception:
+        pass
+    return gpus
+
+
+def _classify_nvidia_gpu(gpus: list[tuple[str, int]]) -> tuple[str, int, str]:
+    """Liefert `(gpu_name, vram_mb, tier)` für die stärkste erkannte NVIDIA-GPU.
+
+    `tier`: `"none"` | `"modern"` (RTX / GTX 16xx / >= 4 GB) | `"legacy"` (GTX 700/800/900/1000 / < 4 GB).
+    """
+    nv = [(n, mb) for n, mb in gpus if "nvidia" in n.lower()]
+    if not nv:
+        return ("", 0, "none")
+    name, vram_mb = max(nv, key=lambda x: x[1])
+    low = name.lower()
+    if any(tok in low for tok in ("rtx", "gtx 16", "tesla", "quadro rtx", "l4", "a10", "a40", "a100", "h100")):
+        return (name, vram_mb, "modern")
+    if re.search(r"gtx\s*(?:7|8|9|10)\d\d", low) or re.search(r"\bgt\s*\d", low) or re.search(r"\bmx\d", low):
+        return (name, vram_mb, "legacy")
+    return (name, vram_mb, "modern" if vram_mb >= 4096 else "legacy")
+
+
+def recommend_whisper_variant(gpus: list[tuple[str, int]]) -> tuple[str, str]:
+    """Empfiehlt anhand der erkannten Grafik-Hardware eine passende `whisper.cpp`-Variante.
+
+    Liefert `(variant_key, hinweistext)`.
+    """
+    nv_name, nv_mb, tier = _classify_nvidia_gpu(gpus)
+    if tier == "modern":
+        vram_txt = f" ({nv_mb / 1024:.1f} GB VRAM)" if nv_mb >= 1024 else ""
+        return (
+            "cuda124",
+            f"Erkannte GPU: {nv_name}{vram_txt} → Empfohlen: <b>NVIDIA CUDA 12.4</b> (sehr schnell) oder <b>CPU Standard</b> (kleiner Download).",
+        )
+    if tier == "legacy":
+        vram_txt = f" ({nv_mb / 1024:.1f} GB VRAM)" if nv_mb >= 1024 else ""
+        return (
+            "cuda118",
+            f"Erkannte GPU: {nv_name}{vram_txt} → Empfohlen: <b>NVIDIA CUDA 11.8</b> (kompatibel mit älteren GTX-Karten) oder <b>CPU Standard</b> (kompakter Download).",
+        )
+    if gpus:
+        gpu_names = ", ".join(n for n, _mb in gpus[:2])
+        return (
+            "cpu",
+            f"Erkannte Grafik: {gpu_names} (keine NVIDIA-GPU) → Empfohlen: <b>CPU Standard</b> (CUDA läuft nur auf NVIDIA).",
+        )
+    return ("cpu", "Empfohlen: <b>CPU Standard</b> (läuft zuverlässig auf jedem Windows-64-Bit-PC).")
+
+
+def check_variant_compatibility(variant_key: str, gpus: list[tuple[str, int]]) -> str:
+    """Gibt eine Warnung zurück, falls die gewählte Engine-Variante nicht gut zur erkannten GPU passt."""
+    nv_name, nv_mb, tier = _classify_nvidia_gpu(gpus)
+    if variant_key in ("cuda118", "cuda124") and tier == "none":
+        return (
+            "⚠ Keine NVIDIA-Grafikkarte erkannt — CUDA-Varianten funktionieren auf diesem PC nicht "
+            "und laden unnötig mehrere hundert MB herunter. Bitte „CPU Standard“ wählen."
+        )
+    if variant_key == "cuda124" and tier == "legacy":
+        return (
+            f"⚠ Ältere NVIDIA-GPU erkannt ({nv_name}): CUDA 12.4 unterstützt diese Karte evtl. nicht mehr. "
+            "Bitte „NVIDIA CUDA 11.8“ oder „CPU Standard“ wählen."
+        )
+    if variant_key in ("cuda118", "cuda124") and 0 < nv_mb < 1500:
+        return (
+            f"⚠ Wenig Grafikspeicher erkannt ({nv_name}, ~{nv_mb} MB VRAM): Große Modelle wechseln ggf. automatisch auf CPU (-ng)."
+        )
+    return ""
+
+
+def _dir_size_bytes(path: Path) -> int:
+    if not path.is_dir():
+        return 0
+    total = 0
+    try:
+        for p in path.rglob("*"):
+            if p.is_file():
+                try:
+                    total += p.stat().st_size
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return total
+
+
+def _format_size_mb_gb(num_bytes: int) -> str:
+    mb = num_bytes / (1024 * 1024)
+    if mb >= 1024:
+        return f"{mb / 1024:.1f} GB"
+    return f"{mb:.0f} MB"
+
+
+def _check_free_disk_space(dest_dir: Path, needed_bytes: int, *, margin_bytes: int = 50 * 1024 * 1024) -> None:
+    """Prüft vor Download/Entpacken, ob genügend freier Speicherplatz vorhanden ist."""
+    if needed_bytes <= 0:
+        return
+    check_path = Path(dest_dir)
+    while not check_path.exists() and check_path.parent != check_path:
+        check_path = check_path.parent
+    try:
+        free = shutil.disk_usage(check_path).free
+    except OSError:
+        return
+    required = int(needed_bytes) + int(margin_bytes)
+    if free < required:
+        raise WhisperDownloadError(
+            f"Nicht genügend freier Speicherplatz auf {check_path.anchor or check_path}!\n"
+            f"Benötigt: ca. {_format_size_mb_gb(required)} · Verfügbar: {_format_size_mb_gb(free)}."
+        )
+
+
 WHISPER_ENGINE_ITEM = WhisperDownloadItem(
     id="whisper_engine_win64",
     title="whisper.cpp Programm (Windows 64-Bit, b5907)",
@@ -119,8 +379,9 @@ WHISPER_ENGINE_ITEM = WhisperDownloadItem(
     size_hint="~12 MB",
     license_hint="MIT (ggml-org/whisper.cpp)",
     description=(
-        "Vorkompiliertes whisper-cli.exe inkl. DLLs (CPU, läuft auf jedem Windows-64-Bit-PC). "
-        "Für NVIDIA-Grafikkarten (CUDA 12) lässt sich die URL auf 'whisper-bin-win-cuda-12.4.0-x64.zip' ändern."
+        "Vorkompiliertes whisper-cli.exe & whisper-server.exe inkl. DLLs. "
+        "Über die Varianten-Auswahl lassen sich CPU, OpenBLAS oder NVIDIA CUDA wählen; "
+        "eigene Vulkan-Builds (mit ggml-vulkan.dll für AMD/Intel/NVIDIA) werden automatisch erkannt."
     ),
     default_url="https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
     kind="engine_zip",
@@ -161,12 +422,12 @@ WHISPER_MODEL_ITEMS: tuple[WhisperDownloadItem, ...] = (
     ),
     WhisperDownloadItem(
         id="model_base",
-        title="Base — Schnell für CPU-Live-Diktat",
-        filename="ggml-base.bin",
-        size_hint="~142 MB",
+        title="Base (q5_1) — Ultrakompakt & schnell für CPU-Live-Diktat",
+        filename="ggml-base-q5_1.bin",
+        size_hint="~60 MB",
         license_hint="MIT (OpenAI Whisper / GGML)",
         description="Ideal als schnelles Live-Vorschau-Modell auf normalen CPUs (kombiniert mit Quality-Pass).",
-        default_url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+        default_url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
         kind="model_bin",
         recommended=True,
     ),
@@ -209,6 +470,7 @@ _DEFAULT_CONFIG: dict[str, Any] = {
     "paragraph_per_chunk": True,
     "include_timestamps": False,
     "threads": 0,
+    "gpu_mode": "auto",
     "skip_silence": True,
     "auto_stop_seconds": 0,
     "live_show_overlay": True,
@@ -315,29 +577,55 @@ def list_installed_models(data_dir: Path) -> list[Path]:
     )
 
 
-def pick_fast_live_model(data_dir: Path, quality_model: Path) -> tuple[Path, bool, str]:
-    """Wählt fürs CPU-Live-Diktat das schnellste installierte kleine Modell (`base` → `tiny` → `small`).
+def pick_fast_live_model(
+    data_dir: Path,
+    quality_model: Path,
+    *,
+    use_gpu: bool = False,
+) -> tuple[Path, bool, str]:
+    """Wählt fürs Live-Diktat das beste schnelle Modell — abhängig von GPU vs. CPU.
+
+    - Mit aktiver GPU (CUDA/Vulkan): bevorzugt `small-q5` → `small` (deutlich saubereres Deutsch)
+      vor `base-q5` → `base` → `tiny`.
+    - Auf CPU: bevorzugt `base-q5` → `base` → `tiny` → `small` für minimale Latenz.
 
     Liefert `(live_model_path, is_fast_enough, optional_hint)`.
     """
     installed = list_installed_models(data_dir)
     by_low = [(p.name.lower(), p) for p in installed]
 
-    for needle in ("base", "tiny", "small"):
+    if use_gpu:
+        for needle in ("small-q5", "small", "base-q5", "base", "tiny"):
+            for low, path in by_low:
+                if needle in low:
+                    is_small = needle in ("small-q5", "small")
+                    hint = (
+                        ""
+                        if is_small
+                        else "Tipp: Mit GPU liefert „Small“ (~465 MB, ⚙ Einrichten) spürbar saubereres Deutsch im Live-Diktat."
+                    )
+                    return path, True, hint
+        return (
+            quality_model,
+            True,
+            "Tipp: Auf GPU läuft „Small“ (~465 MB, ⚙ Einrichten) als Live-Modell besonders flüssig & genau.",
+        )
+
+    for needle in ("base-q5", "base", "tiny", "small"):
         for low, path in by_low:
             if needle in low:
-                is_fast = needle in ("base", "tiny")
+                is_fast = needle in ("base-q5", "base", "tiny")
                 hint = (
                     ""
                     if is_fast
-                    else "Tipp: Mit „Base“ (~142 MB, ⚙ Einrichten) reagiert das Live-Diktat auf CPU noch ~3× flotter."
+                    else "Tipp: Mit „Base (q5_1)“ (~60 MB, ⚙ Einrichten) reagiert das Live-Diktat auf CPU noch ~3× flotter."
                 )
                 return path, is_fast, hint
 
     return (
         quality_model,
         False,
-        "Tipp: Aktuell ist nur ein großes Modell installiert. Lade „Base“ (~142 MB) unter ⚙ Einrichten für schnelles CPU-Live-Diktat!",
+        "Tipp: Aktuell ist nur ein großes Modell installiert. Lade „Base (q5_1)“ (~60 MB) unter ⚙ Einrichten für schnelles CPU-Live-Diktat!",
     )
 
 
@@ -381,6 +669,7 @@ def _stream_download_file(
     cancel_event: threading.Event | None = None,
     on_progress: Callable[[int, int], None] | None = None,
     timeout: int = 30,
+    required_multiplier: float = 1.0,
 ) -> str:
     """Lädt eine beliebig große Datei blockweise (256 KB) in `*.part` und verschiebt sie atomar."""
     safe_url = _validate_http_url(url)
@@ -398,6 +687,11 @@ def _stream_download_file(
             cl_hdr = resp.headers.get("Content-Length")
             if cl_hdr and cl_hdr.strip().isdigit():
                 total = int(cl_hdr.strip())
+                # Vor dem ersten Byte prüfen, ob genügend Speicherplatz frei ist
+                _check_free_disk_space(
+                    target_path.parent,
+                    int(total * max(1.0, float(required_multiplier))),
+                )
 
             first_chunk = True
             with open(part_path, "wb") as out_f:
@@ -463,8 +757,12 @@ def _extract_whisper_zip(zip_path: Path, bin_dir: Path) -> Path:
     bin_dir.mkdir(parents=True, exist_ok=True)
 
     extracted: list[Path] = []
+    extracted_lower: set[str] = set()
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
+            # 1. Sicherheits- & Speicherplatz-Vorabcheck über das gesamte ZIP vor dem Schreiben
+            entries: list[tuple[zipfile.ZipInfo, str]] = []
+            total_unpacked = 0
             for info in zf.infolist():
                 if info.is_dir():
                     continue
@@ -477,6 +775,13 @@ def _extract_whisper_zip(zip_path: Path, bin_dir: Path) -> Path:
                 ext = Path(base_name).suffix.lower()
                 if ext not in (".exe", ".dll"):
                     continue
+                entries.append((info, base_name))
+                total_unpacked += max(0, int(info.file_size))
+
+            _check_free_disk_space(bin_dir, total_unpacked)
+
+            # 2. Dateien sicher entpacken
+            for info, base_name in entries:
                 dest = (bin_dir / base_name).resolve()
                 if not dest.is_relative_to(bin_dir):
                     raise WhisperDownloadError(f"Zielpfad außerhalb des Zielordners: {base_name}")
@@ -485,8 +790,20 @@ def _extract_whisper_zip(zip_path: Path, bin_dir: Path) -> Path:
                     shutil.copyfileobj(src, dst, length=_DOWNLOAD_CHUNK_BYTES)
                 os.replace(tmp_dest, dest)
                 extracted.append(dest)
+                extracted_lower.add(base_name.lower())
     except zipfile.BadZipFile as exc:
         raise WhisperDownloadError(f"Heruntergeladene Datei ist kein gültiges ZIP-Archiv: {exc}") from exc
+
+    # 3. Fragmentfrei aufräumen: alle alten .exe/.dll-Dateien aus früheren Varianten (z. B. CUDA -> CPU) entfernen
+    for old in list(bin_dir.iterdir()):
+        if not old.is_file():
+            continue
+        low = old.name.lower()
+        if old.suffix.lower() in (".exe", ".dll") and low not in extracted_lower:
+            try:
+                old.unlink()
+            except OSError:
+                pass
 
     for preferred in ("whisper-cli.exe", "main.exe"):
         cand = bin_dir / preferred
@@ -620,6 +937,82 @@ def get_wav_info(wav_path: Path) -> tuple[int, int, int, float]:
         return ch, sw, fr, dur
 
 
+def compute_wav_waveform(wav_path: Path, *, bars: int = 120) -> list[float]:
+    """Berechnet normierte Amplituden-Balken (`0.06 .. 1.0`) einer PCM-WAV für die Waveform-Anzeige.
+
+    Arbeitet mit begrenzten Stichproben pro Balken, sodass auch stundenlange Aufnahmen in < 10 ms
+    und ohne nennenswerten RAM-Bedarf ausgewertet werden.
+    """
+    bars = max(8, min(400, int(bars)))
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            nframes = wf.getnframes()
+            sw = wf.getsampwidth()
+            ch = max(1, wf.getnchannels())
+            if nframes <= 0 or sw != 2:
+                return [0.15] * bars
+
+            frames_per_bar = max(1, nframes // bars)
+            sample_frames = min(frames_per_bar, 400)
+            raw_peaks: list[float] = []
+
+            for i in range(bars):
+                pos = min(nframes - 1, int(i * nframes / bars))
+                wf.setpos(pos)
+                data = wf.readframes(sample_frames)
+                if not data:
+                    raw_peaks.append(0.0)
+                    continue
+                n_s = len(data) // 2
+                if n_s <= 0:
+                    raw_peaks.append(0.0)
+                    continue
+                samples = array.array("h")
+                samples.frombytes(data[: n_s * 2])
+                peak = max(abs(s) for s in samples[::ch]) / 32768.0
+                raw_peaks.append(peak)
+    except Exception:
+        return [0.15] * bars
+
+    if not raw_peaks:
+        return [0.15] * bars
+    max_p = max(raw_peaks)
+    scale = (1.0 / max_p) if max_p > 0.02 else 1.0
+    return [max(0.06, min(1.0, (p * scale) ** 0.72)) for p in raw_peaks]
+
+
+def compute_chunks_waveform(
+    chunks: list[tuple[int, float, float, Path]],
+    *,
+    bars: int = 120,
+) -> tuple[list[float], list[float]]:
+    """Erstellt eine Gesamt-Waveform samt normierten Abschnittsgrenzen (`0.0 .. 1.0`) aus Chunks."""
+    if not chunks:
+        return [], []
+    total_dur = max(en for _idx, _st, en, _p in chunks)
+    if total_dur <= 0.0:
+        return [0.15] * bars, []
+
+    if len(chunks) == 1:
+        return compute_wav_waveform(chunks[0][3], bars=bars), []
+
+    peaks: list[float] = []
+    boundaries: list[float] = []
+    for pos, (_idx, st, en, wav_p) in enumerate(chunks):
+        seg_dur = max(0.05, en - st)
+        seg_bars = max(4, int(round(bars * (seg_dur / total_dur))))
+        peaks.extend(compute_wav_waveform(wav_p, bars=seg_bars))
+        if pos < len(chunks) - 1:
+            boundaries.append(max(0.0, min(1.0, en / total_dur)))
+
+    if len(peaks) > bars:
+        step = len(peaks) / float(bars)
+        peaks = [peaks[min(len(peaks) - 1, int(i * step))] for i in range(bars)]
+    elif len(peaks) < bars and peaks:
+        peaks.extend([peaks[-1]] * (bars - len(peaks)))
+    return peaks, boundaries
+
+
 def prepare_audio_chunks(
     audio_path: Path,
     temp_dir: Path,
@@ -630,11 +1023,21 @@ def prepare_audio_chunks(
     cancel_event: threading.Event | None = None,
     on_status: Callable[[str], None] | None = None,
     register_proc: Callable[[subprocess.Popen | None], None] | None = None,
+    use_audio_core: bool = True,
+    trim_long_silence: bool = False,
 ) -> list[tuple[int, float, float, Path]]:
-    """Bereitet eine Audio-/Videodatei für `whisper-cli.exe` vor und teilt sie temporär in Stücke."""
+    """Bereitet eine Audio-/Videodatei für `whisper.cpp` vor und teilt sie temporär in Stücke.
+
+    Priorität:
+    1. Optionales Rust-Modul `audio_core` (Feature `speech`) für patentfreie Formate (`.wav`, `.mp3`, `.ogg`/Vorbis, `.flac`).
+    2. Externes `ffmpeg` für übrige Formate (`.m4a`, `.aac`, `.opus`, Opus-in-`.ogg`, Video) oder wenn `audio_core` fehlt.
+    3. Reiner Python-`wave`-Fallback für unkomprimierte 16-kHz-Mono-16-Bit-WAVs.
+    """
     src = Path(audio_path)
     if not src.is_file():
         raise RuntimeError(f"Audiodatei nicht gefunden: {src}")
+    temp_dir = Path(temp_dir)
+    temp_dir.mkdir(parents=True, exist_ok=True)
 
     def _run_cancellable(cmd: list[str], *, capture_stderr: bool = True) -> tuple[int, str]:
         if cancel_event is not None and cancel_event.is_set():
@@ -657,15 +1060,62 @@ def prepare_audio_chunks(
             if register_proc is not None:
                 register_proc(None)
 
-    wav_16k: Path
+    wav_16k: Path | None = None
     silence_points: list[float] = []
+    total_sec: float = 0.0
+    audio_core_error: str = ""
+    norm_filter = (audio_filter or "off").strip().lower()
+    if norm_filter not in ("off", "soft", "strong"):
+        norm_filter = "soft"
 
-    if ffmpeg_exe is not None:
+    # 1. Bevorzugter Pfad: natives Rust-Modul `audio_core` (Single-Pass-Streaming, patentfreie Formate)
+    if use_audio_core and has_audio_core_speech() and src.suffix.lower() in _AUDIO_CORE_EXTS:
+        if cancel_event is not None and cancel_event.is_set():
+            raise WhisperDownloadCancelled("Transkription abgebrochen.")
+        try:
+            # Schneller Zero-Reencode-Pfad für bestehende 16-kHz-Mono-WAV ohne Filter (z. B. Quality-Pass)
+            reuse_direct_wav = False
+            if src.suffix.lower() == ".wav" and norm_filter == "off" and not trim_long_silence:
+                try:
+                    ch, sw, fr, _dur = get_wav_info(src)
+                    if ch == 1 and sw == 2 and fr == 16000:
+                        reuse_direct_wav = True
+                except Exception:
+                    reuse_direct_wav = False
+
+            if reuse_direct_wav:
+                if on_status:
+                    on_status("Analysiere Sprechpausen per Rust (audio_core)…")
+                total_sec, silence_points = _audio_core.detect_wav_silences(  # type: ignore[union-attr]
+                    str(src), -35.0, 0.45
+                )
+                wav_16k = src
+            else:
+                if on_status:
+                    on_status("Konvertiere & analysiere Audio im RAM per Rust (audio_core)…")
+                out_wav = temp_dir / "source_16k.wav"
+                total_sec, silence_points = _audio_core.prepare_wav_and_silences(  # type: ignore[union-attr]
+                    str(src),
+                    str(out_wav),
+                    norm_filter,
+                    -35.0,
+                    0.45,
+                    bool(trim_long_silence),
+                )
+                wav_16k = out_wav
+        except Exception as exc:
+            # Z. B. Opus-Stream in einer `.ogg`-Datei -> sauberer Fallback auf FFmpeg!
+            audio_core_error = str(exc)
+            wav_16k = None
+            silence_points = []
+
+    # 2. Fallback: Externes FFmpeg (für .m4a, .aac, .opus, Opus-in-.ogg, Video oder ohne audio_core)
+    if wav_16k is None and ffmpeg_exe is not None:
         if on_status:
-            on_status("Konvertiere Audio nach 16 kHz Mono WAV (inkl. Sprachfilter)…")
+            on_status("Konvertiere Audio nach 16 kHz Mono WAV (FFmpeg)…")
         wav_16k = temp_dir / "source_16k.wav"
         cmd = [str(ffmpeg_exe), "-y", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000"]
-        af = get_audio_filter_chain(audio_filter)
+        af = get_audio_filter_chain(norm_filter)
         if af:
             cmd.extend(["-af", af])
         cmd.extend(["-c:a", "pcm_s16le", str(wav_16k)])
@@ -702,24 +1152,33 @@ def prepare_audio_chunks(
         if chunk_seconds > 0 and total_sec > chunk_seconds * 1.25:
             if on_status:
                 on_status("Suche Sprechpausen zum sauberen Stückeln…")
-            cmd_sil = [
-                str(ffmpeg_exe),
-                "-i",
-                str(wav_16k),
-                "-af",
-                "silencedetect=noise=-35dB:d=0.45",
-                "-f",
-                "null",
-                "-",
-            ]
-            _rc_s, sil_stderr = _run_cancellable(cmd_sil)
-            silence_points = parse_silencedetect_stderr(sil_stderr)
-    else:
-        # Fallback ohne FFmpeg: nur unkomprimierte 16-kHz-Mono-16-bit-PCM-WAVs
+            if use_audio_core and has_audio_core_speech():
+                try:
+                    _d, silence_points = _audio_core.detect_wav_silences(  # type: ignore[union-attr]
+                        str(wav_16k), -35.0, 0.45
+                    )
+                except Exception:
+                    silence_points = []
+            if not silence_points:
+                cmd_sil = [
+                    str(ffmpeg_exe),
+                    "-i",
+                    str(wav_16k),
+                    "-af",
+                    "silencedetect=noise=-35dB:d=0.45",
+                    "-f",
+                    "null",
+                    "-",
+                ]
+                _rc_s, sil_stderr = _run_cancellable(cmd_sil)
+                silence_points = parse_silencedetect_stderr(sil_stderr)
+    elif wav_16k is None:
+        # 3. Letzter Fallback ohne audio_core & ohne FFmpeg: nur 16-kHz-Mono-16-bit-PCM-WAVs
         if src.suffix.lower() != ".wav":
+            extra = f"\n(audio_core-Hinweis: {audio_core_error})" if audio_core_error else ""
             raise RuntimeError(
-                f"Für das Format '{src.suffix}' wird FFmpeg benötigt.\n"
-                "Tipp: Installiere FFmpeg über 'Zusatzprogramme_installieren.cmd' oder nutze eine 16-kHz-WAV-Datei."
+                f"Für das Format '{src.suffix}' wird FFmpeg benötigt (oder vorab nach WAV/MP3/FLAC konvertieren).{extra}\n"
+                "Tipp: Installiere FFmpeg über 'Zusatzprogramme_installieren.cmd'."
             )
         try:
             ch, sw, fr, total_sec = get_wav_info(src)
@@ -732,6 +1191,9 @@ def prepare_audio_chunks(
                 "für die automatische Konvertierung."
             )
         wav_16k = src
+
+    if cancel_event is not None and cancel_event.is_set():
+        raise WhisperDownloadCancelled("Transkription abgebrochen.")
 
     ranges = compute_chunk_ranges(total_sec, float(chunk_seconds), silence_points)
     if not ranges:
@@ -790,8 +1252,35 @@ def _format_unclear_marker(inner_label: str, unclear_mode: str) -> str:
     return f"{{=UNKLAR: {display}=}}"
 
 
+_RE_REPEAT_MULTIWORD = re.compile(
+    r"(?i)\b([\wäöüÄÖÜß'-]+(?:\s+[\wäöüÄÖÜß'-]+){1,5})(?:[\s.,!?;:…—–-]+\1){2,}"
+)
+_RE_REPEAT_SINGLEWORD = re.compile(
+    r"(?i)\b([\wäöüÄÖÜß'-]{2,})(?:[\s.,!?;:…—–-]+\1){3,}"
+)
+
+
+def collapse_whisper_repetitions(text: str) -> str:
+    """Dampft pathologische Whisper-Endlosschleifen sauber ein (auch über `...`/Satzzeichen hinweg).
+
+    - Mehrwort-Phrasen (2–6 Wörter): ab 3× direkter Wiederholung → 1×
+    - Einzelwörter: ab 4× direkter Wiederholung → 1×
+    Normale menschliche Betonungen (z. B. „sehr, sehr gut — nein, nein, nein!“) bleiben erhalten.
+    """
+    if not text or len(text) < 16:
+        return text
+    out = text
+    for _ in range(2):
+        nxt = _RE_REPEAT_MULTIWORD.sub(r"\1", out)
+        nxt = _RE_REPEAT_SINGLEWORD.sub(r"\1", nxt)
+        if nxt == out:
+            break
+        out = nxt
+    return out
+
+
 def clean_whisper_text(text: str, *, unclear_mode: str = "highlight") -> str:
-    """Bereinigt Whisper-Ausgaben: entfernt Stille-Marker und wandelt unklare Stellen in Djot-Marker um."""
+    """Bereinigt Whisper-Ausgaben: entfernt Stille-Marker, entschärft Endlosschleifen und wandelt unklare Stellen um."""
     if not text:
         return ""
 
@@ -800,6 +1289,7 @@ def clean_whisper_text(text: str, *, unclear_mode: str = "highlight") -> str:
         return _format_unclear_marker(inner, unclear_mode)
 
     out = _RE_BRACKET_MARKER.sub(_rep, text.replace("\r\n", "\n").replace("\r", "\n"))
+    out = collapse_whisper_repetitions(out)
     # Mehrfache Leerzeichen pro Zeile bereinigen, Zeilenenden erhalten
     lines = [re.sub(r"[ \t]{2,}", " ", ln).strip() for ln in out.splitlines()]
     # Leere Randzeilen und doppelte Leerzeilen reduzieren
@@ -814,6 +1304,68 @@ def clean_whisper_text(text: str, *, unclear_mode: str = "highlight") -> str:
             compact.append(ln)
             prev_empty = False
     return "\n".join(compact).strip()
+
+
+_RE_DJOT_MARKER = re.compile(r"\{[=%][^}]*[=%]\}")
+_RE_EDGE_PUNCT = re.compile(r"^[^\wäöüÄÖÜß]+|[^\wäöüÄÖÜß]+$")
+
+
+def strip_djot_markers_for_prompt(text: str, *, max_chars: int = 120) -> str:
+    """Entfernt Djot-Marker (`{=...=}`, `{% ... %}`) und liefert den sauberen Schlussteil als Kontext-Prompt."""
+    plain = _RE_DJOT_MARKER.sub("", text or "")
+    plain = re.sub(r"\s+", " ", plain).strip()
+    if len(plain) <= max_chars:
+        return plain
+    tail = plain[-max_chars:]
+    # Nicht mitten im Wort abschneiden
+    sp = tail.find(" ")
+    return tail[sp + 1 :].strip() if 0 < sp < 30 else tail.strip()
+
+
+def dedupe_overlap(prev_text: str, next_text: str, *, min_words: int = 2, max_words: int = 6) -> str:
+    """Entfernt doppelte 2–6-Wort-Überlappungen an Abschnittsgrenzen (bei erzwungenem 2-s-Overlap)."""
+    if not prev_text or not next_text:
+        return next_text
+    prev_tokens = prev_text.split()
+    next_tokens = next_text.split()
+    if len(prev_tokens) < min_words or len(next_tokens) < min_words:
+        return next_text
+
+    def _norm(tok: str) -> str:
+        return _RE_EDGE_PUNCT.sub("", tok).lower()
+
+    prev_norm = [_norm(t) for t in prev_tokens[-max_words:]]
+    next_norm = [_norm(t) for t in next_tokens[:max_words]]
+    upper = min(max_words, len(prev_norm), len(next_norm))
+
+    for k in range(upper, min_words - 1, -1):
+        p_slice = prev_norm[-k:]
+        n_slice = next_norm[:k]
+        if all(p_slice) and p_slice == n_slice:
+            return " ".join(next_tokens[k:]).strip()
+    return next_text
+
+
+def postprocess_transcript_text(
+    raw_text: str,
+    *,
+    unclear_mode: str = "highlight",
+    punctuation_fn: Callable[[str], str] | None = None,
+) -> str:
+    """Gekapselte Nachbereitungsstufe für Rohtranskripte.
+
+    Optionale Zeichensetzungs-Glättung (z. B. künftiger `text_core`-Service T1) läuft bewusst
+    *vor* dem Erzeugen von Djot-Markern, damit Marker niemals beschädigt werden (Artikel 6).
+    """
+    text = raw_text or ""
+    if punctuation_fn is not None and text.strip():
+        try:
+            smoothed = punctuation_fn(text)
+            if isinstance(smoothed, str) and smoothed.strip():
+                text = smoothed
+        except Exception:
+            pass
+    return clean_whisper_text(text, unclear_mode=unclear_mode)
 
 
 def strip_timestamps(text: str) -> str:
@@ -914,6 +1466,7 @@ class DownloadWorker(QThread):
                         min_bytes=100_000,
                         cancel_event=self.cancel_event,
                         on_progress=lambda dl, tot: self.progress.emit(dl, tot),
+                        required_multiplier=2.5,
                     )
                     self.status.emit("Entpacke whisper-cli.exe und DLLs…")
                     exe = _extract_whisper_zip(zip_target, get_bin_dir(self.data_dir))
@@ -937,6 +1490,7 @@ class DownloadWorker(QThread):
 
 class TranscriptionWorker(QThread):
     progress = Signal(int, int, str)  # (current, total, status)
+    waveform_ready = Signal(list, list)  # (peaks: list[float], chunk_boundaries: list[float])
     chunk_ready = Signal(int, float, str)  # (chunk_idx, start_sec, cleaned_text)
     finished_ok = Signal(str)
     failed = Signal(str)
@@ -955,6 +1509,9 @@ class TranscriptionWorker(QThread):
         include_timestamps: bool = False,
         prompt_text: str = "",
         threads: int = 0,
+        no_gpu: bool = False,
+        server_exe: Path | None = None,
+        punctuation_fn: Callable[[str], str] | None = None,
         parent=None,
     ):
         super().__init__(parent)
@@ -968,20 +1525,34 @@ class TranscriptionWorker(QThread):
         self.unclear_mode = unclear_mode
         self.include_timestamps = bool(include_timestamps)
         self.prompt_text = prompt_text.strip()
-        self.threads = int(threads) if int(threads) > 0 else max(1, min(8, os.cpu_count() or 4))
+        self.threads = int(threads) if int(threads) > 0 else default_whisper_threads()
+        self.no_gpu = bool(no_gpu)
+        self.server_exe = server_exe
+        self.punctuation_fn = punctuation_fn
 
         self.cancel_event = threading.Event()
         self._proc_lock = threading.Lock()
         self._active_proc: subprocess.Popen | None = None
+        self._active_server: _WhisperLocalServer | None = None
 
     def _set_proc(self, proc: subprocess.Popen | None) -> None:
         with self._proc_lock:
             self._active_proc = proc
 
+    def _set_server(self, srv: _WhisperLocalServer | None) -> None:
+        with self._proc_lock:
+            self._active_server = srv
+
     def cancel(self) -> None:
         self.cancel_event.set()
         with self._proc_lock:
             proc = self._active_proc
+            srv = self._active_server
+        if srv is not None:
+            try:
+                srv.stop()
+            except Exception:
+                pass
         if proc is not None:
             try:
                 proc.terminate()
@@ -995,7 +1566,16 @@ class TranscriptionWorker(QThread):
                 except Exception:
                     pass
 
+    def _build_chunk_prompt(self, recent_ctx: str) -> str:
+        parts: list[str] = []
+        if self.prompt_text:
+            parts.append(self.prompt_text)
+        if recent_ctx:
+            parts.append(recent_ctx)
+        return " ".join(parts).strip()
+
     def run(self) -> None:
+        warm_server: _WhisperLocalServer | None = None
         try:
             with tempfile.TemporaryDirectory(prefix="sm_whisper_run_") as td:
                 temp_dir = Path(td)
@@ -1012,9 +1592,49 @@ class TranscriptionWorker(QThread):
                 )
 
                 total = len(chunks)
+                # Echte Audio-Wellenform + Schnittgrenzen für die Fortschrittsanzeige berechnen (< 10 ms)
+                try:
+                    wf_peaks, wf_bounds = compute_chunks_waveform(chunks, bars=120)
+                    if wf_peaks:
+                        self.waveform_ready.emit(wf_peaks, wf_bounds)
+                except Exception:
+                    pass
                 out_dir = temp_dir / "out"
                 out_dir.mkdir(exist_ok=True)
                 emitted_any = False
+
+                # Warmes Modell über whisper-server bei Multi-Chunk ohne Zeitstempel (vermeidet wiederholtes Laden!)
+                srv_exe = self.server_exe
+                if (
+                    total > 1
+                    and not self.include_timestamps
+                    and srv_exe is not None
+                    and srv_exe.is_file()
+                ):
+                    try:
+                        self.progress.emit(0, total, f"Lade Modell „{self.model_path.name}“ einmalig in den RAM…")
+                        cand_srv = _WhisperLocalServer(
+                            server_exe=srv_exe,
+                            model_path=self.model_path,
+                            language=self.language or "de",
+                            threads=self.threads,
+                            beam_size=2,
+                            best_of=1,
+                            audio_ctx=0,
+                            no_gpu=self.no_gpu,
+                        )
+                        self._set_server(cand_srv)
+                        cand_srv.start(cancel_event=self.cancel_event)
+                        warm_server = cand_srv
+                    except WhisperDownloadCancelled:
+                        raise
+                    except Exception:
+                        # Defensiver Fallback auf whisper-cli.exe
+                        self._set_server(None)
+                        warm_server = None
+
+                prev_cleaned = ""
+                prev_en_sec = -1.0
 
                 for pos, (idx, st_sec, en_sec, wav_chunk) in enumerate(chunks, start=1):
                     if self.cancel_event.is_set():
@@ -1026,61 +1646,107 @@ class TranscriptionWorker(QThread):
                         f"Transkribiere Abschnitt {pos} / {total} ({_format_hms(st_sec)}–{_format_hms(en_sec)})…",
                     )
 
-                    out_base = out_dir / f"res_{idx:03d}"
-                    cmd = [
-                        str(self.whisper_cli),
-                        "-m",
-                        str(self.model_path),
-                        "-f",
-                        str(wav_chunk),
-                        "-l",
-                        self.language or "de",
-                        "-t",
-                        str(self.threads),
-                        "--no-prints",
-                        "-of",
-                        str(out_base),
-                    ]
-                    if self.include_timestamps:
-                        cmd.append("-osrt")
-                    else:
-                        cmd.extend(["-nt", "-otxt"])
-                    if self.prompt_text:
-                        cmd.extend(["--prompt", self.prompt_text])
+                    recent_ctx = strip_djot_markers_for_prompt(prev_cleaned, max_chars=120) if prev_cleaned else ""
+                    chunk_prompt = self._build_chunk_prompt(recent_ctx)
 
-                    proc = subprocess.Popen(
-                        cmd,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
-                        cwd=str(self.whisper_cli.parent),
-                        creationflags=_SUBPROCESS_FLAGS,
+                    if warm_server is not None and warm_server.is_running:
+                        raw_txt = warm_server.transcribe_wav_bytes(
+                            wav_chunk.read_bytes(),
+                            prompt=chunk_prompt,
+                            language=self.language or "de",
+                            timeout_sec=300.0,
+                        )
+                    else:
+                        out_base = out_dir / f"res_{idx:03d}"
+
+                        def _run_cli_attempt(*, force_cpu: bool) -> tuple[int, str, str]:
+                            cmd = [
+                                str(self.whisper_cli),
+                                "-m",
+                                str(self.model_path),
+                                "-f",
+                                str(wav_chunk),
+                                "-l",
+                                self.language or "de",
+                                "-t",
+                                str(self.threads),
+                                "-bs",
+                                "2",
+                                "-bo",
+                                "1",
+                                "--temperature-inc",
+                                "0.4",
+                                "--no-prints",
+                                "-of",
+                                str(out_base),
+                            ]
+                            if force_cpu:
+                                cmd.append("-ng")
+                            if self.include_timestamps:
+                                cmd.append("-osrt")
+                            else:
+                                cmd.extend(["-nt", "-otxt"])
+                            if chunk_prompt:
+                                cmd.extend(["--prompt", chunk_prompt])
+
+                            proc = subprocess.Popen(
+                                cmd,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE,
+                                text=True,
+                                encoding="utf-8",
+                                errors="replace",
+                                cwd=str(self.whisper_cli.parent),
+                                env=_whisper_subprocess_env(),
+                                creationflags=_SUBPROCESS_FLAGS,
+                            )
+                            self._set_proc(proc)
+                            try:
+                                s_out, s_err = proc.communicate()
+                            finally:
+                                self._set_proc(None)
+                            return proc.returncode, (s_out or ""), (s_err or "")
+
+                        rc, stdout_txt, stderr_txt = _run_cli_attempt(force_cpu=self.no_gpu)
+                        if self.cancel_event.is_set():
+                            raise WhisperDownloadCancelled("Transkription abgebrochen.")
+
+                        # Automatischer CPU-Fallback (-ng), falls GPU/Vulkan/CUDA fehlschlägt
+                        if rc != 0 and not self.no_gpu and _looks_like_gpu_error(stderr_txt + "\n" + stdout_txt):
+                            self.no_gpu = True
+                            self.progress.emit(
+                                pos - 1,
+                                total,
+                                f"⚠ GPU-Fehler erkannt — wechsle automatisch auf CPU (-ng) für Abschnitt {pos}/{total}…",
+                            )
+                            rc, stdout_txt, stderr_txt = _run_cli_attempt(force_cpu=True)
+                            if self.cancel_event.is_set():
+                                raise WhisperDownloadCancelled("Transkription abgebrochen.")
+
+                        if rc != 0:
+                            err_ln = (stderr_txt or stdout_txt or "").strip().splitlines()
+                            msg = err_ln[-1] if err_ln else f"Exitcode {rc}"
+                            raise RuntimeError(f"whisper-cli Fehler in Abschnitt {pos}/{total}: {msg}")
+
+                        out_file = out_base.with_suffix(".srt" if self.include_timestamps else ".txt")
+                        if out_file.is_file():
+                            raw_txt = out_file.read_text(encoding="utf-8", errors="replace")
+                        else:
+                            raw_txt = stdout_txt or ""
+
+                    cleaned = postprocess_transcript_text(
+                        raw_txt,
+                        unclear_mode=self.unclear_mode,
+                        punctuation_fn=self.punctuation_fn,
                     )
-                    self._set_proc(proc)
-                    try:
-                        stdout_txt, stderr_txt = proc.communicate()
-                    finally:
-                        self._set_proc(None)
+                    # Bei erzwungenem 2-s-Overlap doppelte 2–6-Wort-Nahtstellen entfernen
+                    if cleaned and prev_cleaned and not self.include_timestamps and st_sec < (prev_en_sec - 0.05):
+                        cleaned = dedupe_overlap(prev_cleaned, cleaned)
+                    prev_en_sec = en_sec
 
-                    if self.cancel_event.is_set():
-                        raise WhisperDownloadCancelled("Transkription abgebrochen.")
-
-                    if proc.returncode != 0:
-                        err_ln = (stderr_txt or stdout_txt or "").strip().splitlines()
-                        msg = err_ln[-1] if err_ln else f"Exitcode {proc.returncode}"
-                        raise RuntimeError(f"whisper-cli Fehler in Abschnitt {pos}/{total}: {msg}")
-
-                    out_file = out_base.with_suffix(".srt" if self.include_timestamps else ".txt")
-                    if out_file.is_file():
-                        raw_txt = out_file.read_text(encoding="utf-8", errors="replace")
-                    else:
-                        raw_txt = stdout_txt or ""
-
-                    cleaned = clean_whisper_text(raw_txt, unclear_mode=self.unclear_mode)
                     if cleaned:
                         emitted_any = True
+                        prev_cleaned = cleaned
                         self.chunk_ready.emit(idx, st_sec, cleaned)
 
                     self.progress.emit(pos, total, f"Abschnitt {pos} / {total} fertig.")
@@ -1093,6 +1759,10 @@ class TranscriptionWorker(QThread):
             self.failed.emit("Transkription abgebrochen.")
         except Exception as exc:
             self.failed.emit(str(exc))
+        finally:
+            if warm_server is not None:
+                warm_server.stop()
+            self._set_server(None)
 
 
 # -----------------------------------------------------------------------------
@@ -1150,21 +1820,61 @@ class _WhisperLocalServer:
         model_path: Path,
         language: str = "de",
         threads: int = 4,
+        beam_size: int = 1,
+        best_of: int = 1,
+        audio_ctx: int = 0,
+        no_gpu: bool = False,
     ):
         self.server_exe = Path(server_exe)
         self.model_path = Path(model_path)
         self.language = language or "de"
         self.threads = max(1, int(threads))
+        self.beam_size = max(1, int(beam_size))
+        self.best_of = max(1, int(best_of))
+        self.audio_ctx = max(0, int(audio_ctx))
+        self.no_gpu = bool(no_gpu)
+        self.used_cpu_fallback: bool = False
         self.port: int = 0
         self._proc: subprocess.Popen | None = None
+        self._stderr_lines: collections.deque[str] = collections.deque(maxlen=80)
+        self._stderr_thread: threading.Thread | None = None
 
     @property
     def is_running(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
 
-    def start(self, *, cancel_event: threading.Event | None = None, timeout_sec: float = 35.0) -> None:
-        self.stop()
-        self.port = _find_free_local_port()
+    def _start_stderr_drain(self, pipe: Any) -> None:
+        """Liest `stderr` kontinuierlich leer, damit der 4-KB-Windows-Pipe-Puffer niemals blockiert."""
+        self._stderr_lines.clear()
+        if pipe is None:
+            return
+
+        def _drain() -> None:
+            try:
+                for line in pipe:
+                    s = line.rstrip("\r\n")
+                    if s:
+                        self._stderr_lines.append(s)
+            except Exception:
+                pass
+            finally:
+                try:
+                    pipe.close()
+                except Exception:
+                    pass
+
+        t = threading.Thread(target=_drain, name="sm-whisper-stderr", daemon=True)
+        self._stderr_thread = t
+        t.start()
+
+    def _get_stderr_tail(self) -> str:
+        t = self._stderr_thread
+        if t is not None and t.is_alive():
+            t.join(timeout=0.4)
+        return "\n".join(self._stderr_lines).strip()
+
+    def _build_start_cmd(self, *, use_audio_ctx: bool, force_cpu: bool | None = None) -> list[str]:
+        no_gpu = self.no_gpu if force_cpu is None else bool(force_cpu)
         cmd = [
             str(self.server_exe),
             "--host",
@@ -1179,13 +1889,40 @@ class _WhisperLocalServer:
             str(self.threads),
             "-nt",
             "-sns",
+            "-mc",
+            "64",
             "-bo",
-            "1",
+            str(self.best_of),
             "-bs",
-            "1",
+            str(self.beam_size),
             "--inference-path",
             "/inference",
         ]
+        if no_gpu:
+            cmd.append("-ng")
+        if use_audio_ctx and self.audio_ctx > 0:
+            cmd.extend(["-ac", str(self.audio_ctx)])
+        return cmd
+
+    def start(self, *, cancel_event: threading.Event | None = None, timeout_sec: float = 35.0) -> None:
+        self._start_once(
+            cancel_event=cancel_event,
+            timeout_sec=timeout_sec,
+            use_audio_ctx=(self.audio_ctx > 0),
+            force_cpu=self.no_gpu,
+        )
+
+    def _start_once(
+        self,
+        *,
+        cancel_event: threading.Event | None,
+        timeout_sec: float,
+        use_audio_ctx: bool,
+        force_cpu: bool,
+    ) -> None:
+        self.stop()
+        self.port = _find_free_local_port()
+        cmd = self._build_start_cmd(use_audio_ctx=use_audio_ctx, force_cpu=force_cpu)
         self._proc = subprocess.Popen(
             cmd,
             stdout=subprocess.DEVNULL,
@@ -1194,8 +1931,10 @@ class _WhisperLocalServer:
             encoding="utf-8",
             errors="replace",
             cwd=str(self.server_exe.parent),
+            env=_whisper_subprocess_env(),
             creationflags=_SUBPROCESS_FLAGS,
         )
+        self._start_stderr_drain(self._proc.stderr)
 
         deadline = time.monotonic() + timeout_sec
         while time.monotonic() < deadline:
@@ -1203,14 +1942,29 @@ class _WhisperLocalServer:
                 self.stop()
                 raise WhisperDownloadCancelled("Live-Diktat abgebrochen.")
             if self._proc.poll() is not None:
-                err = ""
-                try:
-                    if self._proc.stderr is not None:
-                        err = self._proc.stderr.read().strip()
-                except Exception:
-                    pass
-                tail = err.splitlines()[-1] if err else f"Exitcode {self._proc.returncode}"
+                err = self._get_stderr_tail()
                 self.stop()
+                # Defensiver Fallback 1: ältere/fremde whisper-server-Version kennt `-ac` nicht
+                if use_audio_ctx and ("-ac" in err or "unknown argument" in err.lower()):
+                    self._start_once(
+                        cancel_event=cancel_event,
+                        timeout_sec=timeout_sec,
+                        use_audio_ctx=False,
+                        force_cpu=force_cpu,
+                    )
+                    return
+                # Defensiver Fallback 2: GPU-/Vulkan-/CUDA-/VRAM-Fehler -> automatisch auf CPU (-ng) wechseln
+                if not force_cpu and _looks_like_gpu_error(err):
+                    self.no_gpu = True
+                    self.used_cpu_fallback = True
+                    self._start_once(
+                        cancel_event=cancel_event,
+                        timeout_sec=timeout_sec,
+                        use_audio_ctx=use_audio_ctx,
+                        force_cpu=True,
+                    )
+                    return
+                tail = err.splitlines()[-1] if err else f"Exitcode {self._proc.returncode}"
                 raise RuntimeError(f"whisper-server konnte nicht gestartet werden: {tail}")
             try:
                 with socket.create_connection(("127.0.0.1", self.port), timeout=0.35):
@@ -1221,12 +1975,20 @@ class _WhisperLocalServer:
         self.stop()
         raise RuntimeError("Zeitüberschreitung beim Laden des Whisper-Modells in whisper-server.")
 
-    def transcribe_wav_bytes(self, wav_bytes: bytes, *, prompt: str = "", language: str = "") -> str:
+    def transcribe_wav_bytes(
+        self,
+        wav_bytes: bytes,
+        *,
+        prompt: str = "",
+        language: str = "",
+        timeout_sec: float = 45.0,
+    ) -> str:
         if not self.is_running or self.port <= 0:
             raise RuntimeError("whisper-server läuft nicht.")
         fields: dict[str, str] = {
             "response_format": "json",
             "temperature": "0.0",
+            "temperature_inc": "0.4",
         }
         if language:
             fields["language"] = language
@@ -1237,7 +1999,7 @@ class _WhisperLocalServer:
             [("file", "satz.wav", wav_bytes, "audio/wav")],
         )
         # Direktes http.client auf 127.0.0.1 (umgeht garantiert eventuelle Windows-System-Proxys)
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=45)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=max(15.0, float(timeout_sec)))
         try:
             conn.request(
                 "POST",
@@ -1298,6 +2060,7 @@ class LiveDiktatWorker(QThread):
         unclear_mode: str = "highlight",
         base_prompt: str = "",
         threads: int = 0,
+        no_gpu: bool = False,
         parent=None,
     ):
         super().__init__(parent)
@@ -1307,7 +2070,8 @@ class LiveDiktatWorker(QThread):
         self.language = language or "de"
         self.unclear_mode = unclear_mode
         self.base_prompt = base_prompt.strip()
-        self.threads = int(threads) if int(threads) > 0 else max(1, min(8, os.cpu_count() or 4))
+        self.threads = int(threads) if int(threads) > 0 else default_whisper_threads()
+        self.no_gpu = bool(no_gpu)
 
         self._queue: queue.Queue[tuple[bytes, bool] | None] = queue.Queue()
         self.cancel_event = threading.Event()
@@ -1358,6 +2122,8 @@ class LiveDiktatWorker(QThread):
                 "-of",
                 str(out_base),
             ]
+            if self.no_gpu:
+                cmd.append("-ng")
             if prompt:
                 cmd.extend(["--prompt", prompt])
             proc = subprocess.run(
@@ -1367,6 +2133,7 @@ class LiveDiktatWorker(QThread):
                 encoding="utf-8",
                 errors="replace",
                 cwd=str(self.whisper_cli.parent),
+                env=_whisper_subprocess_env(),
                 creationflags=_SUBPROCESS_FLAGS,
             )
             txt_file = out_base.with_suffix(".txt")
@@ -1383,9 +2150,16 @@ class LiveDiktatWorker(QThread):
                     model_path=self.model_path,
                     language=self.language,
                     threads=self.threads,
+                    beam_size=1,
+                    best_of=1,
+                    audio_ctx=512,
+                    no_gpu=self.no_gpu,
                 )
                 self._server.start(cancel_event=self.cancel_event)
-                self.server_ready.emit(f"Live-Diktat bereit ({self.model_path.name}) — einfach drauflossprechen!")
+                fb_note = " [CPU-Fallback]" if self._server.used_cpu_fallback else ""
+                self.server_ready.emit(
+                    f"Live-Diktat bereit ({self.model_path.name}{fb_note}) — einfach drauflossprechen!"
+                )
             else:
                 self.server_ready.emit("Live-Diktat bereit (CLI-Modus — für noch schnelleres Live-Diktat whisper-server nutzen).")
 
@@ -1411,10 +2185,13 @@ class LiveDiktatWorker(QThread):
 
                 cleaned = clean_whisper_text(raw_txt, unclear_mode=self.unclear_mode)
                 if cleaned:
-                    # Nur echten Fließtext (ohne Marker) als Kontext für den Folgesatz merken
+                    # Nur ruhige, schleifenfreie Live-Sätze als kurzen Kontext merken (verhindert Aufschaukeln bei base-q5_1)
+                    had_loop = collapse_whisper_repetitions(raw_txt) != raw_txt
                     plain_ctx = re.sub(r"\{[=%][^}]*[=%]\}", "", cleaned).strip()
-                    if plain_ctx:
-                        self._recent_context = (self._recent_context + " " + plain_ctx).strip()[-220:]
+                    if plain_ctx and not had_loop and len(plain_ctx) <= 180:
+                        self._recent_context = (self._recent_context + " " + plain_ctx).strip()[-140:]
+                    elif had_loop:
+                        self._recent_context = ""
                     self.sentence_ready.emit(cleaned, is_long_pause)
                 self.status_changed.emit("🎙 Höre zu…")
         except WhisperDownloadCancelled:
@@ -1464,9 +2241,11 @@ class _MicRecorder(QObject):
         self.skip_silence: bool = True
         self.auto_stop_seconds: int = 0
         self.silence_threshold: float = 0.010  # dynamisch adaptierte Basis-Schwelle
-        self.live_pause_sec: float = 0.75
-        self.live_max_utt_sec: float = 8.0
+        self.live_pause_sec: float = 0.50
+        self.live_max_utt_sec: float = 7.5
+        self.live_hard_max_utt_sec: float = 9.5  # inkl. Vorlauf sicher unterhalb von -ac 512 (~10,24 s)
         self.long_pause_sec: float = 2.6
+        self.audio_filter: str = "soft"
 
         self._pre_roll: collections.deque[bytes] = collections.deque(maxlen=6)  # ~0,3 s Vorlauf
         self._hangover_sec: float = 0.8
@@ -1500,6 +2279,7 @@ class _MicRecorder(QObject):
         skip_silence: bool = True,
         auto_stop_seconds: int = 0,
         live_mode: bool = False,
+        audio_filter: str = "soft",
     ) -> bool:
         if self.is_recording:
             return False
@@ -1509,6 +2289,7 @@ class _MicRecorder(QObject):
 
         self.cleanup_temp()
         self.live_mode = bool(live_mode)
+        self.audio_filter = (audio_filter or "off").strip().lower()
         self._temp_dir = tempfile.TemporaryDirectory(prefix="sm_mic_")
         self._wav_path = Path(self._temp_dir.name) / (
             "session_full.wav" if self.live_mode else "diktat_aufnahme.wav"
@@ -1568,20 +2349,23 @@ class _MicRecorder(QObject):
         self.is_paused = not self.is_paused
         if self.is_paused:
             if self.live_mode:
-                self._flush_live_utterance()
+                self._flush_live_utterance(force=True)
             self.levelChanged.emit(0.0)
         return self.is_paused
 
-    def _flush_live_utterance(self) -> None:
-        if self._utt_buf and self._utt_speech_sec >= 0.35:
+    def _flush_live_utterance(self, *, force: bool = False) -> None:
+        min_speech = 0.12 if force else 0.35
+        if self._utt_buf and self._utt_speech_sec >= min_speech:
             raw_pcm = bytes(self._utt_buf)
-            # Für den optionalen Quality-Pass nach Stopp verlustfrei in die Session-WAV mitschreiben
-            if self._wav is not None:
+            live_pcm = raw_pcm
+            if has_audio_core_speech() and self.audio_filter in ("soft", "strong"):
                 try:
-                    self._wav.writeframes(raw_pcm)
+                    live_pcm = _audio_core.clean_pcm16(  # type: ignore[union-attr]
+                        raw_pcm, self.audio_filter, 16000
+                    )
                 except Exception:
-                    pass
-            wav_bytes = _pcm16_to_wav_bytes(raw_pcm, framerate=16000)
+                    live_pcm = raw_pcm
+            wav_bytes = _pcm16_to_wav_bytes(live_pcm, framerate=16000)
             long_p = self._pending_long_pause and self._emitted_first_utt
             self._emitted_first_utt = True
             self._pending_long_pause = False
@@ -1597,12 +2381,14 @@ class _MicRecorder(QObject):
             self._utt_silent_tail = 0.0
 
     def _effective_threshold(self, rms: float) -> float:
-        """Passt die Sprachschwelle sanft an leise Laptops wie auch rauschende Headsets an."""
-        # Grundrauschen nur nachführen, wenn kein starkes Sprachsignal anliegt
-        if rms < max(0.03, self._noise_floor * 2.5):
-            alpha = 0.12 if rms < self._noise_floor else 0.03
-            self._noise_floor = max(0.001, min(0.025, (1.0 - alpha) * self._noise_floor + alpha * rms))
-        return max(0.006, min(0.045, self._noise_floor * 2.2 + 0.003))
+        """Passt die Sprachschwelle sanft an ruhige Laptops wie rauschende Headsets an, ohne bei leiser Sprache wegzulaufen."""
+        # Grundrauschen nur in echter Stille (nicht während aktiver Sprache) und streng gedeckelt nachführen
+        if not self._utt_buf and rms < 0.015:
+            alpha = 0.12 if rms < self._noise_floor else 0.02
+            self._noise_floor = max(0.001, min(0.010, (1.0 - alpha) * self._noise_floor + alpha * rms))
+        elif rms < self._noise_floor:
+            self._noise_floor = max(0.001, 0.88 * self._noise_floor + 0.12 * rms)
+        return max(0.005, min(0.022, self._noise_floor * 2.0 + 0.0025))
 
     def _process_live_pcm(self, data: bytes, rms: float, chunk_dur: float) -> bool:
         """Segmentiert laufendes Audio im Live-Modus an kurzen Sprechpausen (~0,75 s)."""
@@ -1623,7 +2409,7 @@ class _MicRecorder(QObject):
             self._utt_speech_sec += chunk_dur
             self._utt_total_sec += chunk_dur
             self._written_bytes += len(data)
-            if self._utt_total_sec >= (self.live_max_utt_sec + 2.0):
+            if self._utt_total_sec >= min(self.live_hard_max_utt_sec, self.live_max_utt_sec + 2.0):
                 self._flush_live_utterance()
             return True
 
@@ -1656,6 +2442,13 @@ class _MicRecorder(QObject):
         chunk_dur = len(data) / (16000.0 * 2.0)
 
         if self.live_mode:
+            # Komplette Live-Aufnahme lückenlos & roh in session_full.wav mitschreiben,
+            # damit im Quality-Pass garantiert keine Silbe verloren geht!
+            if self._wav is not None:
+                try:
+                    self._wav.writeframes(data)
+                except Exception:
+                    pass
             writing = self._process_live_pcm(data, rms, chunk_dur)
             rec_sec = self._written_bytes / (16000.0 * 2.0)
             self.timeChanged.emit(rec_sec, writing)
@@ -1712,7 +2505,7 @@ class _MicRecorder(QObject):
         was_rec = self.is_recording
         was_live = self.live_mode
         if was_rec and was_live:
-            self._flush_live_utterance()
+            self._flush_live_utterance(force=True)
         self.is_recording = False
         self.is_paused = False
         self.live_mode = False
@@ -1735,7 +2528,9 @@ class _MicRecorder(QObject):
                 pass
             self._wav = None
         self.levelChanged.emit(0.0)
-        if was_rec and self._wav_path is not None and self._wav_path.is_file() and self._written_bytes > 0:
+        if was_rec and self._wav_path is not None and self._wav_path.is_file() and (
+            self._written_bytes > 0 or self._wav_path.stat().st_size > 1600
+        ):
             return self._wav_path
         return None
 
@@ -1751,6 +2546,261 @@ class _MicRecorder(QObject):
 
 
 # -----------------------------------------------------------------------------
+# 7a. Waveform-Fortschritts- & Live-Pegel-Widget (reines QPainter, 0 Abhängigkeiten)
+# -----------------------------------------------------------------------------
+class _WaveformProgressWidget(QWidget):
+    """Zeigt wahlweise eine rollende Live-Wellenform oder eine Audio-Waveform als Fortschrittsbalken."""
+
+    def __init__(self, *, dark_theme: bool = False, height: int = 36, parent=None):
+        super().__init__(parent)
+        self._dark = bool(dark_theme)
+        self._mode: str = "idle"  # "idle" | "live" | "progress"
+        self._min: int = 0
+        self._max: int = 100
+        self._val: int = 0
+        self._format: str = ""
+
+        # Live-Historie: (level 0..1, is_speech)
+        self._live_bars: collections.deque[tuple[float, bool]] = collections.deque(maxlen=96)
+        # Fortschritts-Wellenform + Chunk-Grenzen
+        self._peaks: list[float] = []
+        self._boundaries: list[float] = []
+        self._pulse_phase: float = 0.0
+
+        self._anim_timer = QTimer(self)
+        self._anim_timer.setInterval(55)
+        self._anim_timer.timeout.connect(self._on_anim_tick)
+
+        self.setMinimumHeight(height)
+        self.setMaximumHeight(height + 8)
+
+    # --- QProgressBar-kompatible Schnittstelle ---
+    def setRange(self, minimum: int, maximum: int) -> None:
+        self._min = int(minimum)
+        self._max = int(maximum)
+        if self._max == 0 and self._min == 0:
+            self._mode = "progress"
+            self._ensure_anim(True)
+        elif self._mode == "progress":
+            self._ensure_anim(self._val < self._max)
+        self.update()
+
+    def setValue(self, value: int) -> None:
+        self._val = int(value)
+        if self._max > self._min and self._val >= self._max:
+            self._ensure_anim(False)
+        elif self._mode == "progress" and self._max > self._min and self._val > self._min:
+            self._ensure_anim(True)
+        self.update()
+
+    def value(self) -> int:
+        return self._val
+
+    def maximum(self) -> int:
+        return self._max
+
+    def setFormat(self, fmt: str) -> None:
+        self._format = str(fmt or "")
+        self.update()
+
+    # --- Spezifische Waveform-Methoden ---
+    def start_live(self) -> None:
+        self._mode = "live"
+        self._live_bars.clear()
+        self._format = ""
+        self._ensure_anim(False)
+        self.update()
+
+    def push_live_level(self, level: float, *, is_speech: bool = False) -> None:
+        if self._mode != "live":
+            self._mode = "live"
+        lv = max(0.0, min(1.0, float(level)))
+        self._live_bars.append((lv, bool(is_speech)))
+        self.update()
+
+    def set_waveform(self, peaks: list[float], boundaries: list[float] | None = None) -> None:
+        self._peaks = [max(0.06, min(1.0, float(p))) for p in (peaks or [])]
+        self._boundaries = [max(0.0, min(1.0, float(b))) for b in (boundaries or [])]
+        self._mode = "progress"
+        self._ensure_anim(self._max == 0 or self._val < self._max)
+        self.update()
+
+    def set_idle(self, label: str = "") -> None:
+        self._mode = "idle"
+        self._val = 0
+        self._max = 100
+        self._format = label
+        self._ensure_anim(False)
+        self.update()
+
+    def _ensure_anim(self, running: bool) -> None:
+        if running and self.isVisible():
+            if not self._anim_timer.isActive():
+                self._anim_timer.start()
+        else:
+            if self._anim_timer.isActive():
+                self._anim_timer.stop()
+
+    def _on_anim_tick(self) -> None:
+        self._pulse_phase = (self._pulse_phase + 0.045) % 1.0
+        self.update()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._mode == "progress" and (self._max == 0 or self._val < self._max):
+            self._ensure_anim(True)
+
+    def hideEvent(self, event) -> None:
+        self._ensure_anim(False)
+        super().hideEvent(event)
+
+    def _display_text(self) -> str:
+        if self._mode == "live":
+            return ""
+        if self._format:
+            if "%p" in self._format and self._max > self._min:
+                pct = int(round(100.0 * max(0, self._val - self._min) / float(self._max - self._min)))
+                return self._format.replace("%p", str(min(100, pct)))
+            return self._format
+        if self._mode == "progress":
+            if self._max == 0 and self._min == 0:
+                return "Verarbeite Audio…"
+            if self._max > self._min:
+                pct = int(round(100.0 * max(0, self._val - self._min) / float(self._max - self._min)))
+                if pct >= 100:
+                    return "✓ 100 %"
+                if self._max <= 60:
+                    return f"{self._val} / {self._max} ({pct} %)"
+                return f"{pct} %"
+        return ""
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
+        radius = 8.0
+
+        bg = QColor(255, 255, 255, 22) if self._dark else QColor(242, 244, 248)
+        border = QColor(255, 255, 255, 55) if self._dark else QColor(208, 214, 224)
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        p.fillPath(path, bg)
+        p.setPen(QPen(border, 1.0))
+        p.drawPath(path)
+
+        inner = rect.adjusted(8.0, 5.0, -8.0, -5.0)
+        mid_y = inner.center().y()
+        half_h = max(3.0, inner.height() * 0.46)
+
+        mid_col = QColor(255, 255, 255, 34) if self._dark else QColor(180, 188, 200, 110)
+        p.setPen(QPen(mid_col, 1.0))
+        p.drawLine(inner.left(), mid_y, inner.right(), mid_y)
+
+        if self._mode == "live":
+            n_slots = self._live_bars.maxlen or 96
+            step = inner.width() / float(n_slots)
+            bar_w = max(1.6, step * 0.62)
+            offset = n_slots - len(self._live_bars)
+            p.setPen(Qt.PenStyle.NoPen)
+            for idx, (lv, is_sp) in enumerate(self._live_bars):
+                x = inner.left() + (offset + idx) * step
+                amp = max(0.08, min(1.0, lv ** 0.78))
+                bh = max(2.5, amp * half_h * 2.0)
+                if lv >= 0.88:
+                    col = QColor("#F87171")
+                elif is_sp or lv >= 0.14:
+                    col = QColor("#34D399") if self._dark else QColor("#10B981")
+                elif lv >= 0.04:
+                    col = QColor("#FBBF24")
+                else:
+                    col = QColor(156, 163, 175, 130)
+                p.setBrush(col)
+                p.drawRoundedRect(QRectF(x, mid_y - bh * 0.5, bar_w, bh), bar_w * 0.5, bar_w * 0.5)
+
+        elif self._mode == "progress":
+            peaks = self._peaks
+            if not peaks:
+                peaks = [
+                    0.18 + 0.24 * abs(math.sin(i * 0.35 + self._pulse_phase * 6.28))
+                    for i in range(72)
+                ]
+            n = len(peaks)
+            step = inner.width() / float(max(1, n))
+            bar_w = max(1.6, step * 0.64)
+            indeterminate = (self._max == 0 and self._min == 0)
+            frac = 0.0
+            active_end = 0.0
+            if not indeterminate and self._max > self._min:
+                frac = max(0.0, min(1.0, (self._val - self._min) / float(self._max - self._min)))
+                chunk_span = 1.0 / float(max(1, self._max - self._min))
+                active_end = min(1.0, frac + chunk_span)
+
+            col_done = QColor("#38BDF8") if self._dark else QColor("#2563EB")
+            col_active = QColor("#7DD3FC") if self._dark else QColor("#60A5FA")
+            col_todo = QColor(255, 255, 255, 62) if self._dark else QColor(165, 176, 194, 150)
+
+            p.setPen(Qt.PenStyle.NoPen)
+            for idx, amp in enumerate(peaks):
+                pos_f = (idx + 0.5) / float(n)
+                x = inner.left() + idx * step
+                bh = max(3.0, amp * half_h * 2.0)
+
+                if indeterminate:
+                    dist = abs(pos_f - self._pulse_phase)
+                    dist = min(dist, 1.0 - dist)
+                    glow = max(0.0, 1.0 - dist * 5.2)
+                    if glow > 0.01:
+                        c = QColor(col_done)
+                        c.setAlpha(int(110 + 145 * glow))
+                        p.setBrush(c)
+                    else:
+                        p.setBrush(col_todo)
+                else:
+                    if pos_f <= frac:
+                        p.setBrush(col_done)
+                    elif pos_f <= active_end and frac < 1.0:
+                        pulse = 0.5 + 0.5 * math.sin(self._pulse_phase * 2.0 * math.pi)
+                        c = QColor(col_active)
+                        c.setAlpha(int(120 + 125 * pulse))
+                        p.setBrush(c)
+                    else:
+                        p.setBrush(col_todo)
+
+                p.drawRoundedRect(QRectF(x, mid_y - bh * 0.5, bar_w, bh), bar_w * 0.5, bar_w * 0.5)
+
+            if self._boundaries:
+                b_col = QColor(255, 255, 255, 90) if self._dark else QColor(100, 116, 139, 110)
+                p.setPen(QPen(b_col, 1.0, Qt.PenStyle.DashLine))
+                for bf in self._boundaries:
+                    bx = inner.left() + bf * inner.width()
+                    p.drawLine(bx, inner.top(), bx, inner.bottom())
+
+        txt = self._display_text()
+        if txt:
+            font = QFont(self.font())
+            font.setPointSize(9 if not self._dark else 10)
+            font.setBold(True)
+            p.setFont(font)
+            fm = p.fontMetrics()
+            tw = fm.horizontalAdvance(txt) + 16
+            th = fm.height() + 4
+            pill = QRectF(
+                rect.center().x() - tw * 0.5,
+                rect.center().y() - th * 0.5,
+                tw,
+                th,
+            )
+            pill_bg = QColor(15, 23, 42, 195) if self._dark else QColor(255, 255, 255, 215)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(pill_bg)
+            p.drawRoundedRect(pill, th * 0.5, th * 0.5)
+            p.setPen(QColor("#F8FAFC") if self._dark else QColor("#1E293B"))
+            p.drawText(pill, Qt.AlignmentFlag.AlignCenter, txt)
+
+        p.end()
+
+
+# -----------------------------------------------------------------------------
 # 7b. Barrierearmes, halbtransparentes Live-Untertitel-Overlay
 # -----------------------------------------------------------------------------
 class _LiveCaptionOverlay(QWidget):
@@ -1758,6 +2808,7 @@ class _LiveCaptionOverlay(QWidget):
 
     pauseRequested = Signal()
     stopRequested = Signal()
+    continueRequested = Signal()
     insertRequested = Signal()
     openDialogRequested = Signal()
     closeOverlayRequested = Signal()
@@ -1774,6 +2825,7 @@ class _LiveCaptionOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self._font_pt = max(16, min(52, int(font_pt)))
+        self._committed_text: str = ""
         self._history: list[str] = []
         self._drag_offset: QPoint | None = None
         self._direct_cursor: bool = False
@@ -1826,6 +2878,18 @@ class _LiveCaptionOverlay(QWidget):
         )
         self.btn_stop.clicked.connect(self.stopRequested.emit)
 
+        self.btn_continue = QPushButton("🎙 Weiterdiktieren")
+        self.btn_continue.setToolTip(
+            "Startet eine neue Live-Runde und behält den bisherigen fertigen Text oben ausgegraut sichtbar."
+        )
+        self.btn_continue.setStyleSheet(
+            "QPushButton { background: rgba(16,160,110,215); color: #FFFFFF; border: 1px solid rgba(167,243,208,160); "
+            "border-radius: 6px; padding: 5px 12px; font-size: 13px; font-weight: 700; }"
+            "QPushButton:hover { background: rgba(22,188,130,245); }"
+        )
+        self.btn_continue.clicked.connect(self.continueRequested.emit)
+        self.btn_continue.setVisible(False)
+
         btn_smaller = QPushButton("A−")
         btn_smaller.setToolTip("Schrift im Overlay verkleinern")
         btn_smaller.setStyleSheet(btn_css)
@@ -1850,6 +2914,7 @@ class _LiveCaptionOverlay(QWidget):
         head.addWidget(self.chk_direct)
         head.addWidget(self.btn_pause)
         head.addWidget(self.btn_stop)
+        head.addWidget(self.btn_continue)
         head.addWidget(btn_smaller)
         head.addWidget(btn_larger)
         head.addWidget(self.btn_expand)
@@ -1913,16 +2978,10 @@ class _LiveCaptionOverlay(QWidget):
         )
         outer.addWidget(self.quality_info_lbl)
 
-        self.quality_bar = QProgressBar()
+        self.quality_bar = _WaveformProgressWidget(dark_theme=True, height=44, parent=self)
         self.quality_bar.setRange(0, 100)
         self.quality_bar.setValue(0)
-        self.quality_bar.setFixedHeight(20)
         self.quality_bar.setVisible(False)
-        self.quality_bar.setStyleSheet(
-            "QProgressBar { background: rgba(255,255,255,30); color: #FFFFFF; border-radius: 7px; "
-            "text-align: center; font-size: 12px; font-weight: 700; }"
-            "QProgressBar::chunk { background: #38BDF8; border-radius: 7px; }"
-        )
         outer.addWidget(self.quality_bar)
 
         # 4. Untere Hinweis- & Übergabe-Leiste (damit beim Schließen nichts verloren geht!)
@@ -2069,14 +3128,26 @@ class _LiveCaptionOverlay(QWidget):
     def set_live_controls_active(self, active: bool) -> None:
         self.btn_pause.setEnabled(active)
         self.btn_stop.setEnabled(active)
-        if not active:
+        self.btn_stop.setVisible(active)
+        if active:
+            self.btn_continue.setVisible(False)
+        else:
             self.set_level(0.0)
+
+    def set_continue_available(self, available: bool) -> None:
+        self.btn_continue.setVisible(bool(available))
+        if available:
+            self.btn_stop.setVisible(False)
+
+    def set_quality_waveform(self, peaks: list[float], boundaries: list[float] | None = None) -> None:
+        self.quality_bar.set_waveform(peaks, boundaries)
 
     def set_quality_progress(self, visible: bool, current: int = 0, total: int = 0, label: str = "") -> None:
         self.quality_info_lbl.setVisible(visible)
         self.quality_bar.setVisible(visible)
         if not visible:
             self.quality_info_lbl.setText("")
+            self.quality_bar.set_idle()
             return
         info_txt = label or "Die Aufnahme wird im Qualitätsdurchlauf bearbeitet — bitte kurz warten, das kann etwas dauern…"
         self.quality_info_lbl.setText(f"✨ {info_txt}")
@@ -2089,7 +3160,7 @@ class _LiveCaptionOverlay(QWidget):
             self.quality_bar.setFormat("Die Aufnahme wird bearbeitet…")
 
     def set_ready_for_insert(self, ready: bool) -> None:
-        self.btn_insert_now.setVisible(ready and bool(self._history))
+        self.btn_insert_now.setVisible(ready and (bool(self._history) or bool(self._committed_text)))
 
     def set_direct_cursor_mode(self, enabled: bool) -> None:
         self._direct_cursor = bool(enabled)
@@ -2100,8 +3171,10 @@ class _LiveCaptionOverlay(QWidget):
         self.hint_lbl.setText(f"{mode_txt} · Ziehen zum Verschieben · Ecke rechts unten zum Vergrößern ({self._font_pt} pt)")
 
     def clear_captions(self, *, quality_pass_enabled: bool = True, live_model: str = "", quality_model: str = "") -> None:
+        self._committed_text = ""
         self._history.clear()
         self.btn_insert_now.setVisible(False)
+        self.btn_continue.setVisible(False)
         self.quality_info_lbl.setVisible(False)
         self.quality_bar.setVisible(False)
         if quality_pass_enabled:
@@ -2125,8 +3198,20 @@ class _LiveCaptionOverlay(QWidget):
             f"{qp_note}</div>"
         )
 
-    def set_full_text(self, text: str) -> None:
-        """Zeigt nach dem Quality-Pass die verfeinerte Gesamt-Fassung groß & kontrastreich an."""
+    def begin_continue_round(self, committed_text: str) -> None:
+        """Übernimmt den fertigen Text ausgegraut nach oben und bereitet eine neue Live-Runde vor."""
+        self._committed_text = (committed_text or "").strip()
+        self._history.clear()
+        self.btn_insert_now.setVisible(False)
+        self.btn_continue.setVisible(False)
+        self.quality_info_lbl.setVisible(False)
+        self.quality_bar.setVisible(False)
+        self._render_history()
+
+    def set_full_text(self, text: str, *, committed_text: str | None = None) -> None:
+        """Zeigt nach dem Quality-Pass die verfeinerte Fassung groß & kontrastreich an."""
+        if committed_text is not None:
+            self._committed_text = committed_text.strip()
         clean = (text or "").strip()
         self._history = [clean] if clean else []
         self._render_history()
@@ -2139,23 +3224,41 @@ class _LiveCaptionOverlay(QWidget):
         self._render_history()
 
     def _render_history(self) -> None:
-        if not self._history:
+        if not self._history and not self._committed_text:
             return
-        prev = self._history[:-1]
-        latest = self._history[-1]
         small_pt = max(15, int(self._font_pt * 0.76))
+        committed_pt = max(14, int(self._font_pt * 0.68))
         parts: list[str] = []
-        if prev:
-            prev_html = html_lib.escape(" ".join(prev)).replace("\n", "<br>")
+
+        if self._committed_text:
+            comm_html = html_lib.escape(self._committed_text).replace("\n", "<br>")
             parts.append(
-                f"<div style='color:#B4BAC6; font-size:{small_pt}pt; line-height:1.32; margin-bottom:8px;'>"
-                f"{prev_html}</div>"
+                f"<div style='color:#7E8796; font-size:{committed_pt}pt; line-height:1.30; "
+                f"padding-bottom:8px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,40);'>"
+                f"<span style='font-size:11pt; color:#6EE7B7; font-weight:700;'>✓ Bisher gesichert</span><br>"
+                f"{comm_html}</div>"
             )
-        latest_html = html_lib.escape(latest).replace("\n", "<br>")
-        parts.append(
-            f"<div style='color:#FFFFFF; font-size:{self._font_pt}pt; font-weight:600; line-height:1.35;'>"
-            f"{latest_html}</div>"
-        )
+
+        if self._history:
+            prev = self._history[:-1]
+            latest = self._history[-1]
+            if prev:
+                prev_html = html_lib.escape(" ".join(prev)).replace("\n", "<br>")
+                parts.append(
+                    f"<div style='color:#B4BAC6; font-size:{small_pt}pt; line-height:1.32; margin-bottom:8px;'>"
+                    f"{prev_html}</div>"
+                )
+            latest_html = html_lib.escape(latest).replace("\n", "<br>")
+            parts.append(
+                f"<div style='color:#FFFFFF; font-size:{self._font_pt}pt; font-weight:600; line-height:1.35;'>"
+                f"{latest_html}</div>"
+            )
+        else:
+            parts.append(
+                f"<div style='color:#CBD5E1; font-size:{small_pt}pt; font-style:italic; line-height:1.35;'>"
+                "🎙 Sprich einfach weiter — neue Sätze erscheinen hier…</div>"
+            )
+
         self.caption_view.setHtml("".join(parts))
         sb = self.caption_view.verticalScrollBar()
         if sb is not None:
@@ -2182,6 +3285,8 @@ class _WhisperSetupDialog(QDialog):
         self._url_edits: dict[str, QLineEdit] = {}
         self._status_labels: dict[str, QLabel] = {}
         self._dl_buttons: dict[str, QPushButton] = {}
+        self._del_buttons: dict[str, QPushButton] = {}
+        self._system_gpus: list[tuple[str, int]] = detect_system_gpus()
         self.last_installed_model: str = ""
 
         self.setWindowTitle("whisper.cpp & MIT-Modelle einrichten")
@@ -2200,13 +3305,23 @@ class _WhisperSetupDialog(QDialog):
         root = QVBoxLayout(self)
         root.setSpacing(8)
 
+        intro_row = QHBoxLayout()
         intro = QLabel(
             "<b>100 % lokal &amp; MIT-lizenziert (privat und kommerziell frei nutzbar):</b><br>"
             f"Alle Dateien werden ausschließlich in deinem Benutzer-/Portable-Ordner gespeichert:<br>"
             f"<code>{self.data_dir}</code>"
         )
         intro.setWordWrap(True)
-        root.addWidget(intro)
+        btn_open_dir = QPushButton("📂 Ordner öffnen")
+        btn_open_dir.setToolTip("Öffnet den Speicherordner (bin/ und models/) im Datei-Explorer.")
+        btn_open_dir.clicked.connect(self._open_data_dir)
+        intro_row.addWidget(intro, 1)
+        intro_row.addWidget(btn_open_dir, 0, Qt.AlignmentFlag.AlignTop)
+        root.addLayout(intro_row)
+
+        self.storage_lbl = QLabel("")
+        self.storage_lbl.setStyleSheet("font-size: 11px; color: #444;")
+        root.addWidget(self.storage_lbl)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -2218,6 +3333,41 @@ class _WhisperSetupDialog(QDialog):
         grp_eng = QGroupBox("1. Programm: whisper.cpp (MIT)")
         eng_lay = QVBoxLayout(grp_eng)
         eng_lay.addWidget(self._build_item_widget(WHISPER_ENGINE_ITEM))
+
+        var_row = QHBoxLayout()
+        var_row.addWidget(QLabel("Download-Variante:"))
+        self.engine_variant_combo = QComboBox()
+        cur_eng_url = self._url_edits[WHISPER_ENGINE_ITEM.id].text().strip()
+        rec_key, rec_text = recommend_whisper_variant(self._system_gpus)
+        sel_v = 0
+        for idx_v, (v_lbl, v_key, v_url) in enumerate(WHISPER_ENGINE_VARIANTS):
+            tag = " ★ Empfohlen" if v_key == rec_key else ""
+            self.engine_variant_combo.addItem(f"{v_lbl}{tag}", userData=(v_key, v_url))
+            if v_url == cur_eng_url:
+                sel_v = idx_v
+        self.engine_variant_combo.setCurrentIndex(sel_v)
+        self.engine_variant_combo.currentIndexChanged.connect(self._on_engine_variant_changed)
+        var_row.addWidget(self.engine_variant_combo, 1)
+        eng_lay.addLayout(var_row)
+
+        self.gpu_hint_lbl = QLabel(rec_text)
+        self.gpu_hint_lbl.setWordWrap(True)
+        self.gpu_hint_lbl.setStyleSheet("font-size: 11px; color: #2b4c7e;")
+        eng_lay.addWidget(self.gpu_hint_lbl)
+
+        self.gpu_warn_lbl = QLabel("")
+        self.gpu_warn_lbl.setWordWrap(True)
+        self.gpu_warn_lbl.setStyleSheet(
+            "font-size: 11px; color: #9a3412; background: #fff7ed; border: 1px solid #fdba74; "
+            "border-radius: 4px; padding: 4px 6px;"
+        )
+        self.gpu_warn_lbl.setVisible(False)
+        eng_lay.addWidget(self.gpu_warn_lbl)
+
+        self.backend_info_lbl = QLabel("")
+        self.backend_info_lbl.setWordWrap(True)
+        self.backend_info_lbl.setStyleSheet("font-size: 11px; color: #444;")
+        eng_lay.addWidget(self.backend_info_lbl)
 
         man_eng = QHBoxLayout()
         man_eng.addWidget(QLabel("Eigener Pfad (optional):"))
@@ -2237,6 +3387,14 @@ class _WhisperSetupDialog(QDialog):
         for item in WHISPER_MODEL_ITEMS:
             mod_lay.addWidget(self._build_item_widget(item))
 
+        # Container für weitere/ältere lokale Modelle (z. B. altes ggml-base.bin oder importierte .bin)
+        self.extra_models_box = QWidget()
+        self.extra_models_lay = QVBoxLayout(self.extra_models_box)
+        self.extra_models_lay.setContentsMargins(0, 4, 0, 4)
+        self.extra_models_lay.setSpacing(4)
+        self.extra_models_box.setVisible(False)
+        mod_lay.addWidget(self.extra_models_box)
+
         imp_row = QHBoxLayout()
         btn_import_model = QPushButton("Lokale .bin-Modelldatei importieren…")
         btn_import_model.clicked.connect(self._import_local_model)
@@ -2248,8 +3406,8 @@ class _WhisperSetupDialog(QDialog):
         mod_lay.addLayout(imp_row)
         clay.addWidget(grp_mod)
 
-        # 3. Optionales FFmpeg
-        grp_ff = QGroupBox("3. Optional: FFmpeg (für MP3, M4A, Sprachfilter & Pausenschnitt)")
+        # 3. Audio-Engine (Rust audio_core & optionales FFmpeg)
+        grp_ff = QGroupBox("3. Audio-Engine (Rust audio_core & optionales FFmpeg)")
         ff_lay = QVBoxLayout(grp_ff)
         self.ffmpeg_status_lbl = QLabel("")
         self.ffmpeg_status_lbl.setWordWrap(True)
@@ -2306,14 +3464,21 @@ class _WhisperSetupDialog(QDialog):
         status_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         status_lbl.setMinimumWidth(115)
         btn = QPushButton("Herunterladen")
-        btn.setMinimumWidth(122)
+        btn.setMinimumWidth(116)
         btn.clicked.connect(lambda _chk=False, it=item: self._start_download(it))
+        btn_del = QPushButton("🗑")
+        btn_del.setFixedWidth(32)
+        btn_del.setToolTip(f"{item.title} lokal entfernen und Speicherplatz freigeben")
+        btn_del.clicked.connect(lambda _chk=False, it=item: self._delete_item(it))
+        btn_del.setEnabled(False)
         self._status_labels[item.id] = status_lbl
         self._dl_buttons[item.id] = btn
+        self._del_buttons[item.id] = btn_del
 
         top.addWidget(title_lbl, 1)
         top.addWidget(status_lbl, 0)
         top.addWidget(btn, 0)
+        top.addWidget(btn_del, 0)
         lay.addLayout(top)
 
         desc_lbl = QLabel(f"{item.description}  <i>({item.license_hint})</i>")
@@ -2329,36 +3494,113 @@ class _WhisperSetupDialog(QDialog):
 
     def _refresh_statuses(self) -> None:
         cli = find_whisper_cli(self.data_dir, self.cli_path_edit.text().strip())
+        bin_dir = get_bin_dir(self.data_dir)
+        bin_bytes = _dir_size_bytes(bin_dir)
         lbl_eng = self._status_labels[WHISPER_ENGINE_ITEM.id]
+        b_key, b_label = detect_whisper_backend(cli)
         if cli is not None:
-            lbl_eng.setText("<span style='color:#2a7d2e;'><b>✓ Installiert</b></span>")
+            size_note = f", {_format_size_mb_gb(bin_bytes)}" if bin_bytes > 0 else ""
+            lbl_eng.setText(f"<span style='color:#2a7d2e;'><b>✓ Installiert ({b_label}{size_note})</b></span>")
         else:
             lbl_eng.setText("<span style='color:#b35c00;'>Fehlt</span>")
+        self._del_buttons[WHISPER_ENGINE_ITEM.id].setEnabled(bin_bytes > 0)
+
+        self._update_variant_warning()
+
+        vk_sys = has_system_vulkan()
+        vk_note = (
+            "System-Vulkan (<code>vulkan-1.dll</code>): <span style='color:#2a7d2e;'><b>✓ vorhanden</b></span> "
+            "(eigene Vulkan-Builds mit <code>ggml-vulkan.dll</code> werden automatisch genutzt)."
+            if vk_sys
+            else "System-Vulkan: nicht erkannt."
+        )
+        self.backend_info_lbl.setText(
+            f"<b>Erkanntes Backend:</b> {b_label} · {vk_note}"
+        )
 
         mdir = get_models_dir(self.data_dir)
+        catalog_names = {item.filename.lower() for item in WHISPER_MODEL_ITEMS}
         for item in WHISPER_MODEL_ITEMS:
             p = mdir / item.filename
             lbl = self._status_labels[item.id]
-            if p.is_file() and p.stat().st_size > 1_000_000:
+            exists = p.is_file() and p.stat().st_size > 1_000_000
+            if exists:
                 mb = p.stat().st_size / (1024 * 1024)
                 lbl.setText(f"<span style='color:#2a7d2e;'><b>✓ Bereit ({mb:.0f} MB)</b></span>")
             else:
                 lbl.setText("<span style='color:#888;'>Nicht geladen</span>")
+            self._del_buttons[item.id].setEnabled(p.is_file())
+
+        # Weitere lokale/ältere Modelle in models/ anzeigen (mit eigenem Entfernen-Button)
+        while self.extra_models_lay.count():
+            child = self.extra_models_lay.takeAt(0)
+            w = child.widget()
+            if w is not None:
+                w.deleteLater()
+        extra_models = [p for p in list_installed_models(self.data_dir) if p.name.lower() not in catalog_names]
+        if extra_models:
+            hdr = QLabel("<b>Weitere lokale Modelle im Ordner:</b>")
+            hdr.setStyleSheet("font-size: 11px; color: #555;")
+            self.extra_models_lay.addWidget(hdr)
+            for ep in extra_models:
+                row_w = QWidget()
+                rl = QHBoxLayout(row_w)
+                rl.setContentsMargins(0, 0, 0, 0)
+                rl.setSpacing(8)
+                mb = ep.stat().st_size / (1024 * 1024)
+                rl.addWidget(QLabel(f"<code>{ep.name}</code> ({mb:.0f} MB)"), 1)
+                b_rm = QPushButton("🗑 Entfernen")
+                b_rm.clicked.connect(lambda _chk=False, path=ep: self._delete_model_file(path))
+                rl.addWidget(b_rm)
+                self.extra_models_lay.addWidget(row_w)
+            self.extra_models_box.setVisible(True)
+        else:
+            self.extra_models_box.setVisible(False)
+
+        # Gesamtspeicher-Anzeige aktualisieren
+        mod_bytes = _dir_size_bytes(mdir)
+        total_used = bin_bytes + mod_bytes
+        try:
+            free_bytes = shutil.disk_usage(self.data_dir).free
+            free_txt = _format_size_mb_gb(free_bytes)
+        except OSError:
+            free_txt = "unbekannt"
+        self.storage_lbl.setText(
+            f"<b>Speicherplatz:</b> Belegt {_format_size_mb_gb(total_used)} "
+            f"(Engine: {_format_size_mb_gb(bin_bytes)} · Modelle: {_format_size_mb_gb(mod_bytes)}) · "
+            f"<b>Frei auf Laufwerk:</b> {free_txt}"
+        )
 
         ff = find_ffmpeg(self.ffmpeg_path_edit.text().strip())
-        if ff is not None:
-            self.ffmpeg_status_lbl.setText(f"<span style='color:#2a7d2e;'><b>✓ Gefunden:</b></span> <code>{ff}</code>")
-        else:
-            self.ffmpeg_status_lbl.setText(
-                "<span style='color:#b35c00;'>Nicht gefunden</span> — "
-                "Reine 16-kHz-WAV-Dateien und Mikrofon-Aufnahmen laufen auch ohne FFmpeg. "
-                "Für MP3/M4A, Sprachfilter & Pausenschnitt installiere FFmpeg optional über "
-                "<code>Zusatzprogramme_installieren.cmd</code>."
+        ac_ok = has_audio_core_speech()
+        if ac_ok:
+            ac_line = (
+                "<span style='color:#2a7d2e;'><b>Audio-Engine: ✓ (Rust / audio_core)</b></span> — "
+                "WAV, MP3, FLAC, Ogg (Vorbis), Sprachfilter &amp; Pausenschnitt laufen direkt im RAM ohne FFmpeg."
             )
+        else:
+            ac_line = (
+                "<span style='color:#b35c00;'><b>Audio-Engine: FFmpeg (Fallback)</b></span> — "
+                "Rust-Modul <code>audio_core</code> nicht geladen."
+            )
+        if ff is not None:
+            ff_line = (
+                f"<br><span style='color:#2a7d2e;'><b>FFmpeg: ✓ Gefunden</b></span> "
+                f"(<code>{ff}</code> — für M4A/AAC, Opus/WhatsApp &amp; Video)."
+            )
+        else:
+            ff_line = (
+                "<br><span style='color:#666;'>FFmpeg: nicht gefunden (optional — nur für M4A/AAC, "
+                "Opus/WhatsApp oder Videodateien via <code>Zusatzprogramme_installieren.cmd</code> nötig).</span>"
+            )
+        self.ffmpeg_status_lbl.setText(ac_line + ff_line)
 
     def _set_dl_busy(self, busy: bool) -> None:
         for btn in self._dl_buttons.values():
             btn.setEnabled(not busy)
+        if busy:
+            for dbtn in self._del_buttons.values():
+                dbtn.setEnabled(False)
         self.dl_bar.setVisible(busy)
         self.btn_cancel_dl.setVisible(busy)
 
@@ -2445,6 +3687,77 @@ class _WhisperSetupDialog(QDialog):
         except OSError as exc:
             QMessageBox.critical(self, "Kopierfehler", str(exc))
 
+    def _open_data_dir(self) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.data_dir.resolve())))
+
+    def _update_variant_warning(self) -> None:
+        data = self.engine_variant_combo.currentData()
+        v_key = data[0] if isinstance(data, tuple) and len(data) >= 1 else "cpu"
+        warn = check_variant_compatibility(v_key, self._system_gpus)
+        self.gpu_warn_lbl.setText(warn)
+        self.gpu_warn_lbl.setVisible(bool(warn))
+
+    def _on_engine_variant_changed(self, _index: int) -> None:
+        data = self.engine_variant_combo.currentData()
+        url = data[1] if isinstance(data, tuple) and len(data) >= 2 else str(data or "")
+        url = url.strip()
+        if url and WHISPER_ENGINE_ITEM.id in self._url_edits:
+            self._url_edits[WHISPER_ENGINE_ITEM.id].setText(url)
+        self._update_variant_warning()
+
+    def _delete_item(self, item: WhisperDownloadItem) -> None:
+        if self._dl_worker is not None and self._dl_worker.isRunning():
+            return
+        if item.kind == "engine_zip":
+            bdir = get_bin_dir(self.data_dir)
+            size_txt = _format_size_mb_gb(_dir_size_bytes(bdir))
+            ans = QMessageBox.question(
+                self,
+                "whisper.cpp entfernen",
+                f"Alle installierten whisper.cpp-Programmdateien und DLLs in\n{bdir}\n({size_txt}) wirklich löschen?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+            removed = 0
+            for p in list(bdir.iterdir()):
+                if p.is_file():
+                    try:
+                        p.unlink()
+                        removed += 1
+                    except OSError:
+                        pass
+            self.dl_status_lbl.setText(f"whisper.cpp entfernt ({removed} Dateien gelöscht).")
+            self._refresh_statuses()
+        else:
+            p = get_models_dir(self.data_dir) / item.filename
+            self._delete_model_file(p)
+
+    def _delete_model_file(self, path: Path) -> None:
+        if self._dl_worker is not None and self._dl_worker.isRunning():
+            return
+        if not path.is_file():
+            self._refresh_statuses()
+            return
+        size_txt = _format_size_mb_gb(path.stat().st_size)
+        ans = QMessageBox.question(
+            self,
+            "Modell entfernen",
+            f"Sprachmodell „{path.name}“ ({size_txt}) wirklich löschen?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            path.unlink()
+            self.dl_status_lbl.setText(f"Modell entfernt: {path.name} ({size_txt} freigegeben).")
+        except OSError as exc:
+            QMessageBox.warning(self, "Löschen fehlgeschlagen", f"Datei konnte nicht gelöscht werden:\n{exc}")
+        self._refresh_statuses()
+
     def _reset_urls(self) -> None:
         self._custom_urls.clear()
         self._url_edits[WHISPER_ENGINE_ITEM.id].setText(WHISPER_ENGINE_ITEM.default_url)
@@ -2495,6 +3808,11 @@ class DiktatDialog(QDialog):
         self._quality_pass_chunks: list[str] = []
         self._live_model_used: str = ""
         self._live_inserted_directly: bool = False
+        self._live_direct_start: int | None = None
+        self._live_direct_text: str = ""
+        self._live_direct_prefix: str = ""
+        self._committed_live_text: str = ""
+        self._current_round_live_text: str = ""
         self._mic = _MicRecorder(self)
         self._mic.levelChanged.connect(self._on_mic_level)
         self._mic.timeChanged.connect(self._on_mic_time)
@@ -2650,9 +3968,21 @@ class DiktatDialog(QDialog):
         self.ts_check = QCheckBox("Zeitstempel")
         self.ts_check.setChecked(bool(self.config.get("include_timestamps", False)))
 
+        self.gpu_combo = QComboBox()
+        for lbl, key in GPU_MODE_OPTIONS:
+            self.gpu_combo.addItem(lbl, userData=key)
+        g_idx = self.gpu_combo.findData(str(self.config.get("gpu_mode", "auto")))
+        self.gpu_combo.setCurrentIndex(g_idx if g_idx >= 0 else 0)
+        self.gpu_combo.setToolTip(
+            "Auto nutzt GPU (Vulkan/CUDA), falls im whisper.cpp-Build vorhanden, mit automatischem CPU-Fallback (-ng)."
+        )
+        self.gpu_combo.currentIndexChanged.connect(lambda _i: self._refresh_environment())
+
         row_b.addWidget(self.filter_combo)
         row_b.addWidget(QLabel("  Unklar:"))
         row_b.addWidget(self.unclear_combo)
+        row_b.addWidget(QLabel("  Rechenart:"))
+        row_b.addWidget(self.gpu_combo)
         row_b.addSpacing(8)
         row_b.addWidget(self.para_chunk_check)
         row_b.addWidget(self.ts_check)
@@ -2678,9 +4008,10 @@ class DiktatDialog(QDialog):
         self.btn_stop.setEnabled(False)
         self.btn_stop.clicked.connect(self._cancel_transcription)
 
-        self.progress_bar = QProgressBar()
+        self.progress_bar = _WaveformProgressWidget(dark_theme=False, height=34, parent=self)
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
+        self.progress_bar.setToolTip("Live-Wellenform bei Aufnahme · Audio-Waveform & Fortschritt bei Transkription")
         self.status_lbl = QLabel("Bereit.")
         self.status_lbl.setStyleSheet("color: #555; font-size: 11px;")
 
@@ -2780,12 +4111,28 @@ class DiktatDialog(QDialog):
 
         self.btn_chapter.setEnabled(self.ctx.project is not None)
 
+        b_key, b_label = detect_whisper_backend(cli)
+        force_cpu = str(self.gpu_combo.currentData() or self.config.get("gpu_mode", "auto")) == "cpu"
+        if cli is None:
+            whisper_status = "whisper.cpp: fehlt"
+        elif force_cpu and b_key in ("vulkan", "cuda"):
+            whisper_status = f"whisper.cpp: ✓ (Nur CPU / {b_label} aus)"
+        else:
+            whisper_status = f"whisper.cpp: ✓ ({b_label})"
+
+        audio_engine_txt = (
+            "Audio-Engine: ✓ (Rust / audio_core)"
+            if has_audio_core_speech()
+            else ("Audio-Engine: FFmpeg (Fallback)" if ff else "Audio-Engine: Basis-WAV (FFmpeg optional)")
+        )
         parts = [
-            f"whisper.cpp: {'✓' if cli else 'fehlt'}",
+            whisper_status,
             f"Live-Server: {'✓' if srv else 'Fallback'}",
+            audio_engine_txt,
             f"Modelle: {len(models)}",
-            f"FFmpeg: {'✓' if ff else 'optional'}",
         ]
+        if has_audio_core_speech() and ff:
+            parts.append("FFmpeg: ✓")
         if cli is None or not models:
             parts.append("→ Bitte zuerst auf „⚙ Einrichten / Modelle…“ klicken.")
         self.status_lbl.setText(" · ".join(parts))
@@ -2830,6 +4177,7 @@ class DiktatDialog(QDialog):
             )
             self._overlay.pauseRequested.connect(self._toggle_mic_pause)
             self._overlay.stopRequested.connect(self._stop_live_dictation)
+            self._overlay.continueRequested.connect(self._continue_live_dictation)
             self._overlay.insertRequested.connect(self._insert_from_overlay)
             self._overlay.openDialogRequested.connect(self._show_dialog_from_overlay)
             self._overlay.closeOverlayRequested.connect(self._on_overlay_close_requested)
@@ -2837,15 +4185,47 @@ class DiktatDialog(QDialog):
             self._overlay.fontSizeChanged.connect(self._on_overlay_font_changed)
         return self._overlay
 
+    def _replace_live_direct_in_editor(self, new_text: str) -> bool:
+        """Ersetzt einen zuvor direkt am Cursor mitgeschriebenen Live-Entwurf atomar (Strg+Z-sicher)."""
+        if not self._live_inserted_directly or self._live_direct_start is None or not self._live_direct_text:
+            return False
+        editor = getattr(self.ctx, "editor", None)
+        if editor is None or not hasattr(editor, "textCursor"):
+            return False
+        try:
+            doc = editor.document()
+            start = int(self._live_direct_start)
+            old_len = len(self._live_direct_text)
+            if start < 0 or start + old_len > doc.characterCount():
+                return False
+            cur = editor.textCursor()
+            cur.setPosition(start)
+            cur.setPosition(start + old_len, cur.MoveMode.KeepAnchor)
+            # QTextCursor.selectedText() nutzt U+2029 für Absatzumbrüche
+            selected = cur.selectedText().replace("\u2029", "\n")
+            if selected != self._live_direct_text:
+                return False
+            cur.beginEditBlock()
+            cur.insertText(new_text)
+            cur.endEditBlock()
+            editor.setTextCursor(cur)
+            self._live_direct_text = new_text
+            return True
+        except Exception:
+            return False
+
     def _insert_from_overlay(self) -> None:
         txt = self.transcript_edit.toPlainText().strip()
         if not txt:
             return
-        self.ctx.insert_text(txt)
-        self._live_inserted_directly = True
-        self.ctx.show_status("Transkript am Cursor eingefügt.", 3000)
+        if self._replace_live_direct_in_editor(txt):
+            self.ctx.show_status("Live-Entwurf im Manuskript durch verfeinerte Fassung ersetzt.", 3500)
+        else:
+            self.ctx.insert_text(txt)
+            self._live_inserted_directly = True
+            self.ctx.show_status("Transkript am Cursor eingefügt.", 3000)
         if self._overlay is not None:
-            self._overlay.set_status("✓ Text im Manuskript eingefügt!")
+            self._overlay.set_status("✓ Text im Manuskript übernommen!")
             self._overlay.set_ready_for_insert(False)
             self._overlay.hide()
 
@@ -2905,7 +4285,15 @@ class DiktatDialog(QDialog):
         else:
             self.start_live_dictation()
 
-    def start_live_dictation(self) -> bool:
+    def _continue_live_dictation(self) -> None:
+        """Startet aus dem Live-Overlay eine neue Diktat-Runde und behält den fertigen Text ausgegraut oben."""
+        if self._is_live_running():
+            return
+        if self._worker is not None and self._worker.isRunning():
+            return
+        self.start_live_dictation(continue_session=True)
+
+    def start_live_dictation(self, *, continue_session: bool = False) -> bool:
         """Startet das warme Live-Diktat (whisper-server.exe + Satz-Streaming + barrierearmes Overlay)."""
         if self._is_live_running():
             return True
@@ -2936,10 +4324,24 @@ class DiktatDialog(QDialog):
             )
             return False
 
-        # Für flüssiges CPU-Live-Diktat automatisch das kleinste/schnellste installierte Modell wählen
-        live_model_path, _is_fast, live_hint = pick_fast_live_model(self.data_dir, quality_model_path)
+        # Für flüssiges Live-Diktat: mit GPU (CUDA/Vulkan) bevorzugt `small` (saubereres Deutsch), auf CPU `base-q5`/`base`
+        b_key, _b_label = detect_whisper_backend(cli or srv)
+        force_cpu = str(self.gpu_combo.currentData() or "auto") == "cpu"
+        use_gpu_live = (b_key in ("vulkan", "cuda")) and not force_cpu
+        live_model_path, _is_fast, live_hint = pick_fast_live_model(
+            self.data_dir, quality_model_path, use_gpu=use_gpu_live
+        )
         self._live_model_used = live_model_path.name
+        if continue_session:
+            self._committed_live_text = self.transcript_edit.toPlainText().strip()
+        else:
+            self._committed_live_text = ""
+            self.transcript_edit.clear()
+        self._current_round_live_text = ""
         self._live_inserted_directly = False
+        self._live_direct_start = None
+        self._live_direct_text = ""
+        self._live_direct_prefix = ""
         self._quality_pass_active = False
 
         self._save_ui_config()
@@ -2956,12 +4358,16 @@ class DiktatDialog(QDialog):
         if self.show_overlay_check.isChecked():
             ov = self._ensure_overlay()
             short_qual = model_name.replace("ggml-", "").replace(".bin", "")
-            ov.clear_captions(
-                quality_pass_enabled=self.quality_pass_check.isChecked(),
-                live_model=short_live,
-                quality_model=short_qual,
-            )
+            if continue_session and self._committed_live_text:
+                ov.begin_continue_round(self._committed_live_text)
+            else:
+                ov.clear_captions(
+                    quality_pass_enabled=self.quality_pass_check.isChecked(),
+                    live_model=short_live,
+                    quality_model=short_qual,
+                )
             ov.set_live_controls_active(True)
+            ov.set_continue_available(False)
             ov.set_quality_progress(False)
             ov.set_ready_for_insert(False)
             ov.set_direct_cursor_mode(self.direct_cursor_check.isChecked())
@@ -2972,9 +4378,16 @@ class DiktatDialog(QDialog):
                 ov.hint_lbl.setText(
                     f"Sichtprüfung läuft mit „{short_live}“ · Nach „⏹ Stopp“ startet der Qualitätsdurchlauf mit „{short_qual}“ (kann etwas dauern)."
                 )
-            ov.position_over_anchor(self.ctx.window)
+            if not continue_session or not ov.isVisible():
+                ov.position_over_anchor(self.ctx.window)
             ov.show()
             ov.raise_()
+
+        base_prompt_live = self.prompt_edit.text().strip()
+        if continue_session and self._committed_live_text:
+            tail_ctx = strip_djot_markers_for_prompt(self._committed_live_text, max_chars=120)
+            if tail_ctx:
+                base_prompt_live = f"{base_prompt_live} {tail_ctx}".strip()
 
         self._live_worker = LiveDiktatWorker(
             server_exe=srv,
@@ -2982,8 +4395,9 @@ class DiktatDialog(QDialog):
             model_path=live_model_path,
             language=str(self.lang_combo.currentData() or "de"),
             unclear_mode=str(self.unclear_combo.currentData() or "highlight"),
-            base_prompt=self.prompt_edit.text().strip(),
+            base_prompt=base_prompt_live,
             threads=int(self.config.get("threads", 0)),
+            no_gpu=(str(self.gpu_combo.currentData() or "auto") == "cpu"),
             parent=self,
         )
         self._live_worker.server_ready.connect(self._on_live_server_ready)
@@ -2994,10 +4408,16 @@ class DiktatDialog(QDialog):
         return True
 
     def _on_live_server_ready(self, msg: str) -> None:
-        ok = self._mic.start(skip_silence=True, auto_stop_seconds=0, live_mode=True)
+        ok = self._mic.start(
+            skip_silence=True,
+            auto_stop_seconds=0,
+            live_mode=True,
+            audio_filter=str(self.filter_combo.currentData() or "soft"),
+        )
         if not ok:
             self._stop_live_dictation(run_quality_pass=False)
             return
+        self.progress_bar.start_live()
         self.btn_mic_pause.setEnabled(True)
         self.btn_mic_pause.setText("⏸ Pause")
         self.status_lbl.setText(f"🔴 {msg}")
@@ -3012,12 +4432,20 @@ class DiktatDialog(QDialog):
                 self._overlay.set_status("⏳ Satz wird erkannt…")
 
     def _on_live_sentence_ready(self, text: str, is_long_pause: bool) -> None:
-        existing = self.transcript_edit.toPlainText()
-        if existing.strip():
+        # Verspätete Signale eines gestoppten Live-Workers niemals in den Quality-Pass mischen
+        if self._quality_pass_active:
+            return
+        if self._current_round_live_text:
             sep = "\n\n" if is_long_pause else " "
-            self.transcript_edit.setPlainText(existing.rstrip() + sep + text)
+            self._current_round_live_text = self._current_round_live_text.rstrip() + sep + text
         else:
-            self.transcript_edit.setPlainText(text)
+            self._current_round_live_text = text
+
+        if self._committed_live_text:
+            combined = self._committed_live_text.rstrip() + "\n\n" + self._current_round_live_text
+        else:
+            combined = self._current_round_live_text
+        self.transcript_edit.setPlainText(combined)
         sb = self.transcript_edit.verticalScrollBar()
         if sb is not None:
             sb.setValue(sb.maximum())
@@ -3026,8 +4454,35 @@ class DiktatDialog(QDialog):
             self._overlay.append_sentence(text)
 
         if self.direct_cursor_check.isChecked():
-            prefix = "\n\n" if is_long_pause else " "
-            self.ctx.insert_text(text if not existing.strip() else (prefix + text))
+            if not self._live_direct_text:
+                lead = ""
+                if self._committed_live_text:
+                    editor = getattr(self.ctx, "editor", None)
+                    if editor is not None and hasattr(editor, "textCursor"):
+                        try:
+                            cur = editor.textCursor()
+                            pos = cur.selectionStart()
+                            if pos > 0:
+                                doc_txt = editor.toPlainText()[:pos]
+                                if doc_txt and not doc_txt.endswith("\n\n"):
+                                    lead = "\n" if doc_txt.endswith("\n") else "\n\n"
+                        except Exception:
+                            lead = "\n\n"
+                self._live_direct_prefix = lead
+                piece = lead + text
+            else:
+                prefix = "\n\n" if is_long_pause else " "
+                piece = prefix + text
+
+            if self._live_direct_start is None:
+                editor = getattr(self.ctx, "editor", None)
+                if editor is not None and hasattr(editor, "textCursor"):
+                    try:
+                        self._live_direct_start = int(editor.textCursor().selectionStart())
+                    except Exception:
+                        self._live_direct_start = None
+            self.ctx.insert_text(piece)
+            self._live_direct_text += piece
             self._live_inserted_directly = True
 
     def _on_live_status(self, msg: str) -> None:
@@ -3046,10 +4501,15 @@ class DiktatDialog(QDialog):
         if self._mic.is_recording and self._mic.live_mode:
             session_wav = self._mic.stop()
         if self._live_worker is not None:
-            self._live_worker.cancel()
-            if self._live_worker.isRunning():
-                self._live_worker.wait(2500)
+            lw = self._live_worker
             self._live_worker = None
+            try:
+                lw.sentence_ready.disconnect(self._on_live_sentence_ready)
+            except Exception:
+                pass
+            lw.cancel()
+            if lw.isRunning():
+                lw.wait(2500)
 
         self.btn_live_dict.setText("🔴 Live-Diktat")
         self.btn_mic_pause.setText("⏸ Pause")
@@ -3084,8 +4544,9 @@ class DiktatDialog(QDialog):
                     self.show()
                     self.raise_()
             else:
-                self._overlay.set_status("✓ Live-Diktat beendet — Text ist gesichert.")
+                self._overlay.set_status("✓ Live-Diktat beendet — bereit zum Einfügen oder Weiterdiktieren.")
                 self._overlay.set_ready_for_insert(has_text and not self._live_inserted_directly)
+                self._overlay.set_continue_available(True)
 
         self.status_lbl.setText("Live-Diktat beendet (whisper-server geschlossen).")
 
@@ -3111,25 +4572,36 @@ class DiktatDialog(QDialog):
 
         if self._overlay is not None and self._overlay.isVisible():
             self._overlay.set_live_controls_active(False)
+            self._overlay.set_continue_available(False)
             self._overlay.set_status(f"✨ Qualitätsdurchlauf ({short_q}) läuft…")
             self._overlay.set_quality_progress(True, 0, 0, msg)
             self._overlay.set_ready_for_insert(False)
 
+        srv = find_whisper_server(self.data_dir, str(self.config.get("whisper_cli_path", "")))
+        qp_filter = str(self.filter_combo.currentData() or "off")
+        qp_prompt = self.prompt_edit.text().strip()
+        if self._committed_live_text:
+            tail_ctx = strip_djot_markers_for_prompt(self._committed_live_text, max_chars=120)
+            if tail_ctx:
+                qp_prompt = f"{qp_prompt} {tail_ctx}".strip()
         self._worker = TranscriptionWorker(
             audio_path=session_wav,
             whisper_cli=cli,
             model_path=model_path,
-            ffmpeg_exe=None,  # Session-WAV ist bereits exakt 16 kHz Mono PCM (kein Filter, kein Re-Encoding!)
+            ffmpeg_exe=None,  # Session-WAV ist bereits roh 16 kHz Mono PCM; audio_core übernimmt Filter/Pausen
             language=str(self.lang_combo.currentData() or "de"),
             chunk_seconds=int(self.chunk_combo.currentData() or 75),
-            audio_filter="off",
+            audio_filter=qp_filter if has_audio_core_speech() else "off",
             unclear_mode=str(self.unclear_combo.currentData() or "highlight"),
             include_timestamps=False,
-            prompt_text=self.prompt_edit.text().strip(),
+            prompt_text=qp_prompt,
             threads=int(self.config.get("threads", 0)),
+            no_gpu=(str(self.gpu_combo.currentData() or "auto") == "cpu"),
+            server_exe=srv,
             parent=self,
         )
         self._worker.progress.connect(self._on_worker_progress)
+        self._worker.waveform_ready.connect(self._on_worker_waveform)
         self._worker.chunk_ready.connect(self._on_chunk_ready)
         self._worker.finished_ok.connect(self._on_worker_finished)
         self._worker.failed.connect(self._on_worker_failed)
@@ -3147,8 +4619,13 @@ class DiktatDialog(QDialog):
             self.btn_live_dict.setEnabled(self._mic.is_available())
             if out is not None:
                 self.audio_path_edit.setText(str(out))
+                self.progress_bar.setRange(0, 100)
+                self.progress_bar.setValue(0)
+                self.progress_bar.set_waveform(compute_wav_waveform(out, bars=120), [])
+                self.progress_bar.setFormat("Aufnahme bereit")
                 self.status_lbl.setText("Aufnahme beendet — bereit zum Transkribieren.")
             else:
+                self.progress_bar.set_idle()
                 self.status_lbl.setText("Aufnahme beendet (keine Sprache aufgezeichnet).")
         else:
             ok = self._mic.start(
@@ -3157,6 +4634,7 @@ class DiktatDialog(QDialog):
                 live_mode=False,
             )
             if ok:
+                self.progress_bar.start_live()
                 self.btn_mic_rec.setText("⏹ Stopp")
                 self.btn_live_dict.setEnabled(False)
                 self.btn_mic_pause.setText("⏸ Pause")
@@ -3173,8 +4651,10 @@ class DiktatDialog(QDialog):
 
     def _on_mic_level(self, level: float) -> None:
         self.mic_level_bar.setValue(int(max(0.0, min(1.0, level)) * 100))
+        is_sp = self._mic.is_recording and (self._mic._utt_speech_sec > 0.05 or level >= 0.14)
+        if self._mic.is_recording and not self._mic.is_paused:
+            self.progress_bar.push_live_level(level, is_speech=is_sp)
         if self._overlay is not None and self._overlay.isVisible():
-            is_sp = self._mic.is_recording and (self._mic._utt_speech_sec > 0.05 or level >= 0.14)
             self._overlay.set_level(level, is_speech=is_sp)
 
     def _on_mic_time(self, rec_sec: float, writing: bool) -> None:
@@ -3202,6 +4682,7 @@ class DiktatDialog(QDialog):
         self.config["chunk_seconds"] = int(self.chunk_combo.currentData() or 0)
         self.config["audio_filter"] = str(self.filter_combo.currentData() or "soft")
         self.config["unclear_mode"] = str(self.unclear_combo.currentData() or "highlight")
+        self.config["gpu_mode"] = str(self.gpu_combo.currentData() or "auto")
         self.config["paragraph_per_chunk"] = self.para_chunk_check.isChecked()
         self.config["include_timestamps"] = self.ts_check.isChecked()
         self.config["skip_silence"] = self.skip_silence_check.isChecked()
@@ -3249,9 +4730,11 @@ class DiktatDialog(QDialog):
 
         self._save_ui_config()
         ff = find_ffmpeg(str(self.config.get("ffmpeg_path", "")))
+        srv = find_whisper_server(self.data_dir, str(self.config.get("whisper_cli_path", "")))
 
         self.btn_start.setEnabled(False)
         self.btn_stop.setEnabled(True)
+        self.progress_bar.setFormat("")
         self.progress_bar.setRange(0, 0)
 
         self._worker = TranscriptionWorker(
@@ -3266,9 +4749,12 @@ class DiktatDialog(QDialog):
             include_timestamps=self.ts_check.isChecked(),
             prompt_text=self.prompt_edit.text().strip(),
             threads=int(self.config.get("threads", 0)),
+            no_gpu=(str(self.gpu_combo.currentData() or "auto") == "cpu"),
+            server_exe=srv,
             parent=self,
         )
         self._worker.progress.connect(self._on_worker_progress)
+        self._worker.waveform_ready.connect(self._on_worker_waveform)
         self._worker.chunk_ready.connect(self._on_chunk_ready)
         self._worker.finished_ok.connect(self._on_worker_finished)
         self._worker.failed.connect(self._on_worker_failed)
@@ -3278,6 +4764,12 @@ class DiktatDialog(QDialog):
         if self._worker is not None and self._worker.isRunning():
             self._worker.cancel()
             self.status_lbl.setText("Breche Transkription ab…")
+
+    def _on_worker_waveform(self, peaks: list[float], boundaries: list[float]) -> None:
+        self.progress_bar.setFormat("")
+        self.progress_bar.set_waveform(peaks, boundaries)
+        if self._quality_pass_active and self._overlay is not None:
+            self._overlay.set_quality_waveform(peaks, boundaries)
 
     def _on_worker_progress(self, current: int, total: int, status: str) -> None:
         if total > 0 and current > 0:
@@ -3299,10 +4791,15 @@ class DiktatDialog(QDialog):
     def _on_chunk_ready(self, _idx: int, _start_sec: float, text: str) -> None:
         if self._quality_pass_active:
             self._quality_pass_chunks.append(text)
-            refined = ("\n\n" if self.para_chunk_check.isChecked() else " ").join(self._quality_pass_chunks)
-            self.transcript_edit.setPlainText(refined)
-            if self._overlay is not None and self._overlay.isVisible():
-                self._overlay.set_full_text(refined)
+            round_refined = ("\n\n" if self.para_chunk_check.isChecked() else " ").join(self._quality_pass_chunks)
+            full_text = (
+                (self._committed_live_text.rstrip() + "\n\n" + round_refined)
+                if self._committed_live_text
+                else round_refined
+            )
+            self.transcript_edit.setPlainText(full_text)
+            if self._overlay is not None:
+                self._overlay.set_full_text(round_refined, committed_text=self._committed_live_text)
             return
 
         existing = self.transcript_edit.toPlainText()
@@ -3322,15 +4819,36 @@ class DiktatDialog(QDialog):
         self.progress_bar.setValue(100)
 
         if was_qp:
-            self.status_lbl.setText(f"✓ Quality-Pass abgeschlossen! {summary}")
+            round_refined = ("\n\n" if self.para_chunk_check.isChecked() else " ").join(
+                self._quality_pass_chunks
+            ).strip()
+            replaced_in_editor = False
+            if self._live_inserted_directly and round_refined:
+                replaced_in_editor = self._replace_live_direct_in_editor(
+                    self._live_direct_prefix + round_refined
+                )
+
+            if replaced_in_editor:
+                self.status_lbl.setText(f"✓ Quality-Pass abgeschlossen — Live-Entwurf im Manuskript aktualisiert! {summary}")
+            else:
+                self.status_lbl.setText(f"✓ Quality-Pass abgeschlossen! {summary}")
+
             if self._overlay is not None and self._overlay.isVisible():
                 self._overlay.set_quality_progress(False)
-                self._overlay.set_status("✓ Quality-Pass fertig! Text bereit zur Übernahme.")
-                self._overlay.set_ready_for_insert(True)
-                if self._live_inserted_directly:
+                self._overlay.set_continue_available(True)
+                if replaced_in_editor:
+                    self._overlay.set_status("✓ Quality-Pass fertig — bereit zum Weiterdiktieren!")
+                    self._overlay.set_ready_for_insert(False)
                     self._overlay.hint_lbl.setText(
-                        "Verfeinerte Fassung bereit (im Diktat-Fenster gesichert; Klick auf „Am Cursor einfügen“ zum Einfügen)."
+                        "Der vorläufige Live-Entwurf im Manuskript wurde sauber ersetzt (Strg+Z macht es rückgängig) · Klick auf „🎙 Weiterdiktieren“ für den nächsten Absatz."
                     )
+                else:
+                    self._overlay.set_status("✓ Quality-Pass fertig! Bereit zum Einfügen oder Weiterdiktieren.")
+                    self._overlay.set_ready_for_insert(True)
+                    if self._live_inserted_directly:
+                        self._overlay.hint_lbl.setText(
+                            "Verfeinerte Fassung bereit (im Diktat-Fenster gesichert; Klick auf „Am Cursor einfügen“ oder „🎙 Weiterdiktieren“)."
+                        )
         else:
             self.status_lbl.setText(f"✓ {summary}")
 
@@ -3340,11 +4858,12 @@ class DiktatDialog(QDialog):
         self.btn_start.setEnabled(True)
         self.btn_live_dict.setEnabled(self._mic.is_available())
         self.btn_stop.setEnabled(False)
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(0)
+        self.progress_bar.setFormat("")
+        self.progress_bar.set_idle()
         self.status_lbl.setText(f"⚠ {err}")
         if was_qp and self._overlay is not None and self._overlay.isVisible():
             self._overlay.set_quality_progress(False)
+            self._overlay.set_continue_available(True)
             self._overlay.set_status(f"⚠ Quality-Pass: {err} (Live-Entwurf bleibt erhalten)")
             self._overlay.set_ready_for_insert(True)
         if "abgebrochen" not in err.lower():

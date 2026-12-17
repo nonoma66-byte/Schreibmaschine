@@ -829,6 +829,8 @@ class TypewriterEditor(QTextEdit):
         if self.atmosphere_effects == flag:
             return
         self.atmosphere_effects = flag
+        if hasattr(self.sound, "set_atmosphere_allowed"):
+            self.sound.set_atmosphere_allowed(flag)
         if not flag and hasattr(self, "overlay"):
             self.overlay.chassis_shake_until = 0.0
         self.viewport().update()
@@ -1025,13 +1027,14 @@ class TypewriterEditor(QTextEdit):
                 if not pm.isNull():
                     self._desk_image_source = pm
 
-        # 2. Live-Soundwechsel pro Theme
+        # 2. Live-Soundwechsel pro Theme (inkl. optionaler Ambience)
         if hasattr(self.sound, "set_sounds"):
             s_key = str(getattr(theme, "sound_key", "") or "").strip()
             s_bell = str(getattr(theme, "sound_bell", "") or "").strip()
+            s_amb = str(getattr(theme, "sound_ambience", "") or "").strip()
             kp = resolve_theme_asset(s_key, subdirs=("", "sounds")) if s_key else None
             bp = resolve_theme_asset(s_bell, subdirs=("", "sounds")) if s_bell else None
-            self.sound.set_sounds(kp, bp)
+            self.sound.set_sounds(kp, bp, ambience_preset=s_amb)
 
         # 3. Overlay-Chassis & Typenhebel-Grafik aktualisieren
         if hasattr(self, "overlay"):
@@ -1104,6 +1107,18 @@ class TypewriterEditor(QTextEdit):
 
     def set_sound_enabled(self, enabled: bool):
         self.sound.enabled = enabled
+
+    def set_ambience_enabled(self, enabled: bool):
+        if hasattr(self.sound, "set_ambience_enabled"):
+            self.sound.set_ambience_enabled(bool(enabled))
+
+    def set_ambience_volume(self, volume: float):
+        if hasattr(self.sound, "set_ambience_volume"):
+            self.sound.set_ambience_volume(float(volume))
+
+    def set_office_mode(self, is_office: bool):
+        if hasattr(self.sound, "set_office_mode"):
+            self.sound.set_office_mode(bool(is_office))
 
     def set_justify_preview(self, enabled: bool):
         """Schaltet die optionale Blocksatz-Vorschau im Editor um (Spec 009)."""
