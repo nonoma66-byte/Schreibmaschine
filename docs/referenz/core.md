@@ -1,6 +1,6 @@
 # Code-Referenz: Kernlogik (`core/`)
 
-> **Version:** `v5.5.0.0` | **Module:** 30 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.6.0.0` | **Module:** 30 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 UI-entkoppelte Kernmodule für Projekte, Dokumente, Export/Import, Tabellen, Typografie und Plugins.
 

@@ -29,6 +29,8 @@ _RE_TYPST_CAPTION = re.compile(r"caption\s*:\s*\[([^\]]{1,80})\]")
 _RE_TYPST_COLS_INT = re.compile(r"columns\s*:\s*(\d+)")
 _RE_TYPST_COLS_TUPLE = re.compile(r"columns\s*:\s*\(([^)]+)\)")
 _RE_IMAGE_MD = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+_RE_LEGACY_IMG_ROW_START = re.compile(r"^:::[ \t]*bildreihe[ \t]*\{[^}]*\}[ \t]*$")
+_RE_DIV_FENCE_END = re.compile(r"^:::[ \t]*$")
 
 
 def _blend_color(c1_hex: str, c2_hex: str, ratio: float) -> QColor:
@@ -232,11 +234,18 @@ class CapsuleManager(QObject):
 
         candidates: list[CapsuleItem] = []
         covered_blocks: set[int] = set()
+        protected_blocks: set[int] = set()
 
         # 1. Mehrzeilige Blöcke zuerst (raw_block =typst, ::: bildreihe, Plugin-Div-Kapseln)
         for sp in spans:
             kind = getattr(sp, "kind", "")
             attrs = getattr(sp, "attrs", None) or {}
+
+            if kind in ("code_block", "raw_block", "frontmatter"):
+                p_s = doc.findBlock(max(0, min(sp.start, doc_char_max)))
+                p_e = doc.findBlock(max(0, min(max(sp.start, sp.end - 1), doc_char_max)))
+                if p_s.isValid() and p_e.isValid():
+                    protected_blocks.update(range(p_s.blockNumber(), p_e.blockNumber() + 1))
 
             is_typst_raw = kind == "raw_block" and str(attrs.get("format", "")).strip().lower() == "typst"
             is_img_row = kind == "div" and span_has_class(sp, "bildreihe")
@@ -311,6 +320,58 @@ class CapsuleManager(QObject):
                 )
             )
             covered_blocks.update(range(sb_num, eb_num + 1))
+
+        # 1b. Legacy-Fallback für bestehende Dateien mit `::: bildreihe {hoehe=...}`
+        # (jotdown erkennt nur natives `{...}\n::: bildreihe` oder `::: bildreihe` als div-Span)
+        blk = doc.begin()
+        while blk.isValid():
+            sb_num = blk.blockNumber()
+            if (
+                sb_num not in covered_blocks
+                and sb_num not in protected_blocks
+                and _RE_LEGACY_IMG_ROW_START.match(blk.text().strip())
+            ):
+                end_blk = blk.next()
+                matched_end = None
+                while end_blk.isValid():
+                    eb_num = end_blk.blockNumber()
+                    if eb_num in covered_blocks or eb_num in protected_blocks:
+                        break
+                    if _RE_DIV_FENCE_END.match(end_blk.text().strip()):
+                        matched_end = end_blk
+                        break
+                    end_blk = end_blk.next()
+                if matched_end is not None:
+                    eb_num = matched_end.blockNumber()
+                    s_pos = blk.position()
+                    end_text_pos = matched_end.position() + len(matched_end.text())
+                    e_pos = min(doc_char_max, end_text_pos + (1 if end_text_pos < doc_char_max else 0))
+                    raw_text = self._extract_raw_text(s_pos, e_pos)
+                    line_count = eb_num - sb_num + 1
+                    label, sub = self._describe_image_row(raw_text, line_count)
+                    key = self._make_capsule_key("image_row", sb_num, blk.text())
+                    cursor_inside_body = sb_num < cursor_blk_num <= eb_num
+                    folded = (key not in self._expanded_keys) and (not cursor_inside_body)
+                    if cursor_inside_body:
+                        self._expanded_keys.add(key)
+                    candidates.append(
+                        CapsuleItem(
+                            key=key,
+                            kind="image_row",
+                            start_pos=s_pos,
+                            end_pos=e_pos,
+                            start_block=sb_num,
+                            end_block=eb_num,
+                            label=label,
+                            subtitle=sub,
+                            span=None,
+                            folded=folded,
+                        )
+                    )
+                    covered_blocks.update(range(sb_num, eb_num + 1))
+                    blk = matched_end.next()
+                    continue
+            blk = blk.next()
 
         # 2. Alleinstehende Einzelbilder (einzelne Zeile, nicht innerhalb einer Bildreihe)
         for sp in spans:

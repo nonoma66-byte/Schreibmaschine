@@ -1,6 +1,6 @@
 # Code-Referenz: Benutzeroberfläche (`ui/`)
 
-> **Version:** `v5.5.0.0` | **Module:** 28 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.6.0.0` | **Module:** 29 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
@@ -8,7 +8,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 
 - [`ui/__init__.py`](#ui-init-py) (0 Z.)
 - [`ui/bib_dialog.py`](#uibib-dialogpy) (442 Z.)
-- [`ui/capsule_manager.py`](#uicapsule-managerpy) (776 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
+- [`ui/capsule_manager.py`](#uicapsule-managerpy) (837 Z.) — Block-Folding & Theme-konforme Kapseln (`CapsuleManager`) für `TypewriterEditor` (`QTextEdit`).
 - [`ui/command_palette.py`](#uicommand-palettepy) (144 Z.)
 - [`ui/editor.py`](#uieditorpy) (2782 Z.)
 - [`ui/export_dialog.py`](#uiexport-dialogpy) (2045 Z.)
@@ -16,10 +16,10 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/glyph_picker.py`](#uiglyph-pickerpy) (393 Z.)
 - [`ui/help_dialogs.py`](#uihelp-dialogspy) (391 Z.)
 - [`ui/highlighter.py`](#uihighlighterpy) (1150 Z.)
-- [`ui/hover_preview.py`](#uihover-previewpy) (588 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
+- [`ui/hover_preview.py`](#uihover-previewpy) (698 Z.) — Hover-Vorschau, Element-Erkennung & asynchroner Typst-SVG-Cache (`ui/hover_preview.py`).
 - [`ui/import_dialog.py`](#uiimport-dialogpy) (202 Z.)
 - [`ui/lexicon_panel.py`](#uilexicon-panelpy) (615 Z.)
-- [`ui/main_window.py`](#uimain-windowpy) (2196 Z.)
+- [`ui/main_window.py`](#uimain-windowpy) (2199 Z.)
 - [`ui/notes_panel.py`](#uinotes-panelpy) (299 Z.)
 - [`ui/plugin_dialog.py`](#uiplugin-dialogpy) (185 Z.)
 - [`ui/project_settings_panel.py`](#uiproject-settings-panelpy) (589 Z.)
@@ -30,6 +30,7 @@ PySide6-Fenster, Editor, Highlighter, Panels und Dialoge.
 - [`ui/settings_dialog.py`](#uisettings-dialogpy) (567 Z.)
 - [`ui/splash.py`](#uisplashpy) (248 Z.)
 - [`ui/table_dialog.py`](#uitable-dialogpy) (1237 Z.) — PySide6-Tabelleneditor für SchreibmaschinePY.
+- [`ui/taxo_card_editor.py`](#uitaxo-card-editorpy) (978 Z.) — Eigenständiger, profilgesteuerter TaxoLang-Zettel-Editor (`ui/taxo_card_editor.py`).
 - [`ui/timeline_dialog.py`](#uitimeline-dialogpy) (571 Z.)
 - [`ui/tools_panel.py`](#uitools-panelpy) (252 Z.)
 - [`ui/typst_params_widget.py`](#uitypst-params-widgetpy) (259 Z.) — Wiederverwendbares Qt-Formular-Widget für Typst-`@param`-Vorlagenfelder (`ui/typst_params_widget.py`).
@@ -80,7 +81,7 @@ Funktionen:
 
 ### Klassen
 
-#### `class CapsuleItem` *(dataclass)* *(Z. 50)*
+#### `class CapsuleItem` *(dataclass)* *(Z. 52)*
 
 Repräsentiert eine einzelne Block- oder Bild-Kapsel im Editor.
 
@@ -88,7 +89,7 @@ Repräsentiert eine einzelne Block- oder Bild-Kapsel im Editor.
 - **`line_count(self) -> int`**
 - **`is_multiline(self) -> bool`**
 
-#### `class CapsuleManager(QObject)` *(Z. 73)*
+#### `class CapsuleManager(QObject)` *(Z. 75)*
 
 Verwaltet eingeklappte Djot-Kapseln für einen `TypewriterEditor` (`QTextEdit`).
 
@@ -469,7 +470,7 @@ und erfüllt damit gemeinsam Spec 005 (Etappe 3.2) und Spec 004 (AP 1):
 
 ### Klassen
 
-#### `class TypstSvgPreviewCache(QObject)` *(Z. 273)*
+#### `class TypstSvgPreviewCache(QObject)` *(Z. 383)*
 
 Asynchroner, SHA-256-gecachter SVG-Renderer für Typst-Snippets (`typst compile --format svg`).
 
@@ -481,7 +482,7 @@ Asynchroner, SHA-256-gecachter SVG-Renderer für Typst-Snippets (`typst compile 
 - **`request_svg(self, snippet: str, *, root_dir: Path | None = None) -> tuple[str, bytes | None]`**
   > Liefert `(hash_key, cached_svg_or_None)` und startet bei Cache-Miss einen Hintergrund-Build.
 
-#### `class HoverPreviewPopup(QFrame)` *(Z. 389)*
+#### `class HoverPreviewPopup(QFrame)` *(Z. 499)*
 
 Fokusschonendes, Theme-konformes Hover-Popup für SVGs, Thumbnails & HTML-Tooltips.
 
@@ -498,15 +499,17 @@ Fokusschonendes, Theme-konformes Hover-Popup für SVGs, Thumbnails & HTML-Toolti
 
 ### Funktionen
 
-- **`find_footnote_definition_text(full_text: str, label: str) -> str | None`** *(Z. 56)*
+- **`_find_legacy_image_div_at(doc, pos: int) -> tuple[str, int, int] | None`** *(Z. 50)*
+  > Findet einen aufgeklappten Legacy-`::: bildreihe {...}`- oder `::: umfluss {...}`-Block um `pos`.
+- **`find_footnote_definition_text(full_text: str, label: str) -> str | None`** *(Z. 96)*
   > Sucht den Definitionstext für eine Fußnote `[^label]: ...` im aktuellen Dokument.
-- **`find_footnote_definition_pos(full_text: str, label: str) -> int | None`** *(Z. 71)*
+- **`find_footnote_definition_pos(full_text: str, label: str) -> int | None`** *(Z. 111)*
   > Liefert den Zeichen-Offset der Fußnoten-Definition `[^label]:` (für Strg+Klick-Sprung).
-- **`detect_element_at(editor, pos: int, *, capsule = None) -> tuple[str, dict[str, Any]] | None`** *(Z. 79)*
+- **`detect_element_at(editor, pos: int, *, capsule = None) -> tuple[str, dict[str, Any]] | None`** *(Z. 119)*
   > Erkennt das interaktive Djot-Element an einer Dokument-Position (UTF-16) oder Kapsel.
   >
   > Gibt `(element_type, info_dict)` zurück oder `None`.
-- **`resolve_image_file(url: str, base_dirs: list[Path] | None = None) -> Path | None`** *(Z. 253)*
+- **`resolve_image_file(url: str, base_dirs: list[Path] | None = None) -> Path | None`** *(Z. 354)*
   > Löst einen relativen oder absoluten Bildpfad sicher lokal auf.
 
 ---
@@ -877,6 +880,76 @@ Tabelleneditor für einfache Djot-Tabellen und erweiterte Typst-Tabellen (colspa
 - **`__init__(self, initial_data: DjotTableData | None = None, parent = None)`**
 - **`collect_data(self) -> DjotTableData`**
 - **`get_djot(self) -> str`**
+
+---
+
+## `ui/taxo_card_editor.py`
+
+Eigenständiger, profilgesteuerter TaxoLang-Zettel-Editor (`ui/taxo_card_editor.py`).
+
+Wiederverwendbares PySide6-Widget ohne Abhängigkeiten zu SchreibmaschinePY-Interna
+(keine Importe aus `core`, `ui.*` oder `plugins`) — direkt einsetzbar in
+SchreibmaschinePY, Kochmaschine und einem eigenständigen TaxoLang-Editor.
+
+### Klassen
+
+#### `class TaxoCardReference` *(dataclass)* *(Z. 52)*
+
+Leichtgewichtige Referenz auf einen vorhandenen Zettel (für `parent:` & `@`-Hilfe).
+
+- **Felder:** `card_id: str`, `title: str`, `kind: str`
+- **`display_label(self) -> str`**
+
+#### `class TaxoProfileSchema` *(dataclass)* *(Z. 66)*
+
+Geparstes TaxoLang-`.profile.toml`-Schema für die Formular-Generierung.
+
+- **Felder:** `name: str`, `description: str`, `hierarchy_field: str`, `multi_parent_field: str`, `kind_field: str`, `allowed_kinds: list[str]`, `required_fields: list[str]`, `optional_fields: list[str]`, `alias_qualifiers: list[str]`, `recommended_traits: list[str]`
+- **`default_notizkasten(cls) -> TaxoProfileSchema`**
+- **`from_toml_text(cls, toml_text: str) -> TaxoProfileSchema`**
+- **`from_toml_file(cls, path: Path) -> TaxoProfileSchema`**
+
+#### `class TaxoCardDocument` *(dataclass)* *(Z. 154)*
+
+Verlustfreie Repräsentation eines `.taxo`-Zettels (Frontmatter + Fließtext).
+
+- **Felder:** `meta: dict[str, Any]`, `body: str`, `yaml_error: str | None`, `raw_fallback: str`
+- **`parse(cls, raw_text: str) -> TaxoCardDocument`**
+- **`to_text(self) -> str`**
+
+#### `class _SigilPlainTextEdit(QPlainTextEdit)` *(Z. 233)*
+
+Fließtextfeld mit unaufdringlicher `@`- und `#`-Vervollständigung.
+
+- **`__init__(self, parent: QWidget | None = None) -> None`**
+- **`set_completion_sources(self, entities: list[str], traits: list[str]) -> None`**
+- **`keyPressEvent(self, event: QKeyEvent) -> None`**
+
+#### `class TaxoCardEditor(QWidget)` *(Z. 331)*
+
+Profilgesteuerter Zettel-Editor mit dynamischem Formular, einklappbaren
+Optionalfeldern, `+ Feld`, Sigil-Hilfe und verlustfreiem Rohtext-Umschalter.
+
+- **`__init__(self, profile: TaxoProfileSchema | None = None, parent: QWidget | None = None) -> None`**
+- **`set_profile(self, schema: TaxoProfileSchema) -> None`**
+- **`set_known_cards(self, cards: list[TaxoCardReference]) -> None`**
+- **`load_text(self, raw_text: str, *, card_id: str = '') -> None`**
+  > Lädt einen `.taxo`-Quelltext ohne Signal-Schleifen in den Editor.
+- **`to_text(self) -> str`**
+  > Liefert den aktuellen, konsistenten `.taxo`-Quelltext.
+- **`mode(self) -> str`**
+- **`is_dirty(self) -> bool`**
+- **`mark_clean(self) -> None`**
+- **`set_mode(self, mode: str) -> bool`**
+  > Wechselt verlustfrei zwischen `'form'` und `'raw'`.
+- **`add_custom_field(self, field_name: str, initial_value: str = '') -> bool`**
+  > Fügt ein freies YAML-Feld dem Formular hinzu (programmatisch oder via `+ Feld`).
+- **`showEvent(self, event) -> None`**
+- **`_adjust_splitter_for_meta(self) -> None`**
+  > Passt den vertikalen Splitter automatisch an die echte Formularhöhe an:
+  > Eingeklappt ohne Scrollbar, aufgeklappt großzügig (und jederzeit frei ziehbar).
+- **`_sync_form_to_doc(self) -> None`**
+  > Überträgt Formular-Werte verlustfrei zurück in `self._doc`.
 
 ---
 

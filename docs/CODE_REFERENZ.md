@@ -1,6 +1,6 @@
 # Code-Referenz: SchreibmaschinePY
 
-- **Version:** `v5.5.0.0`
+- **Version:** `v5.6.0.0`
 - **Generator:** `uv run python tools/generate_docs.py`
 
 > Automatisch und deterministisch aus Python-AST (`ast`) und Typst-Vorlagen generiert.
@@ -11,8 +11,8 @@
 | :--- | :--- | :--- |
 | **Einstieg & Werkzeuge** (`main.py`, `tools/`, …) | [referenz/root.md](referenz/root.md) | 5 Python-Dateien |
 | **Kernlogik** (`core/`) | [referenz/core.md](referenz/core.md) | 30 Module |
-| **Benutzeroberfläche** (`ui/`) | [referenz/ui.md](referenz/ui.md) | 28 Module |
-| **Plugins** (`plugins/`, API v2.1) | [referenz/plugins.md](referenz/plugins.md) | 23 Plugins |
+| **Benutzeroberfläche** (`ui/`) | [referenz/ui.md](referenz/ui.md) | 29 Module |
+| **Plugins** (`plugins/`, API v2.1) | [referenz/plugins.md](referenz/plugins.md) | 24 Plugins |
 | **Assets & Typst-Vorlagen** (`assets/`) | [referenz/assets.md](referenz/assets.md) | 10 `.typ`-Vorlagen |
 
 ## Pflegehinweis

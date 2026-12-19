@@ -1,6 +1,6 @@
 # Code-Referenz: Plugins (`plugins/`)
 
-> **Version:** `v5.5.0.0` | **Module:** 23 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.6.0.0` | **Module:** 24 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 
@@ -35,7 +35,7 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 ## Inhaltsverzeichnis
 
 - [`plugins/bib_editor.py`](#pluginsbib-editorpy) (858 Z.) — BibTeX-Editor
-- [`plugins/bilder.py`](#pluginsbilderpy) (1516 Z.) — Bilder & Bildlayouts
+- [`plugins/bilder.py`](#pluginsbilderpy) (1974 Z.) — Bilder & Bildlayouts
 - [`plugins/blindtext.py`](#pluginsblindtextpy) (963 Z.) — Blindtext-Generator
 - [`plugins/daisy_wheel.py`](#pluginsdaisy-wheelpy) (291 Z.) — Typenrad / Daisy Wheel
 - [`plugins/diagramme.py`](#pluginsdiagrammepy) (2046 Z.) — Diagramm- & Daten-Werkstatt
@@ -45,7 +45,7 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 - [`plugins/format_pruefung.py`](#pluginsformat-pruefungpy) (1199 Z.) — Import-Formatprüfung & Fußnoten-Bereinigung mit BibTeX-Überführung (Spec 014).
 - [`plugins/formel_werkstatt.py`](#pluginsformel-werkstattpy) (1198 Z.) — Formel-Werkstatt
 - [`plugins/fuellwoerter.py`](#pluginsfuellwoerterpy) (534 Z.) — Stilprüfung (Füllwörter & Wiederholungen)
-- [`plugins/handbuch.py`](#pluginshandbuchpy) (1088 Z.) — Programm-Handbuch
+- [`plugins/handbuch.py`](#pluginshandbuchpy) (1093 Z.) — Programm-Handbuch
 - [`plugins/jahrbuch.py`](#pluginsjahrbuchpy) (772 Z.) — Jahrbuch & Sammelband
 - [`plugins/komma_lektorat.py`](#pluginskomma-lektoratpy) (593 Z.) — Komma- & Satzanfang-Hinweise (80/20)
 - [`plugins/mikrotypografie.py`](#pluginsmikrotypografiepy) (871 Z.) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate)
@@ -53,7 +53,8 @@ Dynamisch geladene Erweiterungen nach Plugin-API v2.1.
 - [`plugins/papier_vorschau.py`](#pluginspapier-vorschaupy) (768 Z.) — Umschaltbare Papier-Lesevorschau für SchreibmaschinePY (Spec 013 / Issue #2 F3).
 - [`plugins/schreibtisch_deko.py`](#pluginsschreibtisch-dekopy) (1262 Z.) — Schreibtisch- & Papier-Deko
 - [`plugins/shortcut_drawer.py`](#pluginsshortcut-drawerpy) (1023 Z.) — Shortcut-Spickzettel (Overlay-Plugin) für SchreibmaschinePY (Plugin-API v2.1).
-- [`plugins/text_core.py`](#pluginstext-corepy) (4353 Z.) — Lokales Text-Analyse-Paket `text_core` („Buch-Turbo“, Spec 022).
+- [`plugins/taxo_kasten.py`](#pluginstaxo-kastenpy) (2677 Z.) — TaxoLang-Notizkasten (`plugins/taxo_kasten.py`) — Spec 023.
+- [`plugins/text_core.py`](#pluginstext-corepy) (4527 Z.) — Lokales Text-Analyse-Paket `text_core` („Buch-Turbo“, Spec 022).
 - [`plugins/theme_editor.py`](#pluginstheme-editorpy) (1398 Z.) — Theme-Studio
 - [`plugins/url_to_bib.py`](#pluginsurl-to-bibpy) (980 Z.) — URL to Bib
 - [`plugins/word_zu_typst.py`](#pluginsword-zu-typstpy) (1973 Z.) — Plugin: Word-Briefvorlagen-Extraktor (.dotx/.docx -> Typst).
@@ -93,35 +94,50 @@ Vollständiger Editor zum Durchsuchen, Bearbeiten, Bereinigen und Löschen von l
 
 ### Klassen
 
-#### `class ImageInsertDialog(QDialog)` *(Z. 505)*
+#### `class ImageInsertDialog(QDialog)` *(Z. 779)*
 
 Komfortabler Dialog für Einzelbilder, Bildreihen (::: bildreihe) und Textumfluss (::: umfluss).
 
 - **`__init__(self, ctx, initial_text: str = '', initial_tab: int = 0, parent = None)`**
+- **`_prefill_from_single_image(self, data: dict[str, Any]) -> None`**
+  > Lädt ein bestehendes Einzelbild `![Alt](pfad){...}` vollständig in den Dialog.
 - **`_prefill_from_row_match(self, match: re.Match) -> None`**
   > Lädt eine bestehende ::: bildreihe vollständig zum Bearbeiten in den Dialog.
+- **`_prefill_from_wrap_match(self, match: re.Match) -> None`**
+  > Lädt einen bestehenden ::: umfluss-Block vollständig zum Bearbeiten in den Dialog.
 
 ### Funktionen
 
-- **`_typst_str(val: str) -> str`** *(Z. 170)*
+- **`_parse_djot_attrs(attr_str: str) -> tuple[list[str], list[tuple[str, str]]]`** *(Z. 181)*
+  > Zerlegt einen Djot-Attributblock (ohne äußere `{}`) in `(id_und_klassen, key_values)`.
+- **`_parse_single_image(text: str) -> dict[str, Any] | None`** *(Z. 203)*
+  > Parst eine einzelne Djot-Bildzeile `![Alt](pfad){...}` in strukturierte Felder.
+  >
+  > Unterstützt verschachtelte `[...]` im Alt-Text (z. B. `[@key]`), `<pfad mit leerzeichen>`,
+  > optionale vorangestellte `{...}`-Blockattribute sowie nachfolgende `{...}`-Inlineattribute.
+- **`_typst_str(val: str) -> str`** *(Z. 374)*
   > Escaped einen Python-String sicher für Typst-Anführungszeichen.
-- **`_typst_markup(val: str) -> str`** *(Z. 180)*
+- **`_typst_markup(val: str) -> str`** *(Z. 384)*
   > Bereitet Text (inkl. '\'-Zeilenumbrüchen) für Typst-Markup-Blöcke [...] vor.
-- **`_normalize_dim_value(val: str) -> str`** *(Z. 201)*
+- **`_normalize_dim_value(val: str) -> str`** *(Z. 405)*
   > Normalisiert deutsche Dezimalkommas und Leerzeichen in Maßangaben (z. B. '5,5 cm' -> '5.5cm').
-- **`_format_djot_attr(key: str, val: str) -> str`** *(Z. 212)*
+- **`_format_djot_attr(key: str, val: str) -> str`** *(Z. 416)*
   > Formatiert ein Djot-Attribut spezifikationskonform (quotiert bei '.', '%', Leerzeichen usw.).
-- **`preprocess_bilder_djot(djot_text: str, options: Any = None) -> str`** *(Z. 435)*
+- **`preprocess_bilder_djot(djot_text: str, options: Any = None) -> str`** *(Z. 646)*
   > Wandelt ::: bildreihe und ::: umfluss vor Pandoc in Typst (PDF) oder HTML/ePub-Djot um.
-- **`_slugify_filename(name: str) -> str`** *(Z. 449)*
+- **`_slugify_filename(name: str) -> str`** *(Z. 660)*
   > Bereinigt Dateinamen für problemlose Djot-/Pandoc-/Typst-Pfade.
-- **`_resolve_base_dir(ctx) -> tuple[Path | None, str]`** *(Z. 472)*
+- **`_resolve_base_dir(ctx) -> tuple[Path | None, str]`** *(Z. 683)*
   > Ermittelt das Projektverzeichnis (oder den Ordner der aktuellen Datei).
-- **`_list_project_images(images_dir: Path | None) -> list[tuple[str, Path]]`** *(Z. 487)*
+- **`_resolve_search_dirs(ctx) -> list[Path]`** *(Z. 701)*
+  > Liefert alle relevanten Basisverzeichnisse zur Auflösung lokaler Bildpfade.
+- **`_resolve_image_path(raw_path: str, search_dirs: list[Path]) -> Path | None`** *(Z. 730)*
+  > Löst einen relativen, URL-kodierten oder absoluten Bildpfad sicher lokal auf.
+- **`_list_project_images(images_dir: Path | None) -> list[tuple[str, Path]]`** *(Z. 761)*
   > Listet alle Bilder in bilder/ inkl. Unterordnern als (Anzeigepfad, Path).
-- **`_mount_tools_panel_section(ctx, open_cb) -> QWidget | None`** *(Z. 1331)*
+- **`_mount_tools_panel_section(ctx, open_cb) -> QWidget | None`** *(Z. 1735)*
   > Hängt einen sauberen 'Bilder'-Abschnitt (3 Buttons) direkt unter 'Tabelle…' im Schreiben-Panel ein.
-- **`register(ctx)`** *(Z. 1403)*
+- **`register(ctx)`** *(Z. 1807)*
   > Einstiegspunkt des erweiterten Bild-Plugins.
 
 ---
@@ -717,7 +733,7 @@ Schwebendes, nicht-modales Werkzeugfenster für die Stilprüfung.
 
 ### Klassen
 
-#### `class _HandbuchDialog(QDialog)` *(Z. 806)*
+#### `class _HandbuchDialog(QDialog)` *(Z. 811)*
 
 - **`__init__(self, ctx, parent = None)`**
 
@@ -729,9 +745,9 @@ Schwebendes, nicht-modales Werkzeugfenster für die Stilprüfung.
   > Liest Plugins, Befehle, Themes, Vorlagen, Wörterbücher und CSL-Stile live aus.
 - **`build_handbook_djot(snapshot: dict[str, Any], opts: dict[str, Any]) -> str`** *(Z. 161)*
   > Erzeugt das komplette Benutzerhandbuch als sauberen Djot-Text.
-- **`book_templates_sorted(book_tpls: list[Path]) -> list[Path]`** *(Z. 663)*
+- **`book_templates_sorted(book_tpls: list[Path]) -> list[Path]`** *(Z. 668)*
   > Sortiert Buch-/Dokumentvorlagen (A4-Artikel, Buchdruck, Jahrbuch zuerst).
-- **`register(ctx) -> None`** *(Z. 1049)*
+- **`register(ctx) -> None`** *(Z. 1054)*
 
 ---
 
@@ -1054,6 +1070,185 @@ Shortcut-Overlay: zentriertes Popup (ungepinnt) oder halbtransparente linke Schu
 
 ---
 
+## `plugins/taxo_kasten.py`
+
+TaxoLang-Notizkasten (`plugins/taxo_kasten.py`) — Spec 023.
+
+Portabler Projekt-Zettelkasten (`<projekt>/taxo/`), Profil-Zettel-Editor,
+Kapitel- & Abschnitts-Radar, Sammlungs-Kopie, 1-Klick-Migration aus
+`lexikon.yaml`/`zeitschiene.yaml` sowie Service-Brücke für `text_core`.
+
+### Klassen
+
+#### `class TaxoCard` *(dataclass)* *(Z. 320)*
+
+Ein geladener `.taxo`-Zettel im Projekt-Notizkasten.
+
+- **Felder:** `card_id: str`, `path: Path`, `rel_path: str`, `title: str`, `kind: str`, `parents: list[str]`, `aliases: list[str]`, `meta: dict[str, Any]`, `body: str`, `raw_text: str`, `media_files: list[Path]`, `yaml_error: str | None`
+- **`ascii_id(self) -> str`**
+- **`matches_query(self, query: str, kind_filter: str = '') -> bool`**
+
+#### `class TaxoRepository` *(Z. 359)*
+
+Verwaltet den portablen `<projekt>/taxo/`-Ordner inkl. 3-Stufen-Engine-Fallback.
+
+- **`__init__(self, project_root: Path, *, force_fallback: bool = False) -> None`**
+- **`taxo_dir(self) -> Path`**
+- **`profile_path(self) -> Path`**
+- **`exists(self) -> bool`**
+- **`backend_info(self) -> taxolang_engine.TaxoBackendInfo`**
+- **`ensure_initialized(self, profile_toml: str | None = None) -> Path`**
+  > Legt `taxo/` und (falls fehlend) `taxo/.profile.toml` an.
+- **`discover_card_files(self) -> list[Path]`**
+- **`load_card(self, file_path: Path) -> TaxoCard`**
+- **`load_all(self) -> list[TaxoCard]`**
+- **`build_hierarchy(self, cards: list[TaxoCard] | None = None) -> dict[str, Any]`**
+  > Liefert den Stammbaum (`roots`, `nodes`, `cycles`) über `taxolang_engine.build_tree`
+  > mit transparentem Pure-Python-Fallback.
+- **`create_card(self, *, title: str, kind: str = 'Glossar', meta: dict[str, Any] | None = None, body: str = '', filename_stem: str | None = None) -> TaxoCard`**
+- **`load_profile_schema(self) -> TaxoProfileSchema`**
+  > Lädt `taxo/.profile.toml` oder liefert das Standard-Notizkasten-Profil.
+- **`save_card_raw(self, path: Path, raw_text: str) -> TaxoCard`**
+- **`rename_card_file(self, card: TaxoCard, new_stem: str, *, update_parent_refs: bool = True) -> TaxoCard`**
+  > Benennt eine `.taxo`-Datei (samt zugehöriger Medien-Suffixe) um und
+  > aktualisiert optional `parent:`/`parents:`-Verweise in anderen Zetteln.
+- **`delete_card(self, card: TaxoCard, *, delete_media: bool = True) -> list[Path]`**
+  > Löscht einen `.taxo`-Zettel (sicher innerhalb `taxo/`) und optional seine Medien-Suffixe.
+- **`copy_card_from_collection(self, source_file: Path, *, source_label: str = '', overwrite: bool = False) -> tuple[TaxoCard, list[Path]]`**
+  > Kopiert einen externen `.taxo`-Zettel (inkl. zugehöriger Medien-Suffixe wie
+  > `<stem>.portrait.jpg`) als unabhängige Kopie in den Projekt-`taxo/`-Ordner.
+
+#### `class SectionSlice` *(dataclass)* *(Z. 765)*
+
+Ein Überschriften-Abschnitt innerhalb einer `.dj`-Manuskriptdatei (Body-Offsets).
+
+- **Felder:** `file_path: Path`, `rel_path: str`, `heading: str`, `heading_level: int`, `start_line: int`, `start_offset: int`, `end_offset: int`, `text: str`
+- **`section_key(self) -> tuple[str, int]`**
+
+#### `class RadarHit` *(dataclass)* *(Z. 783)*
+
+Fundstelle eines Zettels in einem bestimmten Manuskript-Abschnitt.
+
+- **Felder:** `card_id: str`, `file_path: Path`, `rel_path: str`, `heading: str`, `section_start_line: int`, `section_start_offset: int`, `hit_line: int`, `hit_offset: int`, `match_length: int`, `kind: str`, `matched_text: str`
+
+#### `class CoOccurrenceSection` *(dataclass)* *(Z. 800)*
+
+Abschnitt, in dem alle ausgewählten Zettel gemeinsam vorkommen.
+
+- **Felder:** `section: SectionSlice`, `hits_by_card: dict[str, list[RadarHit]]`
+- **`first_hit(self) -> RadarHit | None`**
+
+#### `class TaxoChapterRadar` *(Z. 928)*
+
+Inkrementeller Kapitel- & Abschnitts-Scanner mit `{% @ID %}`-Ankern & Überschneidungen.
+
+- **`__init__(self, project_root: Path) -> None`**
+- **`invalidate(self, file_path: Path | None = None) -> None`**
+- **`discover_manuscript_files(self) -> list[tuple[Path, str]]`**
+- **`get_all_sections(self, *, live_override: tuple[Path, str] | None = None) -> list[SectionSlice]`**
+- **`scan_card(self, card: TaxoCard, *, sections: list[SectionSlice] | None = None, live_override: tuple[Path, str] | None = None) -> list[RadarHit]`**
+- **`find_co_occurrences(self, cards: list[TaxoCard], *, live_override: tuple[Path, str] | None = None) -> list[CoOccurrenceSection]`**
+  > Liefert alle Abschnitte, in denen sämtliche `cards` gemeinsam vorkommen.
+
+#### `class MigrationReport` *(dataclass)* *(Z. 1206)*
+
+Ergebnisbericht einer verlustfreien Migration aus `lexikon.yaml` / `zeitschiene.yaml`.
+
+- **Felder:** `lexicon_created: int`, `lexicon_skipped: int`, `timeline_created: int`, `timeline_skipped: int`, `created_paths: list[Path]`, `warnings: list[str]`
+- **`total_created(self) -> int`**
+- **`total_skipped(self) -> int`**
+
+#### `class TaxoKastenService` *(Z. 1441)*
+
+Öffentlicher Service unter `ctx.register_service('taxo_kasten', ...)`.
+
+- **`__init__(self, ctx: Any, panel: TaxoKastenPanel | None = None) -> None`**
+- **`is_active_for_project(self) -> bool`**
+- **`get_taxo_dir(self, create: bool = False) -> Path | None`**
+- **`list_cards(self) -> list[dict[str, Any]]`**
+- **`create_card_draft(self, *, title: str, kind: str = 'Glossar', meta: dict[str, Any] | None = None, body: str = '', open_in_editor: bool = False) -> tuple[bool, str, Path | None]`**
+
+#### `class TaxoCardEditorDialog(QDialog)` *(Z. 1706)*
+
+Modaler, maximierbarer Dialog rund um das entkoppelte `TaxoCardEditor`-Widget.
+
+- **`__init__(self, repo: TaxoRepository, card: TaxoCard, known_cards: list[TaxoCardReference], theme: Any = None, parent: QWidget | None = None) -> None`**
+- **`apply_theme(self, theme: Any) -> None`**
+- **`_confirm_discard_or_save(self) -> bool`**
+  > Fragt bei ungespeicherten Änderungen freundlich nach (True = Schließen erlaubt).
+- **`reject(self) -> None`**
+- **`closeEvent(self, event) -> None`**
+
+#### `class TaxoKastenPanel(QWidget)` *(Z. 1848)*
+
+Seitenpanel für den portablen TaxoLang-Notizkasten.
+
+- **`__init__(self, ctx: Any, parent: QWidget | None = None) -> None`**
+- **`apply_theme(self, theme: Any) -> None`**
+- **`refresh(self, *, select_card_id: str | None = None) -> None`**
+- **`selected_card_ids(self) -> list[str]`**
+- **`schedule_radar_refresh(self, *, invalidate_path: Path | None = None) -> None`**
+- **`open_card_editor(self, card_id: str) -> None`**
+  > Öffnet den profilgesteuerten `TaxoCardEditor` für den gewählten Zettel.
+- **`create_new_card_interactive(self) -> None`**
+- **`copy_from_collection_interactive(self) -> None`**
+- **`migrate_yaml_interactive(self) -> None`**
+- **`export_glossary_interactive(self) -> None`**
+- **`cleanup(self) -> None`**
+
+### Funktionen
+
+- **`normalize_taxo_id(raw: str) -> str`** *(Z. 127)*
+  > Normalisiert einen Zettel-Bezeichner auf die kanonische TaxoLang-ID (lowercase + `_`).
+- **`normalize_taxo_id_ascii(raw: str) -> str`** *(Z. 136)*
+  > ASCII-Normalisierung inkl. Umlaut-Auflösung (`ä→ae`, `ö→oe`, `ü→ue`, `ß→ss`).
+- **`safe_taxo_filename(title: str, fallback: str = 'zettel') -> str`** *(Z. 144)*
+  > Erzeugt einen sicheren, Windows-kompatiblen Dateistamm (ohne `.taxo`).
+- **`split_frontmatter(raw_text: str) -> tuple[dict[str, Any], str, str | None]`** *(Z. 156)*
+  > Trennt YAML-Frontmatter und Fließtext verlustfrei.
+  >
+  > Gibt `(meta_dict, body_text, yaml_error_or_None)` zurück.
+- **`dump_taxo_text(meta: dict[str, Any], body: str) -> str`** *(Z. 179)*
+  > Serialisiert Frontmatter + Fließtext als sauberes UTF-8-`.taxo`.
+- **`format_taxo_alias(alias: str, qualifier: str = 'syn') -> str`** *(Z. 199)*
+  > Formatiert ein Synonym TaxoLang-v0.2.0-konform (Mehrwort-Aliase mit `{qual}`).
+- **`_extract_aliases_from_body_fallback(body: str) -> list[str]`** *(Z. 210)*
+  > Extrahiert `~`-Aliase im Pure-Python-Fallback (sowohl `~Wort` als auch `~Mehr Wort{syn}`).
+- **`_extract_aliases_from_ast(parsed: dict[str, Any]) -> list[str]`** *(Z. 234)*
+  > Sammelt alle `alias`-Knoten aus einem `taxolang_engine.parse_file`-Ergebnis.
+- **`_extract_parents(meta: dict[str, Any]) -> list[str]`** *(Z. 262)*
+  > Liest `parent` und `parents` defensiv aus dem Frontmatter.
+- **`_find_media_siblings(taxo_file: Path) -> list[Path]`** *(Z. 293)*
+  > Findet zugehörige Medien-Suffix-Dateien (`<stem>.*`, z. B. `salbei.portrait.jpg`).
+- **`slice_djot_sections(raw_text: str, file_path: Path, rel_path: str) -> list[SectionSlice]`** *(Z. 814)*
+  > Zerlegt den Body einer `.dj`-Datei (ohne YAML-Frontmatter) anhand von
+  > Überschriften (`#`–`######`, außerhalb von Code-Blöcken) in `SectionSlice`-Objekte.
+- **`_card_search_terms(card: TaxoCard) -> list[str]`** *(Z. 899)*
+  > Erzeugt deduplizierte Suchbegriffe (Titel + Synonyme inkl. `_` ↔ Leerzeichen).
+- **`_mask_djot_comments(text: str) -> str`** *(Z. 923)*
+  > Ersetzt `{% ... %}` durch gleichlange Leerzeichen, sodass Offsets exakt bleiben.
+- **`_clean_taxo_body_for_djot(body: str) -> str`** *(Z. 1121)*
+  > Wandelt TaxoLang-Fließtext (`== Abschnitt ==`, `~Alias`, `@Ref`) in lesbaren Djot-Text.
+- **`render_card_as_djot(card: TaxoCard, style: str = 'steckbrief') -> str`** *(Z. 1144)*
+  > Erzeugt sauberen Djot-Text für *Ins Manuskript einfügen* (`steckbrief` | `glossar` | `anker`).
+- **`migrate_project_yaml_to_taxo(repo: TaxoRepository, *, on_conflict: str = 'skip') -> MigrationReport`** *(Z. 1232)*
+  > Überführt vorhandene `lexikon.yaml` und `zeitschiene.yaml` verlustfrei in
+  > einzelne `.taxo`-Zettel im Projekt-`taxo/`-Ordner. Originaldateien bleiben unberührt.
+  >
+  > `on_conflict`: `'skip'` (bestehende Zettel nicht überschreiben) oder `'rename'` (`_2`, `_3`, …).
+- **`extract_completer_words(cards: list[TaxoCard]) -> list[str]`** *(Z. 1337)*
+  > Liefert Titel, `~`-Synonyme und aussagekräftige Einzelwörter für den Ghostwriter.
+- **`chronological_sort_key(card: TaxoCard) -> tuple[int, str, str]`** *(Z. 1364)*
+  > Sortierschlüssel für die Chronologie-Sicht (`sort_key` → `datum` → `zeitraum`).
+- **`card_date_label(card: TaxoCard) -> str`** *(Z. 1377)*
+- **`render_glossary_from_cards(cards: list[TaxoCard], *, heading: str = 'Glossar', group_by_kind: bool = False) -> str`** *(Z. 1386)*
+  > Erzeugt eine Djot-Definitionsliste (`glossar.dj`) direkt aus dem `taxo/`-Notizkasten.
+- **`_build_taxo_theme_qss(theme: Any, root_selector: str) -> str`** *(Z. 1518)*
+  > Erzeugt Theme-konformes QSS (analog zu `LexiconPanel.apply_theme`) für dunkle & helle Themes.
+- **`register(ctx: Any) -> None`** *(Z. 2610)*
+
+---
+
 ## `plugins/text_core.py`
 
 Lokales Text-Analyse-Paket `text_core` („Buch-Turbo“, Spec 022).
@@ -1079,11 +1274,11 @@ Importiert null externe ML-Pakete im Nuitka-Kern (Verfassung Artikel 1–6 & 8).
 
 ### Klassen
 
-#### `class TextCoreCatalogItem` *(dataclass)* *(Z. 150)*
+#### `class TextCoreCatalogItem` *(dataclass)* *(Z. 151)*
 
 - **Felder:** `id: str`, `code: str`, `title: str`, `description: str`, `size_hint: str`, `size_bytes_est: int`, `license_hint: str`, `kind: str`, `stage: int`, `capability: str`, `files: tuple[tuple[str, str], ...]`
 
-#### `class TextCoreStorage` *(Z. 410)*
+#### `class TextCoreStorage` *(Z. 411)*
 
 Verwaltet `bin/`, `models/` und `cache/` strikt unter `ctx.data_dir`.
 
@@ -1111,7 +1306,7 @@ Verwaltet `bin/`, `models/` und `cache/` strikt unter `ctx.data_dir`.
 - **`install_sidecar_from_zip(self, zip_path: Path) -> Path`**
   > Entpackt ein Sidecar-ZIP fragmentfrei (inkl. Zip-Slip- & Platzprüfung) nach `bin/`.
 
-#### `class TextCoreDownloadWorker(QThread)` *(Z. 622)*
+#### `class TextCoreDownloadWorker(QThread)` *(Z. 623)*
 
 Streamender Hintergrund-Downloader für einzelne `text_core`-Module mit `.part`-Hygiene.
 
@@ -1119,7 +1314,7 @@ Streamender Hintergrund-Downloader für einzelne `text_core`-Module mit `.part`-
 - **`cancel(self) -> None`**
 - **`run(self) -> None`**
 
-#### `class TextCoreSidecarClient` *(Z. 720)*
+#### `class TextCoreSidecarClient` *(Z. 721)*
 
 Kapselt den persistenten JSON-Lines-Subprocess `text-core-sidecar.exe`.
 
@@ -1132,44 +1327,44 @@ Kapselt den persistenten JSON-Lines-Subprocess `text-core-sidecar.exe`.
 - **`unload_models(self) -> None`**
 - **`stop(self) -> None`**
 
-#### `class TextSuggestion` *(dataclass)* *(Z. 1283)*
+#### `class TextSuggestion` *(dataclass)* *(Z. 1284)*
 
 - **Felder:** `module_id: str`, `start: int`, `end: int`, `line: int`, `original: str`, `replacement: str`, `reason: str`, `confidence: float`, `badge: str`, `context: str`, `engine: str`
 - **`fingerprint(self) -> tuple[str, int, str, str]`**
 
-#### `class LanguageSpan` *(dataclass)* *(Z. 1302)*
+#### `class LanguageSpan` *(dataclass)* *(Z. 1303)*
 
 - **Felder:** `start: int`, `end: int`, `line: int`, `lang: str`, `confidence: float`, `original: str`, `replacement: str`, `context: str`, `engine: str`
 - **`fingerprint(self) -> tuple[str, int, str]`**
 - **`to_suggestion(self) -> TextSuggestion`**
 
-#### `class EntityHit` *(dataclass)* *(Z. 1567)*
+#### `class EntityHit` *(dataclass)* *(Z. 1568)*
 
 - **Felder:** `start: int`, `end: int`, `line: int`, `text: str`, `label: str`, `score: float`, `context: str`, `in_lexicon: bool`, `in_dict: bool`
 - **`fingerprint(self) -> tuple[str, int, str, str]`**
 
-#### `class TimeHit` *(dataclass)* *(Z. 1584)*
+#### `class TimeHit` *(dataclass)* *(Z. 1585)*
 
 - **Felder:** `start: int`, `end: int`, `line: int`, `date_label: str`, `sort_key: str`, `kind: str`, `suggested_title: str`, `context: str`, `source: str`, `confidence: float`
 - **`fingerprint(self) -> tuple[str, int, str, str]`**
 
-#### `class NoteEchoHit` *(dataclass)* *(Z. 1956)*
+#### `class NoteEchoHit` *(dataclass)* *(Z. 2015)*
 
 - **Felder:** `rel_path: str`, `abs_path: str`, `line: int`, `start: int`, `end: int`, `score: float`, `preview: str`, `cite_keys: list[str]`, `bib_titles: dict[str, str]`, `engine: str`
 
-#### `class DuplicateHit` *(dataclass)* *(Z. 1970)*
+#### `class DuplicateHit` *(dataclass)* *(Z. 2029)*
 
 - **Felder:** `rel_path_a: str`, `abs_path_a: str`, `line_a: int`, `start_a: int`, `end_a: int`, `preview_a: str`, `rel_path_b: str`, `abs_path_b: str`, `line_b: int`, `start_b: int`, `end_b: int`, `preview_b: str`, `score: float`, `engine: str`
 
-#### `class ProjectMemoryIndex` *(Z. 2184)*
+#### `class ProjectMemoryIndex` *(Z. 2297)*
 
 Inkrementeller, projektbezogener Absatz- & Embedding-Cache unter `cache/`.
 
 - **`__init__(self, storage: TextCoreStorage, sidecar: TextCoreSidecarClient) -> None`**
-- **`sync_project(self, project_root: Path, *, use_onnx_embeddings: bool = False, embed_model_dir: str = '') -> dict[str, Any]`**
+- **`sync_project(self, project_root: Path, *, use_onnx_embeddings: bool = False, embed_model_dir: str = '', include_taxo: bool = True) -> dict[str, Any]`**
   > Synchronisiert den Projekt-Index inkrementell (nur geänderte Dateien neu berechnen).
 
-#### `class TextCoreService` *(Z. 2322)*
+#### `class TextCoreService` *(Z. 2438)*
 
 Öffentlicher Service (`ctx.get_service('text_core')`) für Diktat, Briefmaschine & Editor.
 
@@ -1190,14 +1385,14 @@ Inkrementeller, projektbezogener Absatz- & Embedding-Cache unter `cache/`.
   > Extrahiert Zero-Shot-Entitäten über GLiNER INT8 (T2); nutzbar auch für BriefmaschinePY.
 - **`extract_time_expressions(self, text: str, *, include_ner: bool = True, ner_threshold: float = 0.5) -> list[TimeHit]`**
   > Findet Daten, Epochen & relative Zeitangaben (sofort 0 MB; mit T2 zusätzlich NER-gestützt).
-- **`sync_project_memory(self, project_root: Path) -> dict[str, Any]`**
-- **`find_related_notes(self, query_text: str, project_root: Path, *, current_rel_path: str = '', top_k: int = 6, min_score: float = 0.14) -> list[NoteEchoHit]`**
+- **`sync_project_memory(self, project_root: Path, *, include_taxo: bool = True) -> dict[str, Any]`**
+- **`find_related_notes(self, query_text: str, project_root: Path, *, current_rel_path: str = '', top_k: int = 6, min_score: float = 0.14, include_taxo: bool = True) -> list[NoteEchoHit]`**
   > Findet thematisch passende Projekt-Notizen/Exzerpte samt `@key` aus `literatur.bib`.
 - **`find_duplicates(self, project_root: Path, *, min_score: float = 0.55, min_words: int = 12, max_hits: int = 30) -> list[DuplicateHit]`**
   > Erkennt versehentlich doppelt erzählte Anekdoten oder fast wortgleiche Absätze im Projekt.
 - **`shutdown(self) -> None`**
 
-#### `class TextCoreDialog(QDialog)` *(Z. 2872)*
+#### `class TextCoreDialog(QDialog)` *(Z. 2994)*
 
 Zentraler, nicht-modaler Dialog für `text_core` (Analyse T6/T1/T4 & Modell-/Speicher-Manager).
 
@@ -1210,49 +1405,55 @@ Zentraler, nicht-modaler Dialog für `text_core` (Analyse T6/T1/T4 & Modell-/Spe
 
 ### Funktionen
 
-- **`mask_djot_text(text: str) -> str`** *(Z. 323)*
+- **`mask_djot_text(text: str) -> str`** *(Z. 324)*
   > Ersetzt geschützte Djot-Bereiche längentreu durch `\x00` (Zeilenumbrüche bleiben erhalten).
-- **`format_bytes_human(num_bytes: int) -> str`** *(Z. 355)*
-- **`check_free_disk_space(target_dir: Path, required_bytes: int, *, safety_multiplier: float = 1.25, extra_buffer_bytes: int = 80 * 1024 * 1024) -> tuple[bool, int, int]`** *(Z. 378)*
+- **`format_bytes_human(num_bytes: int) -> str`** *(Z. 356)*
+- **`check_free_disk_space(target_dir: Path, required_bytes: int, *, safety_multiplier: float = 1.25, extra_buffer_bytes: int = 80 * 1024 * 1024) -> tuple[bool, int, int]`** *(Z. 379)*
   > Prüft vor Downloads/Entpacken den freien Speicherplatz auf dem Ziellaufwerk.
-- **`classify_text_py(text: str) -> dict[str, Any]`** *(Z. 1074)*
+- **`classify_text_py(text: str) -> dict[str, Any]`** *(Z. 1075)*
   > Leichtgewichtiger Pure-Python-Fallback zur Spracherkennung (DE/EN/FR/LA/IT/ES).
-- **`detect_foreign_spans_py(masked_text: str, *, default_lang: str = 'de', min_words: int = 3, min_chars: int = 16, min_confidence: float = 0.56) -> list[dict[str, Any]]`** *(Z. 1158)*
+- **`detect_foreign_spans_py(masked_text: str, *, default_lang: str = 'de', min_words: int = 3, min_chars: int = 16, min_confidence: float = 0.56) -> list[dict[str, Any]]`** *(Z. 1159)*
   > Pure-Python-Spiegelung von `rust/text-core/src/lang.rs::detect_foreign_spans`.
-- **`_match_case(word: str, target_lower: str) -> str`** *(Z. 1334)*
+- **`_match_case(word: str, target_lower: str) -> str`** *(Z. 1335)*
   > Übernimmt Groß-/Kleinschreibung des Originals (z. B. 'Das' -> 'Dass', 'DAS' -> 'DASS').
-- **`filter_punctuation_predictions(text: str, predictions: list[dict[str, Any]], *, min_confidence: float = 0.78) -> list[TextSuggestion]`** *(Z. 1343)*
+- **`filter_punctuation_predictions(text: str, predictions: list[dict[str, Any]], *, min_confidence: float = 0.78) -> list[TextSuggestion]`** *(Z. 1344)*
   > Strikter Python-Diff-Filter für T1 (Artikel 6):
   > Lässt ausschließlich Komma-Einfügungen und eindeutige Fragezeichen-Ausreißer durch.
   > Garantiert 0 Wortänderungen.
-- **`reconstruct_punctuated_transcript(raw_text: str, predictions: list[dict[str, Any]], *, min_confidence: float = 0.72) -> str`** *(Z. 1441)*
+- **`reconstruct_punctuated_transcript(raw_text: str, predictions: list[dict[str, Any]], *, min_confidence: float = 0.72) -> str`** *(Z. 1442)*
   > Glättet fehlende Kommas/Satzpunkte in einem Whisper-Rohtranskript (vor Djot-Markern).
   > Strikter Wort-Integritäts-Check garantiert: Kein einziges Wort darf verändert werden.
-- **`_extract_sentence_window(text: str, masked: str, start: int, end: int, radius: int = 160) -> tuple[int, int]`** *(Z. 1501)*
+- **`_extract_sentence_window(text: str, masked: str, start: int, end: int, radius: int = 160) -> tuple[int, int]`** *(Z. 1502)*
   > Bestimmt ein sauberes Satzfenster um `[start:end]` ohne ` `-Masken zu überqueren.
-- **`find_confusable_candidates(text: str, masked_text: str) -> list[dict[str, Any]]`** *(Z. 1529)*
+- **`find_confusable_candidates(text: str, masked_text: str) -> list[dict[str, Any]]`** *(Z. 1530)*
   > Findet Stolperpaar-Kandidaten im unmaskierten Fließtext und baut `[MASK]`-Satzfenster.
-- **`extract_time_expressions_rules(text: str, masked_text: str) -> list[TimeHit]`** *(Z. 1673)*
+- **`extract_time_expressions_rules(text: str, masked_text: str) -> list[TimeHit]`** *(Z. 1674)*
   > Deterministischer deutscher Zeit- & Epochen-Finder (T3, 0 MB Download).
-- **`collect_known_lexicon_terms(ctx) -> set[str]`** *(Z. 1763)*
+- **`collect_known_lexicon_terms(ctx) -> set[str]`** *(Z. 1764)*
   > Liefert alle bereits bekannten Begriffe & Aliase (kleingeschrieben) aus `lexikon.yaml`.
-- **`collect_known_dict_words(ctx) -> set[str]`** *(Z. 1783)*
+- **`collect_known_dict_words(ctx) -> set[str]`** *(Z. 1784)*
   > Liefert bereits bekannte Wörter aus dem Projektwörterbuch (`woerterbuch.txt`).
-- **`add_entity_to_lexicon(ctx, hit: EntityHit) -> tuple[bool, str]`** *(Z. 1827)*
+- **`add_entity_to_lexicon(ctx, hit: EntityHit) -> tuple[bool, str]`** *(Z. 1828)*
   > Übernimmt eine T2-Entität direkt in `lexikon.yaml` (mit Panel-Refresh).
-- **`add_entity_to_dictionary(ctx, word: str) -> tuple[bool, str]`** *(Z. 1859)*
+- **`add_entity_to_dictionary(ctx, word: str) -> tuple[bool, str]`** *(Z. 1860)*
   > Übernimmt einen Begriff dauerhaft in `woerterbuch.txt`.
-- **`add_time_hit_to_timeline(ctx, hit: TimeHit, track: str = 'Haupthandlung') -> tuple[bool, str]`** *(Z. 1886)*
+- **`add_time_hit_to_timeline(ctx, hit: TimeHit, track: str = 'Haupthandlung') -> tuple[bool, str]`** *(Z. 1887)*
   > Legt aus einem T3-Zeittreffer direkt einen Entwurf in `zeitschiene.yaml` an.
-- **`parse_bib_keys(bib_path: Path) -> dict[str, str]`** *(Z. 1987)*
+- **`add_entity_to_taxo(ctx, hit: EntityHit) -> tuple[bool, str]`** *(Z. 1943)*
+  > Legt aus einer T2-Entität über den optionalen `taxo_kasten`-Service einen `.taxo`-Zettel an.
+- **`add_time_hit_to_taxo(ctx, hit: TimeHit, track: str = 'Haupthandlung') -> tuple[bool, str]`** *(Z. 1959)*
+  > Legt aus einem T3-Zeittreffer über den optionalen `taxo_kasten`-Service einen Zeit-Zettel an.
+- **`parse_bib_keys(bib_path: Path) -> dict[str, str]`** *(Z. 2046)*
   > Extrahiert alle BibTeX-Schlüssel (inkl. Kurztitel falls vorhanden) aus `literatur.bib`.
-- **`split_document_paragraphs(raw_text: str, rel_path: str, *, is_note_file: bool, valid_bib_keys: set[str] | None = None) -> list[dict[str, Any]]`** *(Z. 2024)*
+- **`split_document_paragraphs(raw_text: str, rel_path: str, *, is_note_file: bool, valid_bib_keys: set[str] | None = None) -> list[dict[str, Any]]`** *(Z. 2083)*
   > Zerlegt eine `.dj`/Notiz-Datei in saubere Absätze (ohne YAML/Code) + Inline-Notizen.
-- **`_lexical_features(text: str) -> dict[str, float]`** *(Z. 2099)*
+- **`_lexical_features(text: str) -> dict[str, float]`** *(Z. 2158)*
   > Erzeugt gewichtete Wort- + 4-Zeichen-n-Gramm-Features (0 MB, stark für Deutsch).
-- **`_discover_project_files(project_root: Path) -> list[tuple[Path, str, bool]]`** *(Z. 2157)*
-  > Findet alle Kapitel (`.dj`) und Notizen (`notizen/` / `notes/` / `recherche/`) im Projekt.
-- **`register(ctx) -> None`** *(Z. 4233)*
+- **`_prepare_taxo_text_for_t5(raw_text: str) -> str`** *(Z. 2216)*
+  > Bereitet eine `.taxo`-Datei sauber für den T5-Absatzindex auf (Titel + Synonyme + Inhalt).
+- **`_discover_project_files(project_root: Path, *, include_taxo: bool = True) -> list[tuple[Path, str, bool]]`** *(Z. 2257)*
+  > Findet alle Kapitel (`.dj`), Notizen (`notizen/` / …) und optional `taxo/*.taxo` im Projekt.
+- **`register(ctx) -> None`** *(Z. 4407)*
 
 ---
 

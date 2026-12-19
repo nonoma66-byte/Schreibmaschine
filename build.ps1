@@ -89,6 +89,8 @@ if (-not $SkipNuitka) {
         "--include-module=core.mermaid_svg",
         "--include-module=core.chart_data",
         "--include-module=core.chart_svg",
+        "--include-module=core.taxolang_engine",
+        "--include-module=ui.taxo_card_editor",
         "--include-package=spylls",
         "--include-package=jinja2",
         "--include-package=djot_core",

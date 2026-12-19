@@ -230,10 +230,13 @@ class MainWindow(QMainWindow):
     def _editor_base_dirs(self) -> list[Path]:
         dirs: list[Path] = []
         if self.current_doc is not None and getattr(self.current_doc, "path", None):
-            dirs.append(Path(self.current_doc.path).parent)
+            doc_dir = Path(self.current_doc.path).parent
+            dirs.append(doc_dir)
+            if (doc_dir.parent / "bilder").is_dir() and doc_dir.parent not in dirs:
+                dirs.append(doc_dir.parent)
         if self.project is not None:
             root = getattr(self.project, "root_dir", None) or getattr(self.project, "root", None)
-            if root:
+            if root and Path(root) not in dirs:
                 dirs.append(Path(root))
         return dirs
 

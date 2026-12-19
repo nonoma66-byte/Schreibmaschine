@@ -28,6 +28,7 @@ dist_installer
 Output
 .exe
 .spec
+nuitka-crash-report.xml
 
 # --- Persönliche Daten, Passwörter & Logs ---
 .env

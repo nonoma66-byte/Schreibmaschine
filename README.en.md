@@ -2,7 +2,7 @@
 
 > 🇩🇪 [Deutsche Version](README.md) | 🇬🇧 **English** · 🧭 **[Beginner Guide (Components, Disk Space & Djot Examples)](docs/BEGINNER_GUIDE.en.md)**
 
-![Version](https://img.shields.io/badge/Version-5.5.0.0-blue)
+![Version](https://img.shields.io/badge/Version-5.6.0.0-blue)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Qt)-41CD52?logo=qt&logoColor=white)
 ![Markup](https://img.shields.io/badge/Markup-Djot-8A2BE2)
@@ -33,9 +33,14 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
 
 ---
 
-## ✨ Highlights & Features (v5.5.0.0)
+## ✨ Highlights & Features (v5.6.0.0)
 
-### 🆕 What’s New in v5.5.0.0 (2026-12-17)
+### 🆕 What’s New in v5.6.0.0 (2026-12-19)
+* **TaxoLang Note Box, Profile Card Editor & Chapter Radar (`plugins/taxo_kasten.py`, `ui/taxo_card_editor.py`, Spec 023):** Portable project Zettelkasten (`<project>/taxo/`, one UTF-8 `.taxo` file per card with `.profile.toml`, included automatically in `.zip` project transport, 3-tier engine fallback: PyO3 `taxolang 0.2.0` → CLI → Pure-Python). Ships the decoupled, resizable & maximizable **`TaxoCardEditor`** widget (dynamic form generated from `.profile.toml`, collapsible optional fields, vertical splitter, `parent:` autocomplete, `+ Field`, sigil helpers `@`/`~`/`#`/`&`, lossless Form ↔ Raw toggle), an incremental **Chapter & Section Radar** (matches titles, `~` synonyms & invisible `{% @ID %}` anchors, multi-select *Shared Appearances* filter with exact editor jump), portable collection copy (including media suffixes like `.portrait.jpg`), *Insert into Manuscript* (`::: infobox`, glossary, anchor), Tree/Category/Chronology views, Ghostwriter completions, lossless **1-click migration** from `lexikon.yaml`/`zeitschiene.yaml`, and optional `text_core` integration (T2/T3 card drafts & T5 Project Memory indexing).
+* **Image Capsules & In-Place Editing (`plugins/bilder.py`, `ui/capsule_manager.py`, `ui/hover_preview.py`, `ui/main_window.py`):** Double-clicking, `Ctrl+Click`, context menu, or `Ctrl+Alt+B` on single images, `::: bildreihe`, and `::: umfluss` blocks (both native Djot `{...}\n::: bildreihe` and legacy syntax) now reliably preloads image previews, captions, and attributes and replaces the existing block cleanly in-place without duplication — including robust image path resolution and URL decoding.
+* **Build & Theme Polish (`build.ps1`, `plugins/handbuch.py`):** Explicitly bundles `ui.taxo_card_editor` and `core.taxolang_engine` in the Nuitka standalone build, matches panel/dialog scrollbars and contrast across dark and light themes (including *Christmas / Fireside*), and updates the built-in Handbook and reference docs.
+
+### 🆕 Previously in v5.5.0.0 (2026-12-17)
 * **Local Text Analysis Suite `text_core` (“Buch-Turbo”, `plugins/text_core.py`, `rust/text-core/`, Spec 022):** 100% local, modular CPU analysis suite with zero cloud APIs and zero generative rewriting — cleanly decoupled via the optional portable Rust ONNX sidecar (`text-core-sidecar.exe` v0.4.0 with `ort` + `tokenizers`, strictly outside the Nuitka core). Ships all 7 modules: **T0** sidecar & model manager with disk-space checks & clean removal; **T6** `{lang=...}` foreign-quote detection (DE/EN/FR/LA/IT/ES) + context menu; **T1** silent comma & punctuation checker (strict zero-word-change diff filter + dictation hook); **T4** German confusables radar (*das/dass, seid/seit, wieder/wider, viel/fiel, den/denn, …*); **T2** GLiNER zero-shot NER with one-click export to `lexikon.yaml` & `woerterbuch.txt`; **T3** time & epoch finder with one-click drafts in `zeitschiene.yaml`; **T5** Project Memory (incremental hash cache, note echo with `@key` citations from `literatur.bib`, and cross-chapter duplicate radar).
 * **Native Rust Audio Core & Theme Ambience (`rust/audio-core/`, `core/sound.py`, `core/themes.py`, `plugins/theme_editor.py`, `THIRD_PARTY_LICENSES.txt`, Spec 021):** Optional lightweight Rust/PyO3 DSP module using strictly patent-free audio codecs (`wav`/`mp3`/`flac`/`ogg`, no AAC), `nnnoiseless` speech denoising, 6 organic typing sound variations, and seamless procedural stereo ambience per theme (*fireplace*, *rain*, *historian grandfather clock*, *sci-fi hum*, *steampunk clockwork*) — integrated into the View panel and **Theme Studio** with live preview.
 * **Offline Dictation v1.2 (`plugins/diktat_transkription.py`):** GPU/CUDA/Vulkan hardware advisor, pre-download disk-space checks & cleanup UI for engines and models, live waveform progress widget, *Continue Dictating* in the live overlay, atomic live-to-quality-pass replacement without duplication, Windows 4 KB `stderr` pipe deadlock fix for `whisper-server`, repetition-loop guard, and optional `text_core` (T1) punctuation smoothing.
@@ -82,7 +87,7 @@ The project is built in tandem with **[Google Gemini](https://gemini.google.com/
   * **Lektorat:** `feinsatz.py` (v1.2) — Feinsatz & Typografie, `format_pruefung.py` (v1.0) — Import-Formatprüfung & Fußnoten, `komma_lektorat.py` (v1.0) — Komma- & Satzanfang-Hinweise (80/20), `text_core.py` (v1.0) — Text-Analyse-Paket (text_core)
   * **Optik & UI:** `daisy_wheel.py` (v2.0) — Typenrad / Daisy Wheel, `papier_vorschau.py` (v1.0) — Papier-Lesevorschau, `schreibtisch_deko.py` (v1.0) — Schreibtisch- & Papier-Deko, `shortcut_drawer.py` (v1.0) — Shortcut-Spickzettel (Overlay), `theme_editor.py` (v1.0) — Theme-Studio
   * **Quellen & Medien:** `bilder.py` (v2.1) — Bilder & Bildlayouts, `diagramme.py` (v2.0) — Diagramm- & Daten-Werkstatt
-  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.3) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `url_to_bib.py` (v1.3) — URL to Bib
+  * **Sonstiges:** `bib_editor.py` (v1.0) — BibTeX-Editor, `blindtext.py` (v1.0.0) — Blindtext-Generator, `fuellwoerter.py` (v1.0) — Stilprüfung (Füllwörter & Wiederholungen), `mikrotypografie.py` (v1.3) — Mikrotypografie (Leerzeichen, Striche, Auslassungen & Zitate), `openthesaurus.py` (v1.1) — OpenThesaurus (Synonyme), `taxo_kasten.py` — taxo_kasten.py, `url_to_bib.py` (v1.3) — URL to Bib
   * **Werkzeuge:** `druckvorstufe.py` (v1.0) — Druckvorstufe (PDF/X), `formel_werkstatt.py` (v1.0) — Formel-Werkstatt, `handbuch.py` (v1.0) — Programm-Handbuch, `jahrbuch.py` (v1.3) — Jahrbuch & Sammelband
 <!-- AUTO:PLUGINS:END -->
 

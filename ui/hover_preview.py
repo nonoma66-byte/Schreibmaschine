@@ -24,6 +24,7 @@ import threading
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import unquote
 
 from PySide6.QtCore import QByteArray, QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap, QTextCursor
@@ -41,6 +42,45 @@ _SUBPROCESS_FLAGS = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 _RE_CITE_INLINE = re.compile(r"\[([^\[\]\n]*@[A-Za-z0-9_:-]+[^\[\]\n]*)\]")
 _RE_CITE_KEY = re.compile(r"@([A-Za-z0-9_:-]+)")
 _RE_IMG_MD = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)")
+_RE_LEGACY_IMG_ROW_START = re.compile(r"^:::[ \t]*bildreihe[ \t]*\{[^}]*\}[ \t]*$")
+_RE_LEGACY_UMFLUSS_START = re.compile(r"^:::[ \t]*umfluss[ \t]*\{[^}]*\}[ \t]*$")
+_RE_DIV_FENCE_END = re.compile(r"^:::[ \t]*$")
+
+
+def _find_legacy_image_div_at(doc, pos: int) -> tuple[str, int, int] | None:
+    """Findet einen aufgeklappten Legacy-`::: bildreihe {...}`- oder `::: umfluss {...}`-Block um `pos`."""
+    cur_blk = doc.findBlock(pos)
+    if not cur_blk.isValid():
+        return None
+    probe = cur_blk
+    start_blk = None
+    div_etype = ""
+    while probe.isValid():
+        txt = probe.text().strip()
+        if _RE_LEGACY_IMG_ROW_START.match(txt):
+            start_blk = probe
+            div_etype = "image_row"
+            break
+        if _RE_LEGACY_UMFLUSS_START.match(txt):
+            start_blk = probe
+            div_etype = "div:umfluss"
+            break
+        if probe != cur_blk and _RE_DIV_FENCE_END.match(txt):
+            return None
+        probe = probe.previous()
+    if start_blk is None:
+        return None
+    end_blk = start_blk.next()
+    while end_blk.isValid():
+        if _RE_DIV_FENCE_END.match(end_blk.text().strip()):
+            if end_blk.blockNumber() < cur_blk.blockNumber():
+                return None
+            doc_max = max(0, doc.characterCount() - 1)
+            end_text_pos = end_blk.position() + len(end_blk.text())
+            e_pos = min(doc_max, end_text_pos + (1 if end_text_pos < doc_max else 0))
+            return div_etype, start_blk.position(), e_pos
+        end_blk = end_blk.next()
+    return None
 
 
 def _slice_doc(doc, start: int, end: int) -> str:
@@ -140,6 +180,51 @@ def detect_element_at(editor, pos: int, *, capsule=None) -> tuple[str, dict[str,
                 }
 
             if kind == "image":
+                # Steckt das Bild in einem umschließenden nativen bildreihe-/umfluss-Div,
+                # diesen Gesamtblock statt nur die einzelne Bildzeile liefern!
+                for outer in reversed(active):
+                    if getattr(outer, "kind", "") == "div":
+                        if span_has_class(outer, "bildreihe"):
+                            raw_outer = _slice_doc(doc, outer.start, outer.end)
+                            return "image_row", {
+                                "type": "image_row",
+                                "start": outer.start,
+                                "end": outer.end,
+                                "text": raw_outer,
+                                "content": _slice_doc(doc, outer.content_start, outer.content_end),
+                                "attrs": dict(outer.attrs or {}),
+                                "span": outer,
+                                "capsule": None,
+                                "key": "",
+                            }
+                        if span_has_class(outer, "umfluss"):
+                            raw_outer = _slice_doc(doc, outer.start, outer.end)
+                            return "div:umfluss", {
+                                "type": "div:umfluss",
+                                "start": outer.start,
+                                "end": outer.end,
+                                "text": raw_outer,
+                                "content": _slice_doc(doc, outer.content_start, outer.content_end),
+                                "attrs": dict(outer.attrs or {}),
+                                "span": outer,
+                                "capsule": None,
+                                "key": "umfluss",
+                            }
+                legacy_div = _find_legacy_image_div_at(doc, pos)
+                if legacy_div is not None:
+                    d_type, r_start, r_end = legacy_div
+                    raw_div = _slice_doc(doc, r_start, r_end)
+                    return d_type, {
+                        "type": d_type,
+                        "start": r_start,
+                        "end": r_end,
+                        "text": raw_div,
+                        "content": raw_div,
+                        "attrs": {},
+                        "span": None,
+                        "capsule": None,
+                        "key": "umfluss" if d_type == "div:umfluss" else "",
+                    }
                 raw = _slice_doc(doc, sp.start, sp.end)
                 return "image", {
                     "type": "image",
@@ -247,26 +332,51 @@ def detect_element_at(editor, pos: int, *, capsule=None) -> tuple[str, dict[str,
     if deferred_div_hit is not None:
         return deferred_div_hit
 
+    legacy_div = _find_legacy_image_div_at(doc, pos)
+    if legacy_div is not None:
+        d_type, r_start, r_end = legacy_div
+        raw_div = _slice_doc(doc, r_start, r_end)
+        return d_type, {
+            "type": d_type,
+            "start": r_start,
+            "end": r_end,
+            "text": raw_div,
+            "content": raw_div,
+            "attrs": {},
+            "span": None,
+            "capsule": None,
+            "key": "umfluss" if d_type == "div:umfluss" else "",
+        }
+
     return None
 
 
 def resolve_image_file(url: str, base_dirs: list[Path] | None = None) -> Path | None:
     """Löst einen relativen oder absoluten Bildpfad sicher lokal auf."""
-    raw = (url or "").strip().strip("<>")
+    raw = (url or "").strip().strip("<>").strip()
     if not raw or raw.lower().startswith(("http://", "https://", "data:")):
         return None
-    p = Path(raw)
-    if p.is_absolute() and p.is_file():
-        return p
-    for base in base_dirs or []:
-        if not base:
-            continue
-        cand = (base / raw).resolve()
-        if cand.is_file():
-            return cand
-        cand2 = (base / "bilder" / p.name).resolve()
-        if cand2.is_file():
-            return cand2
+    variants = [raw]
+    if "%" in raw:
+        decoded = unquote(raw)
+        if decoded and decoded not in variants:
+            variants.append(decoded)
+    for cand_str in variants:
+        p = Path(cand_str)
+        if p.is_absolute() and p.is_file():
+            return p
+        for base in base_dirs or []:
+            if not base:
+                continue
+            try:
+                cand = (base / p).resolve()
+                if cand.is_file():
+                    return cand
+                cand2 = (base / "bilder" / p.name).resolve()
+                if cand2.is_file():
+                    return cand2
+            except OSError:
+                continue
     return None
 
 

@@ -1,6 +1,6 @@
 # Code-Referenz: Assets & Typst-Vorlagen (`assets/`)
 
-> **Version:** `v5.5.0.0` | **Typst-Vorlagen:** 10 | [← Zurück zum Index](../CODE_REFERENZ.md)
+> **Version:** `v5.6.0.0` | **Typst-Vorlagen:** 10 | [← Zurück zum Index](../CODE_REFERENZ.md)
 
 Automatisch aus den `.typ`-Vorlagen (`assets/templates/`) sowie der Ordnerstruktur unter `assets/` generiert.
 

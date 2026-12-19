@@ -98,6 +98,7 @@ _DEFAULT_CONFIG: dict[str, Any] = {
     "t2_labels": "Person, Ort, Fachterminus, Institution, Historisches Ereignis",
     "t2_threshold": 0.45,
     "t2_only_new": False,
+    "t5_include_taxo": True,
     "custom_sidecar_path": "",
 }
 
@@ -1926,6 +1927,64 @@ def add_time_hit_to_timeline(ctx, hit: TimeHit, track: str = "Haupthandlung") ->
     return True, f"Entwurf „{hit.date_label}“ in zeitschiene.yaml ({eff_track}) angelegt."
 
 
+def _map_ner_label_to_taxo_kind(label: str) -> str:
+    low = (label or "").strip().casefold()
+    if any(k in low for k in ("person", "figur", "autor", "ansprechpartner")):
+        return "Person"
+    if any(k in low for k in ("ort", "stadt", "region", "land")):
+        return "Ort"
+    if any(k in low for k in ("ereignis", "epoche", "zeit", "frist")):
+        return "Zeit"
+    if any(k in low for k in ("quelle", "aktenzeichen", "dokument")):
+        return "Quelle"
+    return "Glossar"
+
+
+def add_entity_to_taxo(ctx, hit: EntityHit) -> tuple[bool, str]:
+    """Legt aus einer T2-Entität über den optionalen `taxo_kasten`-Service einen `.taxo`-Zettel an."""
+    svc = ctx.get_service("taxo_kasten") if hasattr(ctx, "get_service") else None
+    if svc is None or not hasattr(svc, "create_card_draft"):
+        return False, "Plugin „TaxoLang-Notizkasten“ ist nicht aktiv."
+    kind = _map_ner_label_to_taxo_kind(hit.label)
+    body = f"== Kontext ==\nErkannt via text_core (T2 · {hit.label}, Z. {hit.line}): {hit.context}\n"
+    ok, msg, _path = svc.create_card_draft(
+        title=hit.text.strip(),
+        kind=kind,
+        body=body,
+        open_in_editor=False,
+    )
+    return bool(ok), str(msg)
+
+
+def add_time_hit_to_taxo(ctx, hit: TimeHit, track: str = "Haupthandlung") -> tuple[bool, str]:
+    """Legt aus einem T3-Zeittreffer über den optionalen `taxo_kasten`-Service einen Zeit-Zettel an."""
+    svc = ctx.get_service("taxo_kasten") if hasattr(ctx, "get_service") else None
+    if svc is None or not hasattr(svc, "create_card_draft"):
+        return False, "Plugin „TaxoLang-Notizkasten“ ist nicht aktiv."
+    cur_doc = getattr(ctx, "current_doc", None)
+    chapter_name = ""
+    if cur_doc is not None and getattr(cur_doc, "path", None):
+        chapter_name = Path(cur_doc.path).name
+    meta: dict[str, Any] = {}
+    if hit.date_label:
+        meta["datum"] = hit.date_label
+    if hit.sort_key:
+        meta["sort_key"] = hit.sort_key
+    if track.strip():
+        meta["spur"] = track.strip()
+    if chapter_name:
+        meta["kapitel"] = chapter_name
+    body = f"== Kontext ==\nEntwurf aus text_core (T3 · {hit.kind}, Z. {hit.line}): {hit.context}\n"
+    ok, msg, _path = svc.create_card_draft(
+        title=(hit.suggested_title or hit.date_label).strip(),
+        kind="Zeit",
+        meta=meta,
+        body=body,
+        open_in_editor=False,
+    )
+    return bool(ok), str(msg)
+
+
 # -----------------------------------------------------------------------------
 # 6c. T5: ProjektGedächtnis (Notiz-Echo mit @key) & Doppelungs-Radar
 # -----------------------------------------------------------------------------
@@ -2154,8 +2213,53 @@ def _dense_cosine(a: list[float], b: list[float]) -> float:
     return max(0.0, min(1.0, float(dot)))
 
 
-def _discover_project_files(project_root: Path) -> list[tuple[Path, str, bool]]:
-    """Findet alle Kapitel (`.dj`) und Notizen (`notizen/` / `notes/` / `recherche/`) im Projekt."""
+def _prepare_taxo_text_for_t5(raw_text: str) -> str:
+    """Bereitet eine `.taxo`-Datei sauber für den T5-Absatzindex auf (Titel + Synonyme + Inhalt)."""
+    text = (raw_text or "").replace("\r\n", "\n").replace("\r", "\n")
+    title = ""
+    extra_bits: list[str] = []
+    body = text
+    m = re.match(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", text, re.DOTALL)
+    if m:
+        body = text[m.end() :]
+        for line in m.group(1).splitlines():
+            if ":" not in line:
+                continue
+            k, v = line.split(":", 1)
+            key = k.strip().lower()
+            val = v.strip().strip("\"'")
+            if not val:
+                continue
+            if key in ("title", "titel", "name") and not title:
+                title = val
+            elif key in ("type", "kind", "datum", "zeitraum", "ort", "quelle"):
+                extra_bits.append(f"{key}: {val}")
+
+    clean_lines: list[str] = []
+    if title:
+        header = f"{title} ({', '.join(extra_bits)})" if extra_bits else title
+        clean_lines.append(header)
+        clean_lines.append("")
+
+    for ln in body.splitlines():
+        s = ln.strip()
+        if s.startswith("==") and s.endswith("=="):
+            clean_lines.append(s.strip("= "))
+        elif s.startswith("~"):
+            alias_clean = re.sub(r"\{[^}]*\}", "", s[1:]).replace("_", " ").strip()
+            if alias_clean:
+                clean_lines.append(alias_clean)
+        else:
+            clean_lines.append(ln)
+    return "\n".join(clean_lines).strip()
+
+
+def _discover_project_files(
+    project_root: Path,
+    *,
+    include_taxo: bool = True,
+) -> list[tuple[Path, str, bool]]:
+    """Findet alle Kapitel (`.dj`), Notizen (`notizen/` / …) und optional `taxo/*.taxo` im Projekt."""
     root = Path(project_root)
     if not root.is_dir():
         return []
@@ -2168,11 +2272,20 @@ def _discover_project_files(project_root: Path) -> list[tuple[Path, str, bool]]:
         dirnames[:] = [d for d in sorted(dirnames) if d.lower() not in skip_dirs and not d.startswith(".")]
         cur_dir = Path(dirpath)
         rel_parts = {p.lower() for p in cur_dir.relative_to(root).parts}
-        is_note = bool(rel_parts & note_dir_names)
+        in_taxo = "taxo" in rel_parts
+        is_note = bool(rel_parts & note_dir_names) or in_taxo
         for fname in sorted(filenames):
             fpath = cur_dir / fname
+            low_name = fname.lower()
             suf = fpath.suffix.lower()
-            if suf == ".dj" or (is_note and suf in (".md", ".txt")):
+            is_valid_taxo = (
+                include_taxo
+                and in_taxo
+                and suf == ".taxo"
+                and not low_name.endswith(".taxo.list")
+                and not low_name.endswith(".taxo.inv")
+            )
+            if suf == ".dj" or (is_note and suf in (".md", ".txt")) or is_valid_taxo:
                 resolved = fpath.resolve()
                 if resolved not in seen:
                     seen.add(resolved)
@@ -2210,6 +2323,7 @@ class ProjectMemoryIndex:
         *,
         use_onnx_embeddings: bool = False,
         embed_model_dir: str = "",
+        include_taxo: bool = True,
     ) -> dict[str, Any]:
         """Synchronisiert den Projekt-Index inkrementell (nur geänderte Dateien neu berechnen)."""
         root = Path(project_root)
@@ -2220,7 +2334,7 @@ class ProjectMemoryIndex:
         cache = self._load_cache(cache_file)
         cached_files: dict[str, Any] = dict(cache.get("files") or {})
 
-        discovered = _discover_project_files(root)
+        discovered = _discover_project_files(root, include_taxo=include_taxo)
         new_files_map: dict[str, Any] = {}
         recomputed_files = 0
         all_chunks: list[dict[str, Any]] = []
@@ -2253,6 +2367,8 @@ class ProjectMemoryIndex:
                     raw = fpath.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     continue
+                if fpath.suffix.lower() == ".taxo":
+                    raw = _prepare_taxo_text_for_t5(raw)
                 chunks = split_document_paragraphs(
                     raw, rel, is_note_file=is_note, valid_bib_keys=valid_bib_keys
                 )
@@ -2658,11 +2774,16 @@ class TextCoreService:
     def _memory_index(self) -> ProjectMemoryIndex:
         return ProjectMemoryIndex(self.storage, self.sidecar)
 
-    def sync_project_memory(self, project_root: Path) -> dict[str, Any]:
+    def sync_project_memory(
+        self, project_root: Path, *, include_taxo: bool = True
+    ) -> dict[str, Any]:
         use_onnx = self.is_available("t5_embed")
         mdir = str(self.storage.model_dir("t5_embed")) if use_onnx else ""
         return self._memory_index().sync_project(
-            project_root, use_onnx_embeddings=use_onnx, embed_model_dir=mdir
+            project_root,
+            use_onnx_embeddings=use_onnx,
+            embed_model_dir=mdir,
+            include_taxo=include_taxo,
         )
 
     def find_related_notes(
@@ -2673,13 +2794,14 @@ class TextCoreService:
         current_rel_path: str = "",
         top_k: int = 6,
         min_score: float = 0.14,
+        include_taxo: bool = True,
     ) -> list[NoteEchoHit]:
         """Findet thematisch passende Projekt-Notizen/Exzerpte samt `@key` aus `literatur.bib`."""
         q_clean = " ".join((query_text or "").split()).strip()
         if len(q_clean) < 12 or not project_root:
             return []
 
-        idx = self.sync_project_memory(project_root)
+        idx = self.sync_project_memory(project_root, include_taxo=include_taxo)
         bib_map: dict[str, str] = idx["bib_map"]
         # Bevorzugt Notizen; falls Projekt noch keine Notizen hat, auch andere Kapitel durchsuchen
         candidates = [c for c in idx["chunks"] if c.get("is_note")]
@@ -3037,6 +3159,11 @@ class TextCoreDialog(QDialog):
         self.btn_t3_timeline.setEnabled(False)
         self.btn_t3_timeline.setVisible(False)
         self.btn_t3_timeline.clicked.connect(self._add_selected_to_timeline)
+        self.btn_taxo_card = QPushButton("🗂 Als .taxo-Zettel")
+        self.btn_taxo_card.setToolTip("Als neuen Zettel im TaxoLang-Notizkasten (taxo/) anlegen")
+        self.btn_taxo_card.setEnabled(False)
+        self.btn_taxo_card.setVisible(False)
+        self.btn_taxo_card.clicked.connect(self._add_selected_to_taxo)
         self.btn_ignore = QPushButton("Ignorieren")
         self.btn_ignore.setEnabled(False)
         self.btn_ignore.clicked.connect(self._ignore_selected)
@@ -3046,6 +3173,7 @@ class TextCoreDialog(QDialog):
         act_row.addWidget(self.btn_t2_dict)
         act_row.addWidget(self.btn_t2_index)
         act_row.addWidget(self.btn_t3_timeline)
+        act_row.addWidget(self.btn_taxo_card)
         act_row.addWidget(self.btn_ignore)
         act_row.addStretch()
         al.addLayout(act_row)
@@ -3069,7 +3197,11 @@ class TextCoreDialog(QDialog):
         self.lbl_t5_info.setWordWrap(True)
         self.btn_t5_sync = QPushButton("🔄 Index aktualisieren")
         self.btn_t5_sync.clicked.connect(self._run_t5_sync)
+        self.chk_t5_taxo = QCheckBox("taxo/-Zettel einbeziehen")
+        self.chk_t5_taxo.setChecked(bool(self.cfg.get("t5_include_taxo", True)))
+        self.chk_t5_taxo.toggled.connect(self._on_t5_taxo_toggled)
         mem_head.addWidget(self.lbl_t5_info, stretch=1)
+        mem_head.addWidget(self.chk_t5_taxo)
         mem_head.addWidget(self.btn_t5_sync)
         mem_l.addLayout(mem_head)
 
@@ -3321,6 +3453,11 @@ class TextCoreDialog(QDialog):
         self.btn_t2_dict.setVisible(is_t2)
         self.btn_t2_index.setVisible(is_t2)
         self.btn_t3_timeline.setVisible(is_t3)
+        has_taxo_svc = (
+            hasattr(self.ctx, "get_service")
+            and self.ctx.get_service("taxo_kasten") is not None
+        )
+        self.btn_taxo_card.setVisible((is_t2 or is_t3) and has_taxo_svc)
 
         avail = self.service.is_available(mod)
         if not avail:
@@ -3525,6 +3662,7 @@ class TextCoreDialog(QDialog):
             self.btn_t2_lexicon.setEnabled(has_any)
             self.btn_t2_dict.setEnabled(has_any)
             self.btn_t2_index.setEnabled(has_any)
+            self.btn_taxo_card.setEnabled(has_any)
             self.btn_ignore.setEnabled(has_any)
             count_shown = len(vis)
         elif mod == "t3_time":
@@ -3550,6 +3688,7 @@ class TextCoreDialog(QDialog):
                 )
             has_any = bool(self._time_hits)
             self.btn_t3_timeline.setEnabled(has_any)
+            self.btn_taxo_card.setEnabled(has_any)
             self.btn_ignore.setEnabled(has_any)
             count_shown = len(self._time_hits)
         else:
@@ -3779,6 +3918,35 @@ class TextCoreDialog(QDialog):
         else:
             QMessageBox.information(self, "Zeitschiene", msg)
 
+    def _add_selected_to_taxo(self) -> None:
+        mod = self._active_module_id()
+        if mod == "t2_ner":
+            ent = self._current_entity()
+            if ent is None:
+                return
+            ok, msg = add_entity_to_taxo(self.ctx, ent)
+        elif mod == "t3_time":
+            th = self._current_time_hit()
+            if th is None:
+                return
+            track = self.cmb_t3_track.currentText().strip() or "Haupthandlung"
+            ok, msg = add_time_hit_to_taxo(self.ctx, th, track=track)
+        else:
+            return
+        if ok:
+            self.ctx.show_status(msg)
+            self.lbl_analyze_status.setText(f"✓ {msg}")
+        else:
+            QMessageBox.information(self, "TaxoLang-Notizkasten", msg)
+
+    def _on_t5_taxo_toggled(self, checked: bool) -> None:
+        self.cfg["t5_include_taxo"] = bool(checked)
+        if hasattr(self.ctx, "save_config"):
+            try:
+                self.ctx.save_config(self.cfg)
+            except Exception:
+                pass
+
     def _ignore_selected(self) -> None:
         mod = self._active_module_id()
         if mod == "t2_ner":
@@ -3847,8 +4015,10 @@ class TextCoreDialog(QDialog):
         self.btn_t5_sync.setEnabled(False)
         self.lbl_t5_status.setText("Aktualisiere Projekt-Index im Hintergrund …")
 
+        include_taxo = bool(self.cfg.get("t5_include_taxo", True))
+
         def _work() -> dict[str, Any]:
-            return self.service.sync_project_memory(root)
+            return self.service.sync_project_memory(root, include_taxo=include_taxo)
 
         def _done(res: dict[str, Any]) -> None:
             self.btn_t5_sync.setEnabled(True)
@@ -3886,8 +4056,12 @@ class TextCoreDialog(QDialog):
         self.btn_t5_echo.setEnabled(False)
         self.lbl_t5_status.setText("Suche passende Notizen & Quellen …")
 
+        include_taxo = bool(self.cfg.get("t5_include_taxo", True))
+
         def _work() -> list[NoteEchoHit]:
-            return self.service.find_related_notes(query, root, current_rel_path=cur_rel)
+            return self.service.find_related_notes(
+                query, root, current_rel_path=cur_rel, include_taxo=include_taxo
+            )
 
         def _done(hits: list[NoteEchoHit]) -> None:
             self.btn_t5_echo.setEnabled(True)

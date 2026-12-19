@@ -5,6 +5,7 @@ import shutil
 import unicodedata
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QIcon, QPixmap, QTextCursor
@@ -154,17 +155,220 @@ _HTML_BILDLAYOUT_CSS = """
 # -----------------------------------------------------------------------------
 # 1. Export-Preprocessor: ::: bildreihe & ::: umfluss (global für alle Vorlagen)
 # -----------------------------------------------------------------------------
+# Natives Djot ({...}\n::: bildreihe) UND fehlertoleranter Fallback (::: bildreihe {...})
 _RE_BILDREIHE = re.compile(
-    r"^:::\s*bildreihe(?:\s*\{([^}]*)\})?\s*\n(.*?)\n:::\s*$",
+    r"^(?:(\{[^\n}]*\})[ \t]*\r?\n)?:::[ \t]*bildreihe(?:[ \t]*(\{[^}]*\}))?[ \t]*\r?\n(.*?)\r?\n:::[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
 
 _RE_UMFLUSS = re.compile(
-    r"^:::\s*umfluss(?:\s*\{([^}]*)\})?\s*\n(.*?)\n:::\s*$",
+    r"^(?:(\{[^\n}]*\})[ \t]*\r?\n)?:::[ \t]*umfluss(?:[ \t]*(\{[^}]*\}))?[ \t]*\r?\n(.*?)\r?\n:::[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
 
 _RE_IMG_LINE = re.compile(r"^!\[(.*?)\]\(([^)]+)\)(?:\s*\{[^}]*\})?\s*$")
+
+_RE_ATTR_TOKEN = re.compile(
+    r'([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|([^\s}]+))'
+    r"|([#.][A-Za-z0-9_:-]+)"
+)
+
+
+def _unescape_djot_attr(val: str) -> str:
+    return re.sub(r'\\(["\'\\])', r"\1", val)
+
+
+def _parse_djot_attrs(attr_str: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Zerlegt einen Djot-Attributblock (ohne äußere `{}`) in `(id_und_klassen, key_values)`."""
+    tokens: list[str] = []
+    kv_list: list[tuple[str, str]] = []
+    for m in _RE_ATTR_TOKEN.finditer(attr_str or ""):
+        if m.group(5) is not None:
+            tokens.append(m.group(5))
+        else:
+            key = m.group(1)
+            raw_val = (
+                _unescape_djot_attr(m.group(2))
+                if m.group(2) is not None
+                else (
+                    _unescape_djot_attr(m.group(3))
+                    if m.group(3) is not None
+                    else (m.group(4) or "")
+                )
+            )
+            kv_list.append((key, raw_val))
+    return tokens, kv_list
+
+
+def _parse_single_image(text: str) -> dict[str, Any] | None:
+    """Parst eine einzelne Djot-Bildzeile `![Alt](pfad){...}` in strukturierte Felder.
+
+    Unterstützt verschachtelte `[...]` im Alt-Text (z. B. `[@key]`), `<pfad mit leerzeichen>`,
+    optionale vorangestellte `{...}`-Blockattribute sowie nachfolgende `{...}`-Inlineattribute.
+    """
+    s = (text or "").strip()
+    if not s:
+        return None
+
+    pre_attr_str = ""
+    if s.startswith("{"):
+        nl_idx = s.find("\n")
+        if nl_idx > 0:
+            first_line = s[:nl_idx].strip()
+            if first_line.endswith("}"):
+                pre_attr_str = first_line[1:-1]
+                s = s[nl_idx + 1 :].strip()
+
+    if not s.startswith("!["):
+        return None
+
+    # 1. Alt-Text bis zum passenden ']' (mit verschachtelten [...] und Escapes)
+    i = 2
+    depth = 0
+    n = len(s)
+    alt_end = -1
+    while i < n:
+        ch = s[i]
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            if depth == 0:
+                alt_end = i
+                break
+            depth -= 1
+        i += 1
+    if alt_end < 0 or alt_end + 1 >= n or s[alt_end + 1] != "(":
+        return None
+
+    alt_text = s[2:alt_end].strip()
+
+    # 2. Bildpfad innerhalb von (...) — inkl. <...> oder geschachtelter Klammern
+    j = alt_end + 2
+    while j < n and s[j] in " \t":
+        j += 1
+    if j >= n:
+        return None
+
+    if s[j] == "<":
+        j += 1
+        path_start = j
+        while j < n:
+            if s[j] == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if s[j] == ">":
+                break
+            j += 1
+        if j >= n or s[j] != ">":
+            return None
+        raw_path = s[path_start:j].strip()
+        j += 1
+        while j < n and s[j] in " \t":
+            j += 1
+        if j >= n or s[j] != ")":
+            return None
+        path_end = j
+    else:
+        path_start = j
+        p_depth = 0
+        path_end = -1
+        while j < n:
+            ch = s[j]
+            if ch == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if ch == "(":
+                p_depth += 1
+            elif ch == ")":
+                if p_depth == 0:
+                    path_end = j
+                    break
+                p_depth -= 1
+            j += 1
+        if path_end < 0:
+            return None
+        raw_path = s[path_start:path_end].strip()
+
+    if not raw_path:
+        return None
+
+    # 3. Optionale Inline-Attribute {...} nach ')'
+    rest = s[path_end + 1 :].strip()
+    inline_attr_str = ""
+    if rest:
+        if not (rest.startswith("{") and rest.endswith("}")):
+            return None
+        # Sicherstellen, dass es ein einzelner sauber geschlossener Attributblock ist
+        in_quote: str | None = None
+        k = 1
+        rlen = len(rest)
+        while k < rlen:
+            ch = rest[k]
+            if ch == "\\" and in_quote and k + 1 < rlen:
+                k += 2
+                continue
+            if in_quote:
+                if ch == in_quote:
+                    in_quote = None
+            else:
+                if ch in ('"', "'"):
+                    in_quote = ch
+                elif ch == "}":
+                    if k != rlen - 1:
+                        return None
+                    break
+            k += 1
+        if in_quote is not None:
+            return None
+        inline_attr_str = rest[1:-1]
+
+    combined_attrs = " ".join(p for p in (pre_attr_str, inline_attr_str) if p.strip())
+    tokens, kv_list = _parse_djot_attrs(combined_attrs)
+
+    align = ""
+    frame = True
+    extra_tokens: list[str] = []
+    for tok in tokens:
+        low = tok.lower()
+        if low in (".zentriert", ".center"):
+            align = ".zentriert"
+        elif low in (".links", ".left"):
+            align = ".links"
+        elif low in (".rechts", ".right"):
+            align = ".rechts"
+        elif low in (".ohne-rahmen", ".no-frame"):
+            frame = False
+        else:
+            extra_tokens.append(tok)
+
+    width = ""
+    source = ""
+    extra_kv: list[tuple[str, str]] = []
+    for key, val in kv_list:
+        klow = key.lower()
+        if klow == "width":
+            width = _normalize_dim_value(val)
+        elif klow == "quelle":
+            source = val.strip()
+        elif klow == "rahmen":
+            if val.strip().lower() == "false":
+                frame = False
+        else:
+            extra_kv.append((key, val))
+
+    return {
+        "alt": alt_text,
+        "path": raw_path,
+        "align": align,
+        "frame": frame,
+        "width": width,
+        "source": source,
+        "extra_tokens": extra_tokens,
+        "extra_kv": extra_kv,
+    }
 
 
 def _typst_str(val: str) -> str:
@@ -238,8 +442,12 @@ def _normalize_row_valign(raw: str) -> str:
 
 
 def _parse_bildreihe(match: re.Match) -> dict[str, Any]:
-    attrs_raw = match.group(1) or ""
-    body = match.group(2)
+    attrs_raw = " ".join(
+        part.strip().strip("{}")
+        for part in (match.group(1), match.group(2))
+        if part
+    )
+    body = match.group(3)
 
     hoehe = "4.5cm"
     abstand = "3.5mm"
@@ -255,20 +463,20 @@ def _parse_bildreihe(match: re.Match) -> dict[str, Any]:
     m_gap = re.search(r'abstand\s*=\s*"?([0-9]+(?:[.,][0-9]+)?(?:cm|mm|pt|em|%))"?', attrs_raw, re.IGNORECASE)
     if m_gap:
         abstand = _normalize_dim_value(m_gap.group(1))
-    m_mode = re.search(r"modus\s*=\s*([A-Za-z_-]+)", attrs_raw, re.IGNORECASE)
+    m_mode = re.search(r'modus\s*=\s*"?([A-Za-z_-]+)"?', attrs_raw, re.IGNORECASE)
     if m_mode:
         modus = _normalize_row_mode(m_mode.group(1))
-    m_valign = re.search(r"ausrichtung\s*=\s*([A-Za-z_-]+)", attrs_raw, re.IGNORECASE)
+    m_valign = re.search(r'ausrichtung\s*=\s*"?([A-Za-z_-]+)"?', attrs_raw, re.IGNORECASE)
     if m_valign:
         ausrichtung = _normalize_row_valign(m_valign.group(1))
-    m_cols = re.search(r"spalten\s*=\s*(\d+)", attrs_raw, re.IGNORECASE)
+    m_cols = re.search(r'spalten\s*=\s*"?(\d+)"?', attrs_raw, re.IGNORECASE)
     if m_cols:
         val_cols = int(m_cols.group(1))
         if val_cols >= 1:
             spalten = val_cols
-    if re.search(r"buchstaben\s*=\s*false", attrs_raw, re.IGNORECASE):
+    if re.search(r'buchstaben\s*=\s*"?false"?', attrs_raw, re.IGNORECASE):
         buchstaben = "false"
-    if re.search(r"rahmen\s*=\s*false", attrs_raw, re.IGNORECASE) or re.search(
+    if re.search(r'rahmen\s*=\s*"?false"?', attrs_raw, re.IGNORECASE) or re.search(
         r"\.(?:ohne-rahmen|no-frame)\b", attrs_raw, re.IGNORECASE
     ):
         rahmen = "false"
@@ -281,10 +489,9 @@ def _parse_bildreihe(match: re.Match) -> dict[str, Any]:
         line = raw_line.strip()
         if not line:
             continue
-        m_img = _RE_IMG_LINE.match(line)
-        if m_img:
-            sub, path = m_img.group(1).strip(), m_img.group(2).strip()
-            images.append((path, sub))
+        parsed_img = _parse_single_image(line)
+        if parsed_img is not None:
+            images.append((parsed_img["path"], parsed_img["alt"]))
         elif re.match(r"^(Quellen?|Fotos?|Abbildungsnachweis)\s*:", line, re.IGNORECASE):
             quelle_lines.append(line)
         else:
@@ -372,8 +579,12 @@ def _convert_bildreihe_fallback(match: re.Match) -> str:
 
 
 def _parse_umfluss(match: re.Match):
-    attrs_raw = match.group(1) or ""
-    body = match.group(2)
+    attrs_raw = " ".join(
+        part.strip().strip("{}")
+        for part in (match.group(1), match.group(2))
+        if part
+    )
+    body = match.group(3)
 
     breite = "3.8cm"
     seite = "left"
@@ -386,9 +597,9 @@ def _parse_umfluss(match: re.Match):
     m_b = re.search(r'breite\s*=\s*"?([0-9]+(?:[.,][0-9]+)?(?:cm|mm|pt|%))"?', attrs_raw, re.IGNORECASE)
     if m_b:
         breite = _normalize_dim_value(m_b.group(1))
-    if re.search(r"seite\s*=\s*(?:rechts|right)", attrs_raw, re.IGNORECASE):
+    if re.search(r'seite\s*=\s*"?(?:rechts|right)"?', attrs_raw, re.IGNORECASE):
         seite = "right"
-    if re.search(r"rahmen\s*=\s*false", attrs_raw, re.IGNORECASE):
+    if re.search(r'rahmen\s*=\s*"?false"?', attrs_raw, re.IGNORECASE):
         rahmen = "false"
 
     img_path = ""
@@ -396,10 +607,10 @@ def _parse_umfluss(match: re.Match):
     rest_lines: list[str] = []
     for line in body.splitlines():
         if not img_path:
-            m_img = _RE_IMG_LINE.match(line.strip())
-            if m_img:
-                img_alt = m_img.group(1).strip()
-                img_path = m_img.group(2).strip()
+            parsed_img = _parse_single_image(line.strip())
+            if parsed_img is not None:
+                img_alt = parsed_img["alt"]
+                img_path = parsed_img["path"]
                 continue
         rest_lines.append(line)
 
@@ -479,9 +690,72 @@ def _resolve_base_dir(ctx) -> tuple[Path | None, str]:
 
     doc = ctx.current_doc
     if doc is not None and getattr(doc, "path", None):
-        return Path(doc.path).parent, "Dokumentordner"
+        doc_dir = Path(doc.path).parent
+        if not (doc_dir / "bilder").is_dir() and (doc_dir.parent / "bilder").is_dir():
+            return doc_dir.parent, "Projektordner"
+        return doc_dir, "Dokumentordner"
 
     return None, ""
+
+
+def _resolve_search_dirs(ctx) -> list[Path]:
+    """Liefert alle relevanten Basisverzeichnisse zur Auflösung lokaler Bildpfade."""
+    candidates: list[Path] = []
+    proj = ctx.project
+    if proj is not None:
+        root = getattr(proj, "root_dir", None) or getattr(proj, "root", None)
+        if root is not None:
+            candidates.append(Path(root))
+
+    doc = ctx.current_doc
+    if doc is not None and getattr(doc, "path", None):
+        doc_dir = Path(doc.path).parent
+        candidates.append(doc_dir)
+        if doc_dir.parent != doc_dir:
+            candidates.append(doc_dir.parent)
+
+    out: list[Path] = []
+    seen: set[str] = set()
+    for d in candidates:
+        try:
+            key = str(d.resolve()).lower()
+        except OSError:
+            key = str(d).lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
+
+
+def _resolve_image_path(raw_path: str, search_dirs: list[Path]) -> Path | None:
+    """Löst einen relativen, URL-kodierten oder absoluten Bildpfad sicher lokal auf."""
+    cleaned = (raw_path or "").strip().strip("<>").strip()
+    if not cleaned or cleaned.lower().startswith(("http://", "https://", "data:")):
+        return None
+
+    variants = [cleaned]
+    if "%" in cleaned:
+        decoded = unquote(cleaned)
+        if decoded and decoded not in variants:
+            variants.append(decoded)
+
+    for cand_str in variants:
+        p = Path(cand_str)
+        if p.is_absolute() and p.is_file():
+            return p
+        for base in search_dirs:
+            if not base:
+                continue
+            try:
+                cand = (base / p).resolve()
+                if cand.is_file():
+                    return cand
+                cand2 = (base / "bilder" / p.name).resolve()
+                if cand2.is_file():
+                    return cand2
+            except OSError:
+                continue
+    return None
 
 
 def _list_project_images(images_dir: Path | None) -> list[tuple[str, Path]]:
@@ -529,22 +803,48 @@ class ImageInsertDialog(QDialog):
             }
         )
         self._loading: bool = False
+        self._single_extra_kv: list[tuple[str, str]] = []
         self.base_dir, self.base_label = _resolve_base_dir(ctx)
+        self.search_dirs: list[Path] = _resolve_search_dirs(ctx)
         self.images_dir: Path | None = (self.base_dir / "bilder") if self.base_dir else None
         self.project_images: list[tuple[str, Path]] = _list_project_images(self.images_dir)
         self.result_djot: str = ""
         self.used_tab: int = initial_tab
 
-        self.setWindowTitle("Bilder & Bildlayouts einfügen")
+        stripped_initial = initial_text.strip() if initial_text else ""
+        row_match = _RE_BILDREIHE.match(stripped_initial) if stripped_initial else None
+        wrap_match = _RE_UMFLUSS.match(stripped_initial) if (stripped_initial and row_match is None) else None
+        single_data = (
+            _parse_single_image(stripped_initial)
+            if (stripped_initial and row_match is None and wrap_match is None)
+            else None
+        )
+        is_editing = bool(row_match or wrap_match or single_data)
+        self._is_editing = is_editing
+
+        if is_editing:
+            edit_titles = ("Bild bearbeiten", "Bildreihe bearbeiten", "Textumfluss bearbeiten")
+            auto_tab = 1 if row_match is not None else (2 if wrap_match is not None else 0)
+            self.setWindowTitle(edit_titles[auto_tab])
+        else:
+            self.setWindowTitle("Bilder & Bildlayouts einfügen")
         self.resize(720, 690)
 
-        row_match = _RE_BILDREIHE.match(initial_text.strip()) if initial_text else None
-        plain_initial = "" if row_match else initial_text
+        plain_initial = "" if is_editing else initial_text
 
         self._build_ui(plain_initial)
-        if row_match is not None:
+        if single_data is not None:
+            self._prefill_from_single_image(single_data)
+        elif row_match is not None:
             self._prefill_from_row_match(row_match)
-        self.tabs.setCurrentIndex(max(0, min(2, initial_tab)))
+        elif wrap_match is not None:
+            self._prefill_from_wrap_match(wrap_match)
+
+        target_tab = (
+            1 if row_match is not None
+            else (2 if wrap_match is not None else (0 if single_data is not None else initial_tab))
+        )
+        self.tabs.setCurrentIndex(max(0, min(2, target_tab)))
         self._update_preview_djot()
 
     def _build_ui(self, initial_text: str) -> None:
@@ -581,7 +881,9 @@ class ImageInsertDialog(QDialog):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Einfügen")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(
+            "Übernehmen" if self._is_editing else "Einfügen"
+        )
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Abbrechen")
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
@@ -834,6 +1136,75 @@ class ImageInsertDialog(QDialog):
         self._sync_row_valign_enabled()
         self._update_preview_djot()
 
+    def _select_existing_combo_for_path(self, combo: QComboBox, resolved: Path | None) -> None:
+        combo.blockSignals(True)
+        try:
+            matched_idx = 0
+            if resolved is not None:
+                try:
+                    target_key = str(resolved.resolve()).lower()
+                except OSError:
+                    target_key = str(resolved).lower()
+                for i in range(1, combo.count()):
+                    data = combo.itemData(i)
+                    if not data:
+                        continue
+                    try:
+                        cand_key = str(Path(str(data)).resolve()).lower()
+                    except OSError:
+                        cand_key = str(data).lower()
+                    if cand_key == target_key:
+                        matched_idx = i
+                        break
+            combo.setCurrentIndex(matched_idx)
+        finally:
+            combo.blockSignals(False)
+
+    def _prefill_from_single_image(self, data: dict[str, Any]) -> None:
+        """Lädt ein bestehendes Einzelbild `![Alt](pfad){...}` vollständig in den Dialog."""
+        self._loading = True
+        try:
+            raw_path = str(data.get("path", "")).strip()
+            resolved = _resolve_image_path(raw_path, self.search_dirs)
+            self._single_extra_kv = list(data.get("extra_kv") or [])
+
+            self.single_alt_edit.setText(str(data.get("alt", "")))
+            self.single_source_edit.setText(str(data.get("source", "")))
+
+            width = str(data.get("width", "")).strip()
+            if width:
+                w_idx = self.single_width_combo.findText(width)
+                if w_idx >= 0:
+                    self.single_width_combo.setCurrentIndex(w_idx)
+                else:
+                    self.single_width_combo.setCurrentText(width)
+            else:
+                orig_idx = self.single_width_combo.findText("Originalgröße")
+                self.single_width_combo.setCurrentIndex(orig_idx if orig_idx >= 0 else 0)
+
+            align = str(data.get("align", "")).strip()
+            a_idx = self.single_align_combo.findData(align)
+            if a_idx >= 0:
+                self.single_align_combo.setCurrentIndex(a_idx)
+
+            extra_tokens = list(data.get("extra_tokens") or [])
+            self.single_id_edit.setText(" ".join(extra_tokens))
+            self.single_frame_check.setChecked(bool(data.get("frame", True)))
+
+            self._select_existing_combo_for_path(self.single_existing_combo, resolved)
+            display_path = str(resolved) if resolved is not None else raw_path
+            self.single_path_edit.setText(display_path)
+            if resolved is not None:
+                self._set_preview_pixmap(self.single_preview_label, resolved, 560, 185, self.single_info_label)
+            else:
+                self.single_preview_label.setPixmap(QPixmap())
+                self.single_preview_label.setText(
+                    f"Bilddatei nicht gefunden:\n{raw_path}" if raw_path else "Noch kein Bild ausgewählt"
+                )
+                self.single_info_label.setText("")
+        finally:
+            self._loading = False
+
     def _prefill_from_row_match(self, match: re.Match) -> None:
         """Lädt eine bestehende ::: bildreihe vollständig zum Bearbeiten in den Dialog."""
         data = _parse_bildreihe(match)
@@ -841,12 +1212,8 @@ class ImageInsertDialog(QDialog):
         try:
             self.row_table.setRowCount(0)
             for raw_path, sub in data["images"]:
-                resolved = Path(raw_path)
-                if self.base_dir and not resolved.is_absolute():
-                    cand = self.base_dir / raw_path
-                    if cand.is_file():
-                        resolved = cand
-                self._append_row_image(resolved, sub)
+                resolved = _resolve_image_path(raw_path, self.search_dirs)
+                self._append_row_image(resolved if resolved is not None else Path(raw_path), sub)
 
             self.row_height_combo.setCurrentText(data["hoehe"])
             self.row_gap_combo.setCurrentText(data["abstand"])
@@ -870,6 +1237,31 @@ class ImageInsertDialog(QDialog):
             self.row_caption_edit.setText(" ".join(data["text_lines"]))
             self.row_source_edit.setText(" ".join(data["quelle_lines"]))
             self._sync_row_valign_enabled()
+        finally:
+            self._loading = False
+
+    def _prefill_from_wrap_match(self, match: re.Match) -> None:
+        """Lädt einen bestehenden ::: umfluss-Block vollständig zum Bearbeiten in den Dialog."""
+        img_path, _img_alt, text_body, breite, seite, rahmen, versatz = _parse_umfluss(match)
+        self._loading = True
+        try:
+            resolved = _resolve_image_path(img_path, self.search_dirs)
+            self._select_existing_combo_for_path(self.wrap_existing_combo, resolved)
+            self.wrap_path_edit.setText(str(resolved) if resolved is not None else img_path)
+            if resolved is not None:
+                self._set_preview_pixmap(self.wrap_preview_label, resolved, 136, 136)
+            else:
+                self.wrap_preview_label.setPixmap(QPixmap())
+                self.wrap_preview_label.setText("Bild nicht gefunden" if img_path else "Vorschau")
+
+            self.wrap_width_combo.setCurrentText(breite)
+            side_key = "rechts" if seite == "right" else "links"
+            s_idx = self.wrap_side_combo.findData(side_key)
+            if s_idx >= 0:
+                self.wrap_side_combo.setCurrentIndex(s_idx)
+            self.wrap_offset_combo.setCurrentText(versatz)
+            self.wrap_frame_check.setChecked(rahmen != "false")
+            self.wrap_body_edit.setPlainText(text_body)
         finally:
             self._loading = False
 
@@ -980,14 +1372,16 @@ class ImageInsertDialog(QDialog):
 
     def _on_single_path_changed(self, text: str) -> None:
         raw = text.strip()
-        p = Path(raw) if raw else None
-        if p and p.is_file():
+        p = _resolve_image_path(raw, self.search_dirs) if raw else None
+        if p is not None and p.is_file():
             self._set_preview_pixmap(self.single_preview_label, p, 560, 185, self.single_info_label)
-            if not self.single_alt_edit.text().strip():
+            if not self._loading and not self.single_alt_edit.text().strip():
                 self.single_alt_edit.setText(p.stem.replace("_", " ").replace("-", " ").strip())
         else:
             self.single_preview_label.setPixmap(QPixmap())
-            self.single_preview_label.setText("Vorschau nicht verfügbar")
+            self.single_preview_label.setText(
+                f"Vorschau nicht verfügbar ({raw})" if raw else "Noch kein Bild ausgewählt"
+            )
             self.single_info_label.setText("")
         self._update_preview_djot()
 
@@ -1008,8 +1402,8 @@ class ImageInsertDialog(QDialog):
 
     def _on_wrap_path_changed(self, text: str) -> None:
         raw = text.strip()
-        p = Path(raw) if raw else None
-        if p and p.is_file():
+        p = _resolve_image_path(raw, self.search_dirs) if raw else None
+        if p is not None and p.is_file():
             self._set_preview_pixmap(self.wrap_preview_label, p, 136, 136)
         else:
             self.wrap_preview_label.setPixmap(QPixmap())
@@ -1107,7 +1501,9 @@ class ImageInsertDialog(QDialog):
         raw = raw.strip()
         if not raw:
             return "bilder/beispiel.png"
-        src = Path(raw)
+        if raw.lower().startswith(("http://", "https://", "data:")):
+            return raw
+        src = _resolve_image_path(raw, self.search_dirs) or Path(raw)
         if self.base_dir and self.images_dir and src.is_file():
             try:
                 rel_to_base = src.resolve().relative_to(self.base_dir.resolve())
@@ -1116,11 +1512,13 @@ class ImageInsertDialog(QDialog):
                 pass
             if self.copy_check.isChecked():
                 return f"bilder/{_slugify_filename(src.name)}"
-        return src.as_posix()
+        return src.as_posix() if src.is_file() else raw.replace("\\", "/")
 
     def _copy_image_if_needed(self, raw: str) -> str:
         raw = raw.strip()
-        src = Path(raw)
+        if raw.lower().startswith(("http://", "https://", "data:")):
+            return raw
+        src = _resolve_image_path(raw, self.search_dirs) or Path(raw)
         if not src.is_file():
             return raw.replace("\\", "/")
 
@@ -1178,6 +1576,8 @@ class ImageInsertDialog(QDialog):
                 attrs.append(".ohne-rahmen")
         if width and width.lower() != "originalgröße":
             attrs.append(_format_djot_attr("width", _normalize_dim_value(width)))
+        for extra_k, extra_v in self._single_extra_kv:
+            attrs.append(_format_djot_attr(extra_k, extra_v))
 
         source = self.single_source_edit.text().strip()
         if source:
@@ -1186,7 +1586,8 @@ class ImageInsertDialog(QDialog):
             escaped_src = source.replace('"', '\\"')
             attrs.append(f'quelle="{escaped_src}"')
         attr_str = f"{{{ ' '.join(attrs) }}}" if attrs else ""
-        return f"![{alt}]({img_path}){attr_str}"
+        dest = f"<{img_path}>" if (" " in img_path and not img_path.startswith("<")) else img_path
+        return f"![{alt}]({dest}){attr_str}"
 
     def _build_row_djot(self, entries: list[tuple[str, str]]) -> str:
         hoehe = _normalize_dim_value(self.row_height_combo.currentText()) or "4.5cm"
@@ -1195,24 +1596,26 @@ class ImageInsertDialog(QDialog):
         gap = _normalize_dim_value(self.row_gap_combo.currentText()) or "3.5mm"
         cols = str(self.row_cols_combo.currentData() or "").strip()
 
-        attrs = [f"hoehe={hoehe}"]
+        attrs = [_format_djot_attr("hoehe", hoehe)]
         if mode and mode != "klassisch":
-            attrs.append(f"modus={mode}")
+            attrs.append(_format_djot_attr("modus", mode))
         if mode == "einpassen" and valign and valign != "unten":
-            attrs.append(f"ausrichtung={valign}")
+            attrs.append(_format_djot_attr("ausrichtung", valign))
         if gap and gap != "3.5mm":
-            attrs.append(f"abstand={gap}")
+            attrs.append(_format_djot_attr("abstand", gap))
         if cols:
-            attrs.append(f"spalten={cols}")
+            attrs.append(_format_djot_attr("spalten", cols))
         if not self.row_letters_check.isChecked():
             attrs.append("buchstaben=false")
         if not self.row_frame_check.isChecked():
             attrs.append("rahmen=false")
 
-        lines = [f"::: bildreihe {{{' '.join(attrs)}}}"]
+        # Natives Djot: Attributzeile direkt VOR ::: bildreihe (100 % jotdown- & Kapsel-konform)
+        lines = [f"{{{ ' '.join(attrs) }}}", "::: bildreihe"]
         if entries:
             for path_str, sub in entries:
-                lines.append(f"![{sub}]({path_str})")
+                dest = f"<{path_str}>" if (" " in path_str and not path_str.startswith("<")) else path_str
+                lines.append(f"![{sub}]({dest})")
         else:
             lines.append("![Bildunterschrift a](bilder/bild1.jpg)")
             lines.append("![Bildunterschrift b](bilder/bild2.jpg)")
@@ -1236,16 +1639,17 @@ class ImageInsertDialog(QDialog):
         versatz = _normalize_dim_value(self.wrap_offset_combo.currentText())
         rahmen = self.wrap_frame_check.isChecked()
 
-        attrs = [f"breite={breite}"]
+        attrs = [_format_djot_attr("breite", breite)]
         if seite == "rechts":
             attrs.append("seite=rechts")
         if not rahmen:
             attrs.append("rahmen=false")
         if versatz and versatz != "0.22em":
-            attrs.append(f"versatz={versatz}")
+            attrs.append(_format_djot_attr("versatz", versatz))
 
         body = self.wrap_body_edit.toPlainText().strip() or "Hier den Text einfügen, der das Bild umfließen soll."
-        return f"::: umfluss {{{' '.join(attrs)}}}\n![]({img_path})\n\n{body}\n:::"
+        dest = f"<{img_path}>" if (" " in img_path and not img_path.startswith("<")) else img_path
+        return f"{{{ ' '.join(attrs) }}}\n::: umfluss\n![]({dest})\n\n{body}\n:::"
 
     def _update_preview_djot(self) -> None:
         if self._loading:
@@ -1403,7 +1807,47 @@ def _mount_tools_panel_section(ctx, open_cb) -> QWidget | None:
 def register(ctx):
     """Einstiegspunkt des erweiterten Bild-Plugins."""
 
+    def _detect_image_element_at_cursor() -> tuple[str, dict[str, Any]] | None:
+        """Prüft, ob der Cursor (oder eine Teilmarkierung) auf einem bestehenden Bild-/Layout-Element steht."""
+        editor = getattr(ctx, "editor", None)
+        if editor is None:
+            return None
+        cur = editor.textCursor()
+        cap_mgr = getattr(editor, "capsule_manager", None)
+        cap = None
+        if cap_mgr is not None and getattr(cap_mgr, "enabled", False):
+            cand = cap_mgr.capsule_at_block(cur.blockNumber())
+            if cand is not None and cand.kind in ("image", "image_row"):
+                cap = cand
+        try:
+            from ui.hover_preview import detect_element_at
+
+            hit = detect_element_at(editor, cur.position(), capsule=cap)
+        except Exception:
+            return None
+        if hit is None:
+            return None
+        etype, info = hit
+        if etype not in ("image", "image_row", "div:umfluss"):
+            return None
+        if cur.hasSelection():
+            sel_lo = min(cur.selectionStart(), cur.selectionEnd())
+            sel_hi = max(cur.selectionStart(), cur.selectionEnd())
+            if sel_lo < info.get("start", 0) or sel_hi > info.get("end", -1):
+                return None
+        return etype, info
+
     def open_image_dialog(tab_idx: int = 0):
+        # Steht der Cursor bereits auf einem bestehenden Bild / einer Bildreihe / einem Umfluss,
+        # dieses direkt zum Bearbeiten & Ersetzen öffnen (verhindert doppeltes Einfügen, analog Tabelle).
+        hit = _detect_image_element_at_cursor()
+        if hit is not None:
+            etype, info = hit
+            detected_tab = 1 if etype == "image_row" else (2 if etype == "div:umfluss" else 0)
+            if tab_idx == 0 or tab_idx == detected_tab:
+                _edit_image_element(info, detected_tab)
+                return
+
         selected_text = ctx.get_selection().strip()
         dlg = ImageInsertDialog(ctx, initial_text=selected_text, initial_tab=tab_idx, parent=ctx.window)
         if dlg.exec() and dlg.result_djot:
@@ -1439,22 +1883,35 @@ def register(ctx):
         if dlg.exec() and dlg.result_djot:
             editor = ctx.editor
             if isinstance(start, int) and isinstance(end, int) and end >= start:
+                doc = editor.document()
+                cap = info.get("capsule")
+                cap_mgr = getattr(editor, "capsule_manager", None)
+                if cap is not None and getattr(cap, "is_multiline", False) and getattr(cap, "folded", False):
+                    if cap_mgr is not None:
+                        cap_mgr._applying_visibility = True
+                    try:
+                        for bnum in range(cap.start_block + 1, cap.end_block + 1):
+                            blk = doc.findBlockByNumber(bnum)
+                            if blk.isValid():
+                                blk.setVisible(True)
+                    finally:
+                        if cap_mgr is not None:
+                            cap_mgr._applying_visibility = False
+
                 cur = editor.textCursor()
-                doc_max = max(0, editor.document().characterCount() - 1)
+                doc_max = max(0, doc.characterCount() - 1)
                 lo = max(0, min(start, doc_max))
                 hi = max(lo, min(end, doc_max))
-                raw_slice = editor.toPlainText()
-                had_trailing_nl = (
-                    hi > lo
-                    and raw_slice[lo:hi].endswith("\n")
-                    if hi <= len(raw_slice)
-                    else False
-                )
+                probe = QTextCursor(doc)
+                probe.setPosition(lo)
+                probe.setPosition(hi, QTextCursor.MoveMode.KeepAnchor)
+                had_trailing_nl = probe.selectedText().endswith("\u2029")
                 replacement = dlg.result_djot.strip() + ("\n" if had_trailing_nl else "")
                 cur.beginEditBlock()
                 cur.setPosition(lo)
                 cur.setPosition(hi, QTextCursor.MoveMode.KeepAnchor)
                 cur.insertText(replacement)
+                cur.setPosition(lo)
                 cur.endEditBlock()
                 editor.setTextCursor(cur)
                 analyzer = getattr(ctx, "analyzer", None)
@@ -1468,6 +1925,7 @@ def register(ctx):
 
     ctx.register_element_handler("image", lambda info: _edit_image_element(info, 0))
     ctx.register_element_handler("image_row", lambda info: _edit_image_element(info, 1))
+    ctx.register_element_handler("div:umfluss", lambda info: _edit_image_element(info, 2))
 
     # 3 Befehle für Menü & Befehlspalette (Strg+P)
     ctx.add_command(
